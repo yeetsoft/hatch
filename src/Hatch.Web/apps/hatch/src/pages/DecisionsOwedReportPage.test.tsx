@@ -21,6 +21,14 @@ function window(over: Partial<DecisionsOwedWindow> = {}): DecisionsOwedWindow {
     ],
     approved: 2,
     approvedBy: [{ name: 'Hatch', kind: 'board', count: 2 }],
+    reasons: [
+      { reason: 'user-sees', count: 1 },
+      { reason: 'money', count: 2 },
+      { reason: 'privacy-law', count: 0 },
+      { reason: 'hard-to-undo', count: 0 },
+      { reason: 'person-only', count: 1 },
+      { reason: null, count: 1 },
+    ],
     ...over,
   };
 }
@@ -144,5 +152,39 @@ describe('DecisionsBody', () => {
 
     expect(html).toContain('none');
     expect(html).toContain('setting today');
+  });
+
+  it('counts the questions by reason, a column for each and one for none, adding up to Asked', () => {
+    const sevens = [
+      { reason: 'user-sees' as const, count: 7 },
+      { reason: 'money' as const, count: 6 },
+      { reason: 'privacy-law' as const, count: 5 },
+      { reason: 'hard-to-undo' as const, count: 4 },
+      { reason: 'person-only' as const, count: 3 },
+      { reason: null, count: 2 },
+    ];
+    const html = render(
+      answer({
+        projects: [row('HA', null)],
+        board: row(null, null, window({ asked: 27, reasons: sevens })),
+      }),
+    );
+
+    const heads = ['Project', 'A user sees it', 'Costs money', 'Privacy or law', 'Hard to undo', 'Only a person', 'No reason given'];
+    expect(html).toContain('Why they were asked');
+    expect(html).toContain(heads.map((h) => `${h}</th>`).join('<th scope="col">'));
+
+    /* The project row is the fixture's 1, 2, 0, 0, 1, 1: five asked. */
+    expect(html).toContain('>1</td><td class="hatch-decisions-cell">2</td><td class="hatch-decisions-cell">0</td>');
+
+    expect(html).toContain(sevens.map((r) => `<td class="hatch-decisions-cell">${r.count}</td>`).join(''));
+    expect(sevens.reduce((sum, r) => sum + r.count, 0)).toBe(27);
+  });
+
+  it('shows a reason the read leaves out as 0, never blank', () => {
+    const html = render(answer({ board: row(null, null, window({ reasons: [] })) }));
+
+    expect(html).toContain('Why they were asked');
+    expect(html).not.toMatch(/<td class="hatch-decisions-cell"><\/td>/);
   });
 });

@@ -11,6 +11,7 @@
 
 import type {
   DecisionActor,
+  DecisionReasonCount,
   DecisionsOwed,
   DecisionsOwedRow,
   DecisionsOwedStep,
@@ -18,6 +19,7 @@ import type {
   Issue,
   Project,
   Question,
+  QuestionReason,
 } from '../../../types';
 import { numbersOf } from '../filters';
 import { get, json, type Route } from '../router';
@@ -128,6 +130,14 @@ function stepsOf(state: DemoState, issues: Issue[], questions: Question[], windo
   return steps;
 }
 
+/** The questions counted by reason: the five in the order the API sends them,
+    then none given, so the six add up to the questions. */
+function reasonsOf(asked: Question[]): DecisionReasonCount[] {
+  const order: (QuestionReason | null)[] = ['user-sees', 'money', 'privacy-law', 'hard-to-undo', 'person-only', null];
+
+  return order.map((reason) => ({ reason, count: asked.filter((question) => (question.reason ?? null) === reason).length }));
+}
+
 function windowOf(state: DemoState, issues: Issue[], questions: Question[], window: Window): DecisionsOwedWindow {
   const within = (at: number) => at >= window.from && at < window.to;
 
@@ -165,6 +175,7 @@ function windowOf(state: DemoState, issues: Issue[], questions: Question[], wind
     ),
     approved: approved.length,
     approvedBy: actorsOf(approved.map(({ by }) => ({ name: by, kind: by === 'Hatch' ? 'board' : 'person' }))),
+    reasons: reasonsOf(asked),
   };
 }
 

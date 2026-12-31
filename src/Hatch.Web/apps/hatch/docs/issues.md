@@ -1249,6 +1249,11 @@ What the split does, in one step or not at all:
   somebody's edit, and no description changes.
 - Every ticket the split touched shows a `split_off` event in its history.
 
+The original then finishes and closes as any epic does, once what stayed is
+done. Every session sent to it is told what left, so the moved work is not
+counted as missing or filed again (see
+[what a session is told](what-a-session-is-told#what-was-split-off)).
+
 If the board changed since you looked, or two people split the same epic at
 once, the second is refused and asks you to read the plan again. When nothing
 would stay, the epic itself is paused instead and nothing new is made.

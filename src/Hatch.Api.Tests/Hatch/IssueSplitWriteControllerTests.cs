@@ -546,6 +546,66 @@ public class IssueSplitWriteControllerTests
         Assert.Equal(0, await db.IssueEvents.AsNoTracking().CountAsync(v => v.IssueId == beside.Id && v.Kind == EfHatchIssueEvent.SplitOff));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ATicketWorkLeft_KeepsWhatLeft_OnItsOwnEvent(bool sharesBranch)
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "Billing", h.Open);
+        var story = await h.SeedAsync("story", "Invoices", h.Open, epic, onePr: sharesBranch);
+        await h.SeedAsync("task", "template", h.Closed, story);
+        var blocked = await h.SeedAsync("task", "tax rules", h.Open, story);
+        await h.SeedAsync("task", "layout", h.Open, story);
+        var whole = await h.SeedAsync("story", "Refunds", h.Open, epic);
+        await h.DependAsync(whole, blocked);
+        await h.MutateAsync(blocked, i => i.StartedAt = Now.AddDays(-1));
+
+        var result = Created(await h.SplitAsync(epic, [blocked], question: "which rules?"));
+
+        using var db = h.Fresh();
+        async Task<JsonElement> Said(long id) => JsonDocument.Parse(
+            (await db.IssueEvents.AsNoTracking().SingleAsync(v => v.IssueId == id && v.Kind == EfHatchIssueEvent.SplitOff)).Payload!)
+            .RootElement.Clone();
+        static string[] List(JsonElement p, string name) => p.GetProperty(name).EnumerateArray().Select(v => v.GetString()!).ToArray();
+
+        var original = await Said(epic.Id);
+        Assert.Equal(("which rules?", result.NewKey), (original.GetProperty("question").GetString(), original.GetProperty("epic").GetString()));
+        Assert.Equal(result.Moved, List(original, "moved"));
+        Assert.Contains(blocked.Key, List(original, "moved"));
+        Assert.Contains(whole.Key, List(original, "moved"));
+        // The task shares its story's branch, not the epic's.
+        Assert.Empty(List(original, "shared"));
+
+        var cut = await Said(story.Id);
+        Assert.Equal(("which rules?", result.NewKey), (cut.GetProperty("question").GetString(), cut.GetProperty("epic").GetString()));
+        Assert.Equal([blocked.Key], List(cut, "moved"));
+        Assert.Equal(sharesBranch ? [blocked.Key] : Array.Empty<string>(), List(cut, "shared"));
+
+        // Nothing left the ticket that moved.
+        Assert.False((await Said(blocked.Id)).TryGetProperty("moved", out _));
+    }
+
+    [Fact]
+    public async Task AStorySplit_NamesTheMovedTasksThatHadBegunOnItsBranch()
+    {
+        var h = await NewAsync();
+        var story = await h.SeedAsync("story", "Invoices", h.Open, onePr: true);
+        await h.SeedAsync("task", "template", h.Closed, story);
+        var begun = await h.SeedAsync("task", "tax rules", h.Open, story);
+        var fresh = await h.SeedAsync("task", "receipts", h.Open, story);
+        await h.SeedAsync("task", "layout", h.Open, story);
+        await h.MutateAsync(begun, i => i.StartedAt = Now.AddDays(-1));
+
+        Created(await h.SplitAsync(story, [begun, fresh], question: "which rules?"));
+
+        using var db = h.Fresh();
+        var payload = (await db.IssueEvents.AsNoTracking().SingleAsync(v => v.IssueId == story.Id && v.Kind == EfHatchIssueEvent.SplitOff)).Payload!;
+        using var json = JsonDocument.Parse(payload);
+        Assert.Equal([begun.Key], json.RootElement.GetProperty("shared").EnumerateArray().Select(v => v.GetString()));
+        Assert.Equal(2, json.RootElement.GetProperty("moved").GetArrayLength());
+    }
+
     [Fact]
     public async Task ATicketElsewhereThatWaitsOnAMovedOne_GetsOneComment_NamingTheEpicAndTheQuestion()
     {

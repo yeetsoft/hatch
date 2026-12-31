@@ -97,6 +97,8 @@ interface QuestionSeed {
   body: string;
   options: QuestionOption[] | null;
   level: Question['level'];
+  /** Why it is a person's; left out where the asker gave none. */
+  reason?: Question['reason'];
   answer: { by: string; at: string; body: string } | null;
   /** When the board settled it after it waited too long. */
   settledAt?: string;
@@ -112,6 +114,7 @@ const questionSeeds: QuestionSeed[] = [
     at: ago('3h'),
     body: 'Should a person be able to order when their credit will not cover it?',
     level: 'hold',
+    reason: 'money',
     options: [
       {
         label: 'Refuse the order',
@@ -133,6 +136,7 @@ const questionSeeds: QuestionSeed[] = [
     at: ago('12d'),
     body: 'Should the menu show prices with the station tax included?',
     level: 'build',
+    reason: 'user-sees',
     options: [
       { label: 'Show the full price', detail: 'One number per drink. It matches what the person pays.', recommended: true },
       { label: 'Show price and tax apart', detail: 'Two numbers per drink. More exact, but harder to read on a small tablet.', recommended: false },
@@ -156,6 +160,7 @@ const questionSeeds: QuestionSeed[] = [
     at: ago('5d'),
     body: 'Should a drink that has run out stay on the menu list?',
     level: 'build',
+    reason: 'user-sees',
     options: [
       { label: 'Show it as sold out', detail: 'The person sees it is missing today and does not look for it.', recommended: true },
       { label: 'Hide it', detail: 'A shorter list, but a regular may think the drink is gone for good.', recommended: false },
@@ -170,6 +175,7 @@ const questionSeeds: QuestionSeed[] = [
     at: ago('6d'),
     body: 'Should the order queue drop an order as soon as it is ready?',
     level: 'build',
+    reason: 'hard-to-undo',
     options: [
       { label: 'Drop it at once', detail: 'The screen only shows what is left to make.', recommended: true },
       { label: 'Keep it until collected', detail: 'The barista can see what is still on the counter. The list grows longer.', recommended: false },
@@ -217,6 +223,7 @@ export function buildQuestions(issues: Issue[], comments: Record<string, Comment
       options: q.options,
       answers,
       level: q.level,
+      reason: q.reason ?? null,
       lookBack: false,
       ambitionKey: 'CAFE-1',
       settledAt: q.settledAt ?? null,
