@@ -180,6 +180,7 @@ public class TrunkBuildController(
             }
 
             row.OutageChecks = null;
+            row.ElectionClosed = false;
             TrunkFixes.LetGo(db, row, TrunkFixReasons.Passed, TrunkFixes.HatchActor, now);
             row.RerunCount = 0;
         }
