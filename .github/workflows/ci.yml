@@ -10,11 +10,15 @@ on:
 
 # A push to a pull request's branch cancels that branch's earlier run, so the
 # author gets the result of the latest push and not a queue of superseded ones
-# (HA-3649). A run on main or by hand is never cancelled: each gets a group of
-# its own, since a shared group would drop the pending runs behind the running
-# one, and publishing follows main's run.
+# (HA-3649). Every push to main shares one group (HA-4179): it waits behind the
+# run in progress, and a newer push drops the one still waiting, so a burst of
+# merges runs two of them and not all. A dropped run is a merge nobody tested
+# alone. That is accepted: a red run then covers a few merges, and git blame
+# finds the cause. A run in progress on main is never cancelled, since the `CI`
+# gate fails for a cancelled job and the board would file a trunk bug for it.
+# A run by hand gets a group of its own.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && format('push-{0}', github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -215,6 +219,7 @@ jobs:
           dotnet test src/Hatch.Api.Tests/Hatch.Api.Tests.csproj --no-build --configuration Release \
             --blame-hang-timeout 2m \
             --blame-hang-dump-type mini \
+            --logger "trx;LogFileName=api.trx" \
             --results-directory "${{ runner.temp }}/test-results"
           code=$?
           took=$((SECONDS - start))
@@ -235,6 +240,17 @@ jobs:
             ${{ runner.temp }}/shard.txt
             ${{ runner.temp }}/took.txt
           if-no-files-found: warn
+
+      # Every case's time, green run or red, for whoever rebuilds the test
+      # times file.
+      - name: Upload the test times
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-times-${{ matrix.shard }}
+          path: ${{ runner.temp }}/test-results/api.trx
+          if-no-files-found: warn
+          retention-days: 14
 
       # Only on failure, and only if there is anything: a green run leaves no
       # dump, and a red one that did not hang leaves nothing worth keeping.
@@ -830,6 +846,31 @@ jobs:
             phone-took.txt
             wide-took.txt
           if-no-files-found: warn
+
+      # Every case's time, green run or red, for whoever rebuilds the test
+      # times file. The second try is not dealt, so again.trx stays out.
+      #
+      # Copied into the workspace first. In a container job the runner rewrites
+      # an input that starts with its own temp folder to the mounted one, and
+      # only at the start of the input, so naming both files under runner.temp
+      # found the second and lost the first.
+      - name: Gather the test times
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p test-times
+          for lane in phone wide; do
+            cp "${{ runner.temp }}/test-results/$lane/$lane.trx" test-times/ || echo "The $lane lane left no report."
+          done
+
+      - name: Upload the test times
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-times-${{ matrix.group }}
+          path: test-times/
+          if-no-files-found: warn
+          retention-days: 14
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
       # browser, no database - and the trx counts that as neither executed nor
