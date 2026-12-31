@@ -41,6 +41,8 @@ const draw = (
         projectKey: 'HA',
         trunkFix: over.trunkFix ?? null,
         failingTrunks: 'failingTrunks' in over ? over.failingTrunks : [fix()],
+        childKeys: [],
+        childBeyondScope: false,
       }}
       status={over.status ?? open}
       directory={directory(over.kind)}
@@ -114,7 +116,7 @@ describe('TrunkFixControl', () => {
   it('draws words for a caller not yet known', () => {
     const html = renderToStaticMarkup(
       <TrunkFixControl
-        issue={{ key: 'HA-14', type: 'task', projectKey: 'HA', trunkFix: null, failingTrunks: [fix()] }}
+        issue={{ key: 'HA-14', type: 'task', projectKey: 'HA', trunkFix: null, failingTrunks: [fix()], childKeys: [], childBeyondScope: false }}
         status={open}
         directory={null}
         onChange={() => {}}

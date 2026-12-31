@@ -72,6 +72,8 @@ describe('trunkFixBlocked', () => {
     projectKey: 'HA',
     trunkFix: null,
     failingTrunks: [fix()],
+    childKeys: [] as string[],
+    childBeyondScope: false,
     ...over,
   });
 
@@ -82,6 +84,14 @@ describe('trunkFixBlocked', () => {
   it('refuses an epic and an ambition first', () => {
     expect(trunkFixBlocked(issue({ type: 'epic', failingTrunks: null }), { ...open, isTerminal: true })).toContain('is an epic');
     expect(trunkFixBlocked(issue({ type: 'ambition' }), open)).toContain('is an ambition');
+  });
+
+  it('lets a childless work ticket carry the fix, and refuses one with a child', () => {
+    expect(trunkFixBlocked(issue({ type: 'work' }), open)).toBeNull();
+    const said = 'HA-14 has children, and no session writes code on it';
+    expect(trunkFixBlocked(issue({ type: 'work', childKeys: ['HA-15'] }), open)).toBe(said);
+    expect(trunkFixBlocked(issue({ type: 'work', childBeyondScope: true }), open)).toBe(said);
+    expect(trunkFixBlocked(issue({ type: 'task', childKeys: ['HA-15'] }), open)).toBeNull();
   });
 
   it('refuses a finished or a deferred column, before the failing trunk', () => {
