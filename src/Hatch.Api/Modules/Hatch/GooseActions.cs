@@ -20,9 +20,12 @@ internal static class GooseActions
     public const string Open = "open";
     public const string Answered = "answered";
 
+    /// <summary>A question the board settled itself, above <c>hold</c>, that nobody has answered.</summary>
+    public const string Settled = "settled";
+
     /// <summary>
     /// Pauses and questions, newest first, a pause before a question at the same instant. A standing pause or open
-    /// question is always in; an ended or answered one is in while its end or answer is within
+    /// question is always in; an ended, answered or settled one is in while its end, answer or settling is within
     /// <see cref="GooseSettings.KeepDays"/> of <paramref name="now"/> (zero keeps all).
     /// </summary>
     /// <param name="reach">Which runners the caller may see, from <see cref="RunnerReach.OfAsync"/>.</param>
@@ -87,11 +90,14 @@ internal static class GooseActions
             .Where(c => c.Kind == EfHatchComment.Question && c.OnAnswer == EfHatchComment.OnAnswerHumanWork
                 && c.AskedAgainId == null);
 
-        // Open, or answered since the cutoff. Any answer that late means the latest one is.
+        // Open, or answered or settled since the cutoff. Any answer that late means the latest one is. A settled
+        // question that is back at hold is open again, so it is kept whatever its settling date; the level is read
+        // whole below.
         if (cutoff is { } since)
             asked = asked.Where(c =>
                 !c.AnsweredBy.Any(a => a.Kind == EfHatchComment.Answer)
-                || c.AnsweredBy.Any(a => a.Kind == EfHatchComment.Answer && a.CreatedAt >= since));
+                    ? c.SettledAt == null || c.SettledAt >= since || c.Level == null || c.Level == QuestionLevels.HoldName
+                    : c.AnsweredBy.Any(a => a.Kind == EfHatchComment.Answer && a.CreatedAt >= since));
 
         var questions = await asked
             .Select(c => new
@@ -99,6 +105,9 @@ internal static class GooseActions
                 c.Id,
                 c.Body,
                 c.CreatedAt,
+                c.Level,
+                c.SettledAt,
+                c.SettledOn,
                 ProjectKey = c.Issue!.Project!.Key,
                 c.Issue.Number,
                 c.Issue.Title,
@@ -120,12 +129,19 @@ internal static class GooseActions
         {
             answers.TryGetValue(q.Id, out var answer);
 
+            // The board's settle stands only above hold: a level lowered since is a person's, and it is open again.
+            var settled = answer is null && q.SettledAt is { } settledAt
+                && QuestionLevels.Normalise(q.Level) != QuestionLevels.HoldName;
+            if (settled && cutoff is { } oldest && q.SettledAt < oldest) continue;
+
             var body = q.Body.Trim();
             var line = body.Split('\n', 2)[0].Trim();
             made.Add((q.CreatedAt, 1, q.Id, new GooseActionDto(
-                Question, q.CreatedAt, answer is null ? Open : Answered, line, null, null, null,
+                Question, q.CreatedAt, settled ? Settled : answer is null ? Open : Answered, line, null, null, null,
                 IssueKey.Format(q.ProjectKey, q.Number), q.Title,
-                HumanWorkAsks.QuotedRunners(q.Body), answer?.Body, answer?.Author)));
+                HumanWorkAsks.QuotedRunners(q.Body),
+                settled ? q.SettledOn : answer?.Body,
+                settled ? DecisionsReport.BoardName : answer?.Author)));
         }
 
         return made;
