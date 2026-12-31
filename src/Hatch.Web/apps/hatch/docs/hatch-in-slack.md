@@ -336,8 +336,8 @@ The asking around the title goes too: `can we`, `we need to`, `please`,
 The first line left is the title, and every line under it is the description.
 A first line too long for a title gives its first sentence, and the rest of it
 opens the description. A line that gives the title wins: `title: Faster search`,
-or `title - "Faster search"`. Lines that say only `type: story` or
-`project: DEMO` set those and are dropped, and a `details:` label goes. Slack's
+or `title - "Faster search"`. Lines that say only `type: story`,
+`category: bug` or `project: DEMO` set those and are dropped, and a `details:` label goes. Slack's
 bullets become a list in the description.
 
 **A mention inside a thread brings the thread with it.** The ticket quotes the
@@ -365,38 +365,50 @@ picture on the mention itself is not brought along.
 A mention that asks what Hatch does, such as `@Quacker help` or
 `@Quacker what can you do?`, gets an answer instead of a ticket.
 Hatch answers in the message's thread, and puts ✅ and the type's emoji on the
-message, the workspace's own where it has one and the standard one otherwise, 🪲
-for a bug:
+message, the workspace's own where it has one and the standard one otherwise, 🧩
+for a work ticket:
 
 ```
-created 🪲 bug DEMO-12 The export page will not load
-Project: Demo (DEMO) · Type: bug
-[epic] [story] [task] [bug] [HA]
+created 🧩 work DEMO-12 The export page will not load
+Project: Demo (DEMO) · Type: work · Category: bug
+[work] [epic] [story] [task] [bug] [HA]
 ```
 
-The reply names the project, the type, the key and the title, and adds
-`Title will be tidied` where Hatch guessed the title. The buttons under it
+The reply names the project, the type, the category where the ticket has one,
+the key and the title, and adds `Title will be tidied` where Hatch guessed the
+title. The buttons under it
 [correct the ticket](#correct-a-ticket-from-the-reply). The reply
 [follows the ticket](#the-reply-follows-the-ticket) when its title, type or key
-changes.
+changes, and when its category does.
 
 - **The type** is named at the front or in the request: `ambition`, `epic`,
-  `brainstorm`, `story`, `task`, `bug` or `reflection`, with or without a colon after it, as
-  in `bug The page will not load` or `make a DEMO story for faster search`. The
-  type's emoji works too: 🪲 for a bug, or the workspace's own, such as
+  `brainstorm`, `story`, `task` or `reflection`, with or without a colon after it, as
+  in `story The page will not load` or `make a DEMO story for faster search`.
+  `bug` is a category, not a type: see below. A `type: bug` line files the bug
+  type. The type's emoji works too: 🪲 for the bug type, or the workspace's own, such as
   `:issue-bug:` (see
   [Your own emoji for the types](#your-own-emoji-for-the-types)). It can come
-  at the end too: `Login fails on Safari, file it as a bug`. Inside the
-  request, other words work: `bug report`, `regression` or `defect` for a bug,
-  `feature request` for an epic, `chore` for a task and `idea` for a
-  brainstorm. A message that names no type files a **story**: Hatch never
-  guesses the type from the words, so `@Quacker The export page will not load`
-  is a story. Say `bug` to get a bug, or `epic` for something big. `work` is an ordinary word, so a message names a work ticket only on a `type: work` line, after "as" (`file this as work`), before a colon (`work: split up search`) or before a ticket word (`a work ticket for faster search`); `make this work on phones` and `Work queue is slow` file what they always did. A story
-  that turns out bigger is retyped an epic when it is broken down.
+  at the end too: `Login fails on Safari, file it as a task`. Inside the
+  request, other words work: `chore` for a task and `idea` for a brainstorm. A message that names no type files a **work ticket**, the kind a
+  session breaks down itself: Hatch never guesses the type from the words, so
+  `@Quacker The export page will not load` is a work ticket. Say `epic`,
+  `story` or `task` to get that type. `work` is an ordinary word, so a message names a work ticket only on a `type: work` line, after "as" (`file this as work`), before a colon (`work: split up search`) or before a ticket word (`a work ticket for faster search`); `make this work on phones` and `Work queue is slow` file what they always did.
+- **The category** is a ticket's other label, whatever its type. `bug` is read
+  wherever a type word is read, as in `bug: the page is blank`, `file a bug:`
+  or `file this as a bug`, and files a work ticket in the **bug** category,
+  not a ticket of the bug type. `regression`, `defect` and `bugfix` do the same,
+  and `feature` and `enhancement` set the **feature** category. Those five are
+  read only inside a request, after "as" or on a `type:` line, so
+  `@Quacker Feature flags are slow to load` files a work ticket with no
+  category. A `category: feature` or `category: bug` line sets it too. A ticket
+  of the bug type is in the bug category already, and a `type: bug` line or the
+  bug emoji files that type. A mention in a thread takes the category of the
+  thread's first message, as it takes its type. A press on a type button leaves
+  the category as it is.
 - **A front is a request only when it reads as one.** A type or ticket word
   after `the`, or one that starts a longer name, is part of the work:
   `@Quacker Make the issue list sortable` and `@Quacker Add a task list to the
-  sidebar` keep every word and file epics. Where nothing marks the end of a
+  sidebar` keep every word and file work tickets. Where nothing marks the end of a
   request, as in `@Quacker new bug bounty page`, Hatch takes the type and the
   rest as the title, but it quotes the line as written at the top of the
   description, so a misreading never loses words.
@@ -496,7 +508,7 @@ its text is neither logged nor stored. The one text Hatch keeps is a
 ### Correct a ticket from the reply
 
 The buttons under the reply set the ticket's type or move it to another project,
-with one press. The type buttons are `epic`, `story`, `task` and `bug`, and the
+with one press. The type buttons are `work`, `epic`, `story`, `task` and `bug`, and the
 ticket's current type is shown as the primary button. There is one more button
 for each other project bound to the workspace, by key, up to ten.
 

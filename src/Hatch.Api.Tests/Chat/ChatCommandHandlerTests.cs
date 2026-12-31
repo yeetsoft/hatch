@@ -75,7 +75,8 @@ public class ChatCommandHandlerTests
         await w.Type("bug The export page will not load");
 
         var issue = await w.T.Db.Issues.SingleAsync();
-        Assert.Equal(("bug", "The export page will not load", "Ada"), (issue.Type, issue.Title, issue.CreatedBy));
+        Assert.Equal(("work", "The export page will not load", "Ada"), (issue.Type, issue.Title, issue.CreatedBy));
+        Assert.Equal(Categories.Bug, issue.Category);
         Assert.Equal(w.T.Backlog, issue.StatusId);
 
         var (url, content) = Assert.Single(w.T.Provider.Replies);
@@ -83,14 +84,17 @@ public class ChatCommandHandlerTests
         Assert.Equal("HA-1 The export page will not load", content.Title);
         Assert.Equal("https://hatch.example/issues/HA-1", content.TitleLink!.Url);
         Assert.Equal(
-            "created 🪲 bug *<https://hatch.example/issues/HA-1|HA-1> The export page will not load*",
+            "created 🧩 work *<https://hatch.example/issues/HA-1|HA-1> The export page will not load*",
             Plain(content).Split('\n')[0]);
-        Assert.Contains("Type: bug", content.Lines[0]);
+        Assert.Contains("Type: work · Category: bug", content.Lines[0]);
         var row = await w.T.Db.ChatFilingReplies.SingleAsync();
-        Assert.Equal(["epic", "story", "task", "bug"], content.Actions!.Take(4).Select(a => a.Label));
+        Assert.Equal(["work", "epic", "story", "task", "bug"], content.Actions!.Take(5).Select(a => a.Label));
         Assert.Equal(
-            [$"hatch.fix:type:epic:{row.Id}", $"hatch.fix:type:story:{row.Id}", $"hatch.fix:type:task:{row.Id}", $"hatch.fix:type:bug:{row.Id}"],
-            content.Actions!.Take(4).Select(a => a.Id));
+            [
+                $"hatch.fix:type:work:{row.Id}", $"hatch.fix:type:epic:{row.Id}", $"hatch.fix:type:story:{row.Id}",
+                $"hatch.fix:type:task:{row.Id}", $"hatch.fix:type:bug:{row.Id}",
+            ],
+            content.Actions!.Take(5).Select(a => a.Id));
         var share = Assert.Single(content.Actions!, a => a.Id.StartsWith(ChatShareAction.Prefix, StringComparison.Ordinal));
         Assert.Equal(($"hatch.share:{issue.Id}", "Post in channel"), (share.Id, share.Label));
         Assert.DoesNotContain("use Hatch", string.Join("\n", content.Lines));
@@ -102,7 +106,7 @@ public class ChatCommandHandlerTests
     {
         var w = await NewWorldAsync(secondProject: true);
 
-        await w.Type("DEMO bug The export page will not load");
+        await w.Type("DEMO type: bug\nThe export page will not load");
 
         var row = await w.T.Db.ChatFilingReplies.SingleAsync();
         var project = Assert.Single(w.Said.Actions!, a => a.Id.StartsWith("hatch.fix:project:", StringComparison.Ordinal));
@@ -115,7 +119,7 @@ public class ChatCommandHandlerTests
     {
         var w = await NewWorldAsync();
 
-        await w.Type("bug The export page will not load");
+        await w.Type("type: bug\nThe export page will not load");
 
         Assert.Empty(w.T.Db.ChatFiledThreads);
         var row = await w.T.Db.ChatFilingReplies.SingleAsync();
@@ -133,7 +137,7 @@ public class ChatCommandHandlerTests
     public async Task ACommandSaying_Cancel_IsATitle_NotACancel()
     {
         var w = await NewWorldAsync();
-        await w.T.Filer.HandleAsync(w.T.Workspace, new ChatMention("U1", Channel, "1.5", "1.5", "bug First", []), default);
+        await w.T.Filer.HandleAsync(w.T.Workspace, new ChatMention("U1", Channel, "1.5", "1.5", "type: bug\nFirst", []), default);
 
         await w.Type("cancel");
 
@@ -150,7 +154,7 @@ public class ChatCommandHandlerTests
     public async Task AKeyOnItsOwn_ShowsTheTicket_InAnyCase_AndFilesNothing(string typed)
     {
         var w = await NewWorldAsync();
-        await w.T.Filer.HandleAsync(w.T.Workspace, new ChatMention("U1", Channel, "1.5", "1.5", "bug The page will not load", []), default);
+        await w.T.Filer.HandleAsync(w.T.Workspace, new ChatMention("U1", Channel, "1.5", "1.5", "type: bug\nThe page will not load", []), default);
 
         await w.Type(typed);
 
@@ -248,7 +252,7 @@ public class ChatCommandHandlerTests
         var w = await NewWorldAsync(secondProject: true);
         await HiddenAsync(w);
 
-        foreach (var typed in new[] { "", "help", "HA-7", "ZZ-1", "bug The export page will not load", "DEMO bug A title", "bug" })
+        foreach (var typed in new[] { "", "help", "HA-7", "ZZ-1", "type: bug\nThe export page will not load", "DEMO type: bug\nA title", "bug" })
             await w.Type(typed, channel: "C-not-joined");
 
         Assert.Equal(7, w.T.Provider.Replies.Count);
@@ -265,7 +269,7 @@ public class ChatCommandHandlerTests
         w.T.Provider.ReplyScript = (url, _) => throw new HttpRequestException("failed at " + url);
 
         await w.Type("help");
-        await w.Type("bug The page will not load");
+        await w.Type("type: bug\nThe page will not load");
 
         // The ticket is filed even though nobody could be told.
         Assert.Equal(1, await w.T.Db.Issues.CountAsync());
@@ -291,7 +295,7 @@ public class ChatCommandHandlerTests
     {
         var w = await NewWorldAsync(secondProject: true);
 
-        await w.Type("bug The export page will not load");
+        await w.Type("type: bug\nThe export page will not load");
 
         Assert.Empty(w.T.Db.Issues);
         var row = await w.T.Db.ChatFilingReplies.SingleAsync();
@@ -311,7 +315,7 @@ public class ChatCommandHandlerTests
     public async Task PressingAProject_FilesTheTicket_AndTheAnswerReplacesTheQuestion()
     {
         var w = await NewWorldAsync(secondProject: true);
-        await w.Type("bug The export page will not load\nIt spins.");
+        await w.Type("type: bug\nThe export page will not load\nIt spins.");
         var row = await w.T.Db.ChatFilingReplies.SingleAsync();
 
         await w.PressAsk(ChatFixAction.WriteAsk(w.T.Demo, row.Id));
@@ -323,7 +327,7 @@ public class ChatCommandHandlerTests
         Assert.Equal(PressUrl, url);
         Assert.True(w.T.Provider.ReplaceOriginals.Last());
         Assert.Equal("DEMO-1 The export page will not load", content.Title);
-        Assert.Equal(4, content.Actions!.Count(a => a.Id.StartsWith("hatch.fix:type:", StringComparison.Ordinal)));
+        Assert.Equal(5, content.Actions!.Count(a => a.Id.StartsWith("hatch.fix:type:", StringComparison.Ordinal)));
         Assert.Contains(content.Actions!, a => a.Id == $"hatch.share:{issue.Id}");
 
         var kept = await w.T.Db.ChatFilingReplies.SingleAsync();
@@ -339,7 +343,7 @@ public class ChatCommandHandlerTests
     public async Task AnotherPersonsPress_OnTheAsk_IsRefused_AndTheAskStaysOpenForTheTypist()
     {
         var w = await NewWorldAsync(secondProject: true);
-        await w.Type("bug The export page will not load");
+        await w.Type("type: bug\nThe export page will not load");
         var row = await w.T.Db.ChatFilingReplies.SingleAsync();
 
         await w.PressAsk(ChatFixAction.WriteAsk(w.T.Demo, row.Id), member: "U2");
@@ -357,7 +361,7 @@ public class ChatCommandHandlerTests
     public async Task AnAskPressedTwice_FilesOnce()
     {
         var w = await NewWorldAsync(secondProject: true);
-        await w.Type("bug The export page will not load");
+        await w.Type("type: bug\nThe export page will not load");
         var row = await w.T.Db.ChatFilingReplies.SingleAsync();
 
         await w.PressAsk(ChatFixAction.WriteAsk(w.T.Demo, row.Id));
@@ -371,7 +375,7 @@ public class ChatCommandHandlerTests
     public async Task AnAskInAnotherChannel_IsNotFoundByAPressFromThisOne()
     {
         var w = await NewWorldAsync(secondProject: true);
-        await w.Type("bug The export page will not load", channel: "C-elsewhere");
+        await w.Type("type: bug\nThe export page will not load", channel: "C-elsewhere");
         var row = await w.T.Db.ChatFilingReplies.SingleAsync();
 
         await w.PressAsk(ChatFixAction.WriteAsk(w.T.Demo, row.Id));
@@ -385,7 +389,7 @@ public class ChatCommandHandlerTests
         var w = await NewWorldAsync(secondProject: true);
         w.T.Provider.ReplyScript = (_, _) => ChatSendResult.Failed(ChatSendOutcome.Unreachable, "no route");
 
-        await w.Type("bug The export page will not load");
+        await w.Type("type: bug\nThe export page will not load");
 
         Assert.Empty(w.T.Db.ChatFilingReplies);
         Assert.Empty(w.T.Db.Issues);
@@ -634,7 +638,7 @@ public class ChatCommandHandlerTests
 
     // ---- 8: correcting a ticket from its private answer ----
 
-    private static async Task<(World W, EfHatchChatFilingReply Row)> FiledAsync(string text = "DEMO bug The export page will not load")
+    private static async Task<(World W, EfHatchChatFilingReply Row)> FiledAsync(string text = "DEMO type: bug\nThe export page will not load")
     {
         var w = await NewWorldAsync(secondProject: true);
         await w.Type(text);
@@ -727,7 +731,7 @@ public class ChatCommandHandlerTests
     public async Task ATicketFiledFromTheQuestion_HasButtons_ThatRunADayFromTheAnswer_NotFromTheQuestion()
     {
         var w = await NewWorldAsync(secondProject: true);
-        await w.Type("bug The export page will not load");
+        await w.Type("type: bug\nThe export page will not load");
         var row = await w.T.Db.ChatFilingReplies.SingleAsync();
         w.T.Time.Advance(TimeSpan.FromHours(20));
         await w.PressAsk(ChatFixAction.WriteAsk(w.T.Demo, row.Id));
@@ -735,8 +739,11 @@ public class ChatCommandHandlerTests
         var kept = await w.T.Db.ChatFilingReplies.SingleAsync();
         Assert.Equal(("U1", row.Id), (kept.MemberId, kept.Id));
         Assert.Equal(
-            [$"hatch.fix:type:epic:{row.Id}", $"hatch.fix:type:story:{row.Id}", $"hatch.fix:type:task:{row.Id}", $"hatch.fix:type:bug:{row.Id}"],
-            w.Said.Actions!.Take(4).Select(a => a.Id));
+            [
+                $"hatch.fix:type:work:{row.Id}", $"hatch.fix:type:epic:{row.Id}", $"hatch.fix:type:story:{row.Id}",
+                $"hatch.fix:type:task:{row.Id}", $"hatch.fix:type:bug:{row.Id}",
+            ],
+            w.Said.Actions!.Take(5).Select(a => a.Id));
         Assert.DoesNotContain("use Hatch", string.Join("\n", w.Said.Lines));
 
         w.T.Time.Advance(TimeSpan.FromHours(20));
@@ -749,9 +756,9 @@ public class ChatCommandHandlerTests
     public async Task AButtonNamingAThreadsReply_OrAnotherRoom_FindsNothing()
     {
         var w = await NewWorldAsync();
-        await w.T.Filer.HandleAsync(w.T.Workspace, new ChatMention("U1", Channel, "1.5", "1.5", "bug First", []), default);
+        await w.T.Filer.HandleAsync(w.T.Workspace, new ChatMention("U1", Channel, "1.5", "1.5", "type: bug\nFirst", []), default);
         var threads = await w.T.Db.ChatFilingReplies.SingleAsync();
-        await w.Type("bug Second");
+        await w.Type("type: bug\nSecond");
         var commands = await w.T.Db.ChatFilingReplies.SingleAsync(r => r.Id != threads.Id);
 
         await w.PressAsk(ChatFixAction.WriteType("story", threads.Id));
@@ -766,7 +773,7 @@ public class ChatCommandHandlerTests
     private static async Task<(World W, long IssueId)> LookedUpAsync()
     {
         var w = await NewWorldAsync();
-        await w.T.Filer.HandleAsync(w.T.Workspace, new ChatMention("U1", Channel, "1.5", "1.5", "bug The page will not load", []), default);
+        await w.T.Filer.HandleAsync(w.T.Workspace, new ChatMention("U1", Channel, "1.5", "1.5", "type: bug\nThe page will not load", []), default);
         await w.Type("HA-1");
         return (w, (await w.T.Db.Issues.SingleAsync()).Id);
     }
@@ -898,6 +905,7 @@ public class ChatCommandHandlerTests
         Assert.Equal("hatch.fix:project:5", ChatFixAction.WriteProject(5));
         Assert.Equal("hatch.fix:project:5:9", ChatFixAction.WriteProject(5, 9));
         Assert.Equal(new ChatFixTarget(ChatFixKind.Type, "bug", 0), ChatFixAction.Read("hatch.fix:type:bug"));
+        Assert.Equal(new ChatFixTarget(ChatFixKind.Type, "work", 0), ChatFixAction.Read("hatch.fix:type:work"));
         Assert.Equal(new ChatFixTarget(ChatFixKind.Type, "bug", 0, 9), ChatFixAction.Read("hatch.fix:type:bug:9"));
         Assert.Equal(new ChatFixTarget(ChatFixKind.Project, null, 5), ChatFixAction.Read("hatch.fix:project:5"));
         Assert.Equal(new ChatFixTarget(ChatFixKind.Project, null, 5, 9), ChatFixAction.Read("hatch.fix:project:5:9"));

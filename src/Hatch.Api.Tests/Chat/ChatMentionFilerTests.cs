@@ -25,29 +25,37 @@ public class ChatMentionFilerTests
     // ---- reading the text ----
 
     [Theory]
-    [InlineData("bug The page will not load", "bug", "The page will not load")]
-    [InlineData("Bug: the page will not load", "bug", "The page will not load")]
-    [InlineData("story - a list of runners", "story", "A list of runners")]
-    [InlineData(":beetle: The page will not load", "bug", "The page will not load")]
-    [InlineData("🪲 The page will not load", "bug", "The page will not load")]
-    [InlineData(":issue-epic: Billing", "epic", "Billing")]
-    [InlineData("The page will not load", "story", "The page will not load")]
-    [InlineData("A list of runners", "story", "A list of runners")]
-    public void TheTypeIsTheFirstWord_OrItsEmoji_ElseAStory(string text, string type, string title)
+    [InlineData("bug The page will not load", "work", "bug", "The page will not load")]
+    [InlineData("Bug: the page will not load", "work", "bug", "The page will not load")]
+    [InlineData("story - a list of runners", "story", null, "A list of runners")]
+    [InlineData("type: bug\nThe page will not load", "bug", null, "The page will not load")]
+    [InlineData("type: feature\nDark mode", "work", "feature", "Dark mode")]
+    [InlineData("category: feature\nDark mode", "work", "feature", "Dark mode")]
+    [InlineData("Dark mode\ncategory: bug", "work", "bug", "Dark mode")]
+    [InlineData("type: story\ncategory: bug\nThe page will not load", "story", "bug", "The page will not load")]
+    [InlineData("category: maybe\nDark mode", "work", null, "Category: maybe")]
+    [InlineData(":beetle: The page will not load", "bug", null, "The page will not load")]
+    [InlineData("🪲 The page will not load", "bug", null, "The page will not load")]
+    [InlineData(":issue-epic: Billing", "epic", null, "Billing")]
+    [InlineData("The page will not load", "work", null, "The page will not load")]
+    [InlineData("A list of runners", "work", null, "A list of runners")]
+    public void TheTypeIsTheFirstWord_OrItsEmoji_ElseAWorkTicket_AndBugIsACategory(string text, string type, string? category, string title)
     {
         var read = ChatFilingText.Read(text, ["HA"], "issue-{type}");
 
         Assert.Equal(type, read.Type);
+        Assert.Equal(category, read.Category);
         Assert.Equal(title, read.Title);
         Assert.Equal("HA", read.ProjectKey);
     }
 
     [Theory]
-    [InlineData("DEMO bug Login fails", "DEMO", "bug")]
-    [InlineData("bug demo: Login fails", "DEMO", "bug")]
-    [InlineData("ha: Login fails", "HA", "story")]
-    [InlineData("HA Login fails", "HA", "story")]
-    [InlineData("Login fails", null, "story")]
+    [InlineData("DEMO bug Login fails", "DEMO", "work")]
+    [InlineData("bug demo: Login fails", "DEMO", "work")]
+    [InlineData("DEMO story Login fails", "DEMO", "story")]
+    [InlineData("ha: Login fails", "HA", "work")]
+    [InlineData("HA Login fails", "HA", "work")]
+    [InlineData("Login fails", null, "work")]
     public void ARoomWithSeveralProjects_TakesTheKeyFromTheFront_InEitherOrder(string text, string? key, string type)
     {
         var read = ChatFilingText.Read(text, ["DEMO", "HA"], null);
@@ -87,21 +95,22 @@ public class ChatMentionFilerTests
     // ---- reading a request ----
 
     [Theory]
-    [InlineData("new issue to push an empty commit", "story", "Push an empty commit", false)]
-    [InlineData("new task post empty commit", "task", "Post empty commit", false)]
-    [InlineData("create a MAP issue for the OP in this thread", "story", "", false)]
-    [InlineData("make a MAP epic for the home page sample buttons", "epic", "The home page sample buttons", false)]
-    [InlineData("please file a MAP bug: the export page is blank", "bug", "The export page is blank", false)]
-    [InlineData("QZ ticket for the lantern project - mark clashing tiles. ", "story", "Mark clashing tiles", false)]
-    [InlineData("new MAP epic my description goes here", "epic", "My description goes here", false)]
-    [InlineData("Add dark mode to the settings page", "story", "Add dark mode to the settings page", false)]
-    [InlineData("The home page crashes on save", "story", "The home page crashes on save", false)]
-    [InlineData("could you open a story about faster search", "story", "Faster search", false)]
-    public void ARequest_IsTakenOff_AndTheWorkIsTheTitle(string text, string type, string title, bool guess)
+    [InlineData("new issue to push an empty commit", "work", null, "Push an empty commit", false)]
+    [InlineData("new task post empty commit", "task", null, "Post empty commit", false)]
+    [InlineData("create a MAP issue for the OP in this thread", "work", null, "", false)]
+    [InlineData("make a MAP epic for the home page sample buttons", "epic", null, "The home page sample buttons", false)]
+    [InlineData("please file a MAP bug: the export page is blank", "work", "bug", "The export page is blank", false)]
+    [InlineData("QZ ticket for the lantern project - mark clashing tiles. ", "work", null, "Mark clashing tiles", false)]
+    [InlineData("new MAP epic my description goes here", "epic", null, "My description goes here", false)]
+    [InlineData("Add dark mode to the settings page", "work", null, "Add dark mode to the settings page", false)]
+    [InlineData("The home page crashes on save", "work", null, "The home page crashes on save", false)]
+    [InlineData("could you open a story about faster search", "story", null, "Faster search", false)]
+    public void ARequest_IsTakenOff_AndTheWorkIsTheTitle(string text, string type, string? category, string title, bool guess)
     {
         var read = ChatFilingText.Read(text, ["HA", "MAP"], null);
 
         Assert.Equal(type, read.Type);
+        Assert.Equal(category, read.Category);
         Assert.Equal(title, read.Title);
         Assert.Equal(guess, read.TitleIsGuess);
     }
@@ -123,7 +132,7 @@ public class ChatMentionFilerTests
 
         var read = ChatFilingText.Read(text, ["HA", "MAP"], null);
 
-        Assert.Equal("story", read.Type);
+        Assert.Equal("work", read.Type);
         Assert.Equal("Clean up first run of Lantern", read.Title);
         Assert.False(read.TitleIsGuess);
         Assert.Equal("- remove the time entries posted\n- show larger images\n      - with minimal cropping", read.Description);
@@ -187,7 +196,8 @@ public class ChatMentionFilerTests
     {
         var read = ChatFilingText.Read("new bug\nThe export page is blank\nSince Tuesday.", ["HA"], null);
 
-        Assert.Equal("bug", read.Type);
+        Assert.Equal("work", read.Type);
+        Assert.Equal("bug", read.Category);
         Assert.Equal("The export page is blank", read.Title);
         Assert.Equal("Since Tuesday.", read.Description);
     }
@@ -228,29 +238,37 @@ public class ChatMentionFilerTests
     }
 
     [Theory]
-    [InlineData("file this as a bug\nLogin fails on Safari", "bug", "Login fails on Safari")]
-    [InlineData("Login fails on Safari, file it as a bug", "bug", "Login fails on Safari")]
-    [InlineData("Faster search - as a story", "story", "Faster search")]
-    [InlineData("Allow saving a draft as a task", "story", "Allow saving a draft as a task")]
-    [InlineData("bug report: the export is blank", "bug", "The export is blank")]
-    [InlineData("feature request: dark mode", "epic", "Dark mode")]
-    [InlineData("a regression: search ignores case", "bug", "Search ignores case")]
-    [InlineData("new feature for exporting runs", "epic", "Exporting runs")]
-    [InlineData("Idea: a weekly digest", "brainstorm", "A weekly digest")]
-    [InlineData("Feature flags are slow to load", "story", "Feature flags are slow to load")]
-    [InlineData("chore ticket to bump the base image", "task", "Bump the base image")]
-    [InlineData("create a bug the export page is blank", "bug", "The export page is blank")]
-    [InlineData("create an epic Faster search", "epic", "Faster search")]
-    [InlineData("create a story: faster search", "story", "Faster search")]
-    [InlineData("new task for bumping the base image", "task", "Bumping the base image")]
-    [InlineData("new story about runner names", "story", "Runner names")]
-    [InlineData("new bug - login fails on Safari", "bug", "Login fails on Safari")]
-    [InlineData("Add a feature flag for search", "story", "Add a feature flag for search")]
-    public void TheTypeIsHeard_InOtherWords(string text, string type, string title)
+    [InlineData("file this as a bug\nLogin fails on Safari", "work", "bug", "Login fails on Safari")]
+    [InlineData("Login fails on Safari, file it as a bug", "work", "bug", "Login fails on Safari")]
+    [InlineData("Faster search - as a story", "story", null, "Faster search")]
+    [InlineData("Faster search - as a task", "task", null, "Faster search")]
+    [InlineData("Allow saving a draft as a task", "work", null, "Allow saving a draft as a task")]
+    [InlineData("bug report: the export is blank", "work", "bug", "The export is blank")]
+    [InlineData("feature request: dark mode", "work", "feature", "Dark mode")]
+    [InlineData("a regression: search ignores case", "work", "bug", "Search ignores case")]
+    [InlineData("a defect: search ignores case", "work", "bug", "Search ignores case")]
+    [InlineData("new bugfix: search ignores case", "work", "bug", "Search ignores case")]
+    [InlineData("an enhancement: dark mode", "work", "feature", "Dark mode")]
+    [InlineData("new feature for exporting runs", "work", "feature", "Exporting runs")]
+    [InlineData("Dark mode - as a feature", "work", "feature", "Dark mode")]
+    [InlineData("Dark mode, file it as an enhancement", "work", "feature", "Dark mode")]
+    [InlineData("Idea: a weekly digest", "brainstorm", null, "A weekly digest")]
+    [InlineData("Feature flags are slow to load", "work", null, "Feature flags are slow to load")]
+    [InlineData("Regression tests are slow", "work", null, "Regression tests are slow")]
+    [InlineData("chore ticket to bump the base image", "task", null, "Bump the base image")]
+    [InlineData("create a bug the export page is blank", "work", "bug", "The export page is blank")]
+    [InlineData("create an epic Faster search", "epic", null, "Faster search")]
+    [InlineData("create a story: faster search", "story", null, "Faster search")]
+    [InlineData("new task for bumping the base image", "task", null, "Bumping the base image")]
+    [InlineData("new story about runner names", "story", null, "Runner names")]
+    [InlineData("new bug - login fails on Safari", "work", "bug", "Login fails on Safari")]
+    [InlineData("Add a feature flag for search", "work", null, "Add a feature flag for search")]
+    public void TheTypeAndTheCategory_AreHeard_InOtherWords(string text, string type, string? category, string title)
     {
         var read = ChatFilingText.Read(text, ["HA"], null);
 
         Assert.Equal(type, read.Type);
+        Assert.Equal(category, read.Category);
         Assert.Equal(title, read.Title);
     }
 
@@ -264,7 +282,7 @@ public class ChatMentionFilerTests
     {
         var read = ChatFilingText.Read(text, ["HA"], null);
 
-        Assert.Equal("story", read.Type);
+        Assert.Equal("work", read.Type);
         Assert.Equal(text, read.Title);
     }
 
@@ -284,7 +302,8 @@ public class ChatMentionFilerTests
         var read = ChatFilingText.Read(text, ["HA"], null);
 
         Assert.Equal(text, read.Title);
-        Assert.Equal("story", read.Type);
+        Assert.Equal("work", read.Type);
+        Assert.Null(read.Category);
     }
 
     [Theory]
@@ -297,7 +316,7 @@ public class ChatMentionFilerTests
     {
         var read = ChatFilingText.Read(text, ["HA"], null);
 
-        Assert.Equal("story", read.Type);
+        Assert.Equal("work", read.Type);
         Assert.Equal(char.ToUpperInvariant(text[0]) + text[1..], read.Title);
     }
 
@@ -336,9 +355,9 @@ public class ChatMentionFilerTests
 
     [Theory]
     [InlineData("make an ha epic for faster search", "HA", "epic", "Faster search")]
-    [InlineData("create a ha issue for faster search", "HA", "story", "Faster search")]
-    [InlineData("map bug: search ignores case", "MAP", "bug", "Search ignores case")]
-    [InlineData("it crashes when saving", null, "story", "It crashes when saving")]
+    [InlineData("create a ha issue for faster search", "HA", "work", "Faster search")]
+    [InlineData("map bug: search ignores case", "MAP", "work", "Search ignores case")]
+    [InlineData("it crashes when saving", null, "work", "It crashes when saving")]
     public void AKeyInLowerCase_NamesTheProject_OnlyBeforeATypeOrAColon(string text, string? key, string type, string title)
     {
         var read = ChatFilingText.Read(text, ["HA", "MAP", "IT"], null);
@@ -376,9 +395,9 @@ public class ChatMentionFilerTests
     }
 
     [Theory]
-    [InlineData("new bug bounty page", "bug", "Bounty page")]
+    [InlineData("new bug bounty page", "work", "Bounty page")]
     [InlineData("new story mode for the game", "story", "Mode for the game")]
-    [InlineData("Open an issue with the vendor about rate limits", "story", "The vendor about rate limits")]
+    [InlineData("Open an issue with the vendor about rate limits", "work", "The vendor about rate limits")]
     public void ARequestReadLoosely_KeepsTheLineAsWritten_AtTheTopOfTheDescription(string text, string type, string title)
     {
         var read = ChatFilingText.Read(text + "\nMore below.", ["HA"], null);
@@ -460,12 +479,12 @@ public class ChatMentionFilerTests
         new(new ChatThreadMessage("Pat", parent), replies.Select(r => new ChatThreadMessage(r.Author, r.Text)).ToList());
 
     [Theory]
-    [InlineData("create a MAP issue for the OP in this thread", "story")]
-    [InlineData("ticket this", "story")]
-    [InlineData("MAP bug", "bug")]
-    [InlineData("file this as a bug", "bug")]
-    [InlineData("make this a bug", "bug")]
-    public void AMentionThatOnlyPoints_TakesTheThreadsFirstMessage(string text, string type)
+    [InlineData("create a MAP issue for the OP in this thread", "work", null)]
+    [InlineData("ticket this", "work", null)]
+    [InlineData("MAP bug", "work", "bug")]
+    [InlineData("file this as a bug", "work", "bug")]
+    [InlineData("make this a bug", "work", "bug")]
+    public void AMentionThatOnlyPoints_TakesTheThreadsFirstMessage(string text, string type, string? category)
     {
         var thread = Thread("The compare page breaks with one product\nIt needs two samples.", ("Sam", "same on mobile"));
 
@@ -473,6 +492,7 @@ public class ChatMentionFilerTests
 
         Assert.Equal("The compare page breaks with one product", read.Title);
         Assert.Equal(type, read.Type);
+        Assert.Equal(category, read.Category);
         Assert.False(read.TitleIsGuess);
         Assert.Equal("It needs two samples.\n\nFrom the thread:\n\n> **Sam:** same on mobile", read.Description);
     }
@@ -501,6 +521,28 @@ public class ChatMentionFilerTests
         Assert.Equal("The export is blank", read.Title);
     }
 
+    [Theory]
+    [InlineData("bug: the export is blank", "work", "bug")]
+    [InlineData("new feature: dark mode", "work", "feature")]
+    [InlineData("type: bug\nthe export is blank", "bug", null)]
+    [InlineData("the export is blank", "work", null)]
+    public void AMentionThatOnlyPoints_TakesTheThreadsFirstMessagesCategory_AsItTakesItsType(string parent, string type, string? category)
+    {
+        var read = ChatFilingText.Read("ticket this", ["HA"], null, Thread(parent));
+
+        Assert.Equal(type, read.Type);
+        Assert.Equal(category, read.Category);
+    }
+
+    [Fact]
+    public void AMentionsOwnCategory_WinsOverTheThreads()
+    {
+        var read = ChatFilingText.Read("new feature for this", ["HA"], null, Thread("bug: the export is blank"));
+
+        Assert.Equal("feature", read.Category);
+        Assert.Equal("The export is blank", read.Title);
+    }
+
     [Fact]
     public void ALongThread_QuotesItsLatestReplies_AndCountsTheRest()
     {
@@ -522,15 +564,21 @@ public class ChatMentionFilerTests
     // ---- filing ----
 
     [Theory]
-    [InlineData("bug The page will not load", Categories.Bug)]
-    [InlineData("A list of runners", Categories.None)]
-    public async Task AMentionsTicket_IsFiledAsABug_OnlyWhereItsTypeIsOne(string text, int category)
+    [InlineData("bug The page will not load", "work", Categories.Bug)]
+    [InlineData("new feature: dark mode", "work", Categories.Feature)]
+    [InlineData("type: bug\nThe page will not load", "bug", Categories.Bug)]
+    [InlineData("type: bug\ncategory: feature\nThe page will not load", "bug", Categories.Feature)]
+    [InlineData("A list of runners", "work", Categories.None)]
+    [InlineData("story A list of runners", "story", Categories.None)]
+    public async Task AMentionsTicket_IsFiledInTheCategoryItNamed_AndABugTypeIsABug(string text, string type, int category)
     {
         var t = await NewAsync();
 
         await t.Filer.HandleAsync(t.Workspace, Said(text), default);
 
-        Assert.Equal(category, (await t.Db.Issues.SingleAsync()).Category);
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal(type, issue.Type);
+        Assert.Equal(category, issue.Category);
     }
 
     [Fact]
@@ -538,7 +586,7 @@ public class ChatMentionFilerTests
     {
         var t = await NewAsync();
 
-        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load\nIt spins."), default);
+        await t.Filer.HandleAsync(t.Workspace, Said("type: bug\nThe page will not load\nIt spins."), default);
 
         var issue = await t.Db.Issues.SingleAsync(i => i.Number == 1);
         Assert.Equal("bug", issue.Type);
@@ -577,7 +625,7 @@ public class ChatMentionFilerTests
         var t = await NewAsync(typeEmoji: "issue-{type}");
         t.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done;
 
-        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        await t.Filer.HandleAsync(t.Workspace, Said("type: bug\nThe page will not load"), default);
 
         Assert.Equal([ChatMentionFiler.FiledReaction, "issue-bug", "beetle"], t.Provider.Reactions.Select(r => r.Name));
     }
@@ -588,7 +636,7 @@ public class ChatMentionFilerTests
         var t = await NewAsync(typeEmoji: "issue-{type}");
         t.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.Refused : ChatReactOutcome.Done;
 
-        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        await t.Filer.HandleAsync(t.Workspace, Said("type: bug\nThe page will not load"), default);
 
         Assert.Equal([ChatMentionFiler.FiledReaction, "issue-bug"], t.Provider.Reactions.Select(r => r.Name));
         Assert.Single(await t.Db.Issues.ToListAsync());
@@ -600,7 +648,7 @@ public class ChatMentionFilerTests
     {
         var t = await NewAsync();
 
-        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        await t.Filer.HandleAsync(t.Workspace, Said("type: bug\nThe page will not load"), default);
 
         var row = await t.Db.ChatFilingReplies.SingleAsync();
         Assert.Equal(("1.5", "bug", "beetle"), (row.FiledMessageId, row.ReactedType, row.ReactedName));
@@ -615,7 +663,7 @@ public class ChatMentionFilerTests
 
         var fallback = await NewAsync(typeEmoji: "issue-{type}");
         fallback.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done;
-        await fallback.Filer.HandleAsync(fallback.Workspace, Said("bug The page will not load"), default);
+        await fallback.Filer.HandleAsync(fallback.Workspace, Said("type: bug\nThe page will not load"), default);
         var row = await fallback.Db.ChatFilingReplies.SingleAsync();
         Assert.Equal(("bug", "beetle"), (row.ReactedType, row.ReactedName));
     }
@@ -626,7 +674,7 @@ public class ChatMentionFilerTests
         var t = await NewAsync(typeEmoji: "issue-{type}");
         t.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.Refused : ChatReactOutcome.Done;
 
-        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        await t.Filer.HandleAsync(t.Workspace, Said("type: bug\nThe page will not load"), default);
 
         var row = await t.Db.ChatFilingReplies.SingleAsync();
         Assert.Equal(("bug", "issue-bug"), (row.ReactedType, row.ReactedName));
@@ -636,7 +684,7 @@ public class ChatMentionFilerTests
     public async Task AFiledAsk_KeepsTheMessageTheTypeAndTheEmojiOnItsOwnRow()
     {
         var t = await NewAsync(secondProject: true);
-        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        await t.Filer.HandleAsync(t.Workspace, Said("type: bug\nThe page will not load"), default);
         var ask = await t.Db.ChatFilingReplies.SingleAsync();
         Assert.Null(ask.FiledMessageId);
 
@@ -653,7 +701,7 @@ public class ChatMentionFilerTests
         var t = await NewAsync();
         t.Provider.ReactScript = n => n == "beetle" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done;
 
-        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        await t.Filer.HandleAsync(t.Workspace, Said("type: bug\nThe page will not load"), default);
 
         Assert.Equal([ChatMentionFiler.FiledReaction, "beetle"], t.Provider.Reactions.Select(r => r.Name));
         Assert.Single(await t.Db.Issues.ToListAsync());
@@ -681,7 +729,7 @@ public class ChatMentionFilerTests
         var issue = await t.Db.Issues.SingleAsync();
         Assert.Equal("grace", issue.CreatedBy);
         Assert.Equal("Ask @Linus about it", issue.Title);
-        Assert.Equal("story", issue.Type);
+        Assert.Equal("work", issue.Type);
     }
 
     [Fact]
@@ -725,7 +773,7 @@ public class ChatMentionFilerTests
     {
         var t = await NewAsync();
 
-        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load") with { ChannelId = "C404" }, default);
+        await t.Filer.HandleAsync(t.Workspace, Said("type: bug\nThe page will not load") with { ChannelId = "C404" }, default);
 
         var issue = await t.Db.Issues.SingleAsync();
         Assert.Equal("The page will not load", issue.Title);
@@ -767,14 +815,14 @@ public class ChatMentionFilerTests
     /// </summary>
     [Theory]
     [InlineData("new issue to push an empty commit", "all-company", null, null,
-        null, "story", "Push an empty commit", false)]
+        null, "work", "Push an empty commit", false)]
     [InlineData("- create a new RKT ticket for “Lantern” project\ntitle - “Clean up first run of Lantern” with these requirements:\n• show larger images",
         null, null, null,
-        "RKT", "story", "Clean up first run of Lantern", false)]
+        "RKT", "work", "Clean up first run of Lantern", false)]
     [InlineData("create a MAP issue for the OP in this thread", null, null, "The export page is blank",
-        "MAP", "story", "The export page is blank", false)]
+        "MAP", "work", "The export page is blank", false)]
     [InlineData("QZ ticket for the lantern project - mark clashing tiles. ", "rocket-cannon-club", null, null,
-        "RKT", "story", "Mark clashing tiles", false)]
+        "RKT", "work", "Mark clashing tiles", false)]
     [InlineData("new task post empty commit", null, "HA", null,
         "HA", "task", "Post empty commit", false)]
     [InlineData("make a MAP epic for the home page sample buttons", "rocket-cannon-club", null, null,
@@ -782,7 +830,7 @@ public class ChatMentionFilerTests
     [InlineData("new MAP epic my description goes here", null, null, null,
         "MAP", "epic", "My description goes here", false)]
     [InlineData("please file a MAP bug: the export page is blank", null, null, null,
-        "MAP", "bug", "The export page is blank", false)]
+        "MAP", "work", "The export page is blank", false)]
     public async Task EachRealRequest_IsFiledAsMeant(
         string text, string? channelName, string? roomCarries, string? threadParent,
         string? key, string type, string title, bool guess)
@@ -1149,7 +1197,7 @@ public class ChatMentionFilerTests
     public async Task TicketThis_InAThread_TakesTheFirstMessage_NamesThePeople_AndLinksBack()
     {
         var t = await WithThreadAsync(ChatThreadRead.Of(
-            Post("U2", "bug The export page is blank\nAsk @U3.", "U3"),
+            Post("U2", "type: bug\nThe export page is blank\nAsk @U3.", "U3"),
             [Post("U3", "It does it for @U2 too", "U2"), Post("", "and on a phone")]));
 
         await t.Filer.HandleAsync(t.Workspace, InThread("ticket this") with { AppMemberId = "UBOT" }, default);
@@ -1477,7 +1525,7 @@ public class ChatMentionFilerTests
     // ---- the reply, and the buttons under it ----
 
     [Fact]
-    public async Task TheReply_NamesProjectAndType_AndOffersTheFourTypes_ThenTheOtherProjects()
+    public async Task TheReply_NamesProjectTypeAndCategory_AndOffersTheFiveTypes_ThenTheOtherProjects()
     {
         var t = await NewAsync(secondProject: true);
 
@@ -1485,11 +1533,22 @@ public class ChatMentionFilerTests
 
         var content = Assert.Single(t.Provider.ThreadPosts).Content;
         Assert.Equal("DEMO-1 The page will not load", content.Title);
-        Assert.Equal(["Project: DEMO (DEMO) · Type: bug"], content.Lines);
+        Assert.Equal(["Project: DEMO (DEMO) · Type: work · Category: bug"], content.Lines);
         Assert.Equal(
-            ["hatch.fix:type:epic", "hatch.fix:type:story", "hatch.fix:type:task", "hatch.fix:type:bug", $"hatch.fix:project:{t.Ha}"],
+            ["hatch.fix:type:work", "hatch.fix:type:epic", "hatch.fix:type:story", "hatch.fix:type:task", "hatch.fix:type:bug", $"hatch.fix:project:{t.Ha}"],
             content.Actions!.Select(a => a.Id));
-        Assert.Equal(["epic", "story", "task", "bug", "HA"], content.Actions!.Select(a => a.Label));
+        Assert.Equal(["work", "epic", "story", "task", "bug", "HA"], content.Actions!.Select(a => a.Label));
+        Assert.Equal(["work"], content.Actions!.Where(a => a.Primary).Select(a => a.Label));
+    }
+
+    [Fact]
+    public async Task AReply_ToAFilingWithNoCategory_NamesNone()
+    {
+        var t = await NewAsync(secondProject: true);
+
+        await t.Filer.HandleAsync(t.Workspace, Said("DEMO A list of runners"), default);
+
+        Assert.Equal(["Project: DEMO (DEMO) · Type: work"], Assert.Single(t.Provider.ThreadPosts).Content.Lines);
     }
 
     [Fact]

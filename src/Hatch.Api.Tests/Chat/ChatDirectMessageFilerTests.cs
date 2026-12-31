@@ -28,7 +28,7 @@ public class ChatDirectMessageFilerTests
     {
         var t = await NewAsync();
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The export page will not load") with { ChannelType = channelType }, default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe export page will not load") with { ChannelType = channelType }, default);
 
         var issue = await t.Db.Issues.SingleAsync();
         Assert.NotNull(issue.ChatProvider);
@@ -48,7 +48,7 @@ public class ChatDirectMessageFilerTests
     {
         var t = await NewAsync(secondProject: true);
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load"), default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load"), default);
 
         Assert.Empty(await t.Db.Issues.ToListAsync());
         var content = Assert.Single(t.Provider.ThreadPosts).Content;
@@ -83,7 +83,7 @@ public class ChatDirectMessageFilerTests
     {
         var t = await NewAsync();
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load") with { ChannelType = channelType }, default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load") with { ChannelType = channelType }, default);
 
         await AssertSilentAsync(t);
     }
@@ -93,7 +93,7 @@ public class ChatDirectMessageFilerTests
     {
         var t = await NewAsync();
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load") with { ThreadId = "1.1" }, default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load") with { ThreadId = "1.1" }, default);
 
         await AssertSilentAsync(t);
     }
@@ -102,7 +102,7 @@ public class ChatDirectMessageFilerTests
     public async Task AReplyAfterAFiling_IsAppended_AndFilesNoSecondTicket()
     {
         var t = await NewAsync();
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load"), default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load"), default);
         var reply = new ChatMessagePosted("U1", Direct, "1.6", "1.5", "It spins.", [], "im");
 
         await t.Filer.HandleAsync(t.Workspace, reply, default);
@@ -117,8 +117,8 @@ public class ChatDirectMessageFilerTests
     {
         var t = await NewAsync();
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load"), default);
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load"), default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load"), default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load"), default);
 
         Assert.Single(await t.Db.Issues.ToListAsync());
         Assert.Single(t.Provider.ThreadPosts);
@@ -143,7 +143,7 @@ public class ChatDirectMessageFilerTests
         var world = await DirectConversationWorld.NewAsync(database: false);
         await world.RunnerAsync("Nimbus");
 
-        await world.Direct.HandleAsync(world.Workspace, world.Said("bug The page will not load"), default);
+        await world.Direct.HandleAsync(world.Workspace, world.Said("type: bug\nThe page will not load"), default);
 
         Assert.Equal(0, await world.TicketsAsync());
         Assert.Empty(world.Provider.ThreadPosts);

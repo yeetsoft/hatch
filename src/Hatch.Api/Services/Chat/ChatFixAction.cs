@@ -27,7 +27,7 @@ public sealed record ChatFixTarget(ChatFixKind Kind, string? Type, int ProjectId
 /// text: a press finds it by the message it was made on, so it cannot name another.
 /// </summary>
 /// <remarks>
-/// Forms: <c>hatch.fix:type:{epic|story|task|bug}</c>, <c>hatch.fix:project:{projectId}</c> and
+/// Forms: <c>hatch.fix:type:{work|epic|story|task|bug}</c>, <c>hatch.fix:project:{projectId}</c> and
 /// <c>hatch.fix:ask:{projectId}</c>, or <c>hatch.fix:ask:{projectId}:{askId}</c> where a command asked, since a private reply has no message id to find it by. A command's answer to a filing carries its row the same way: <c>hatch.fix:type:{type}:{rowId}</c> and <c>hatch.fix:project:{projectId}:{rowId}</c>. Anything else reads as null, a <c>hatch.answer:</c> button
 /// included: a button of another kind is not an error.
 /// </remarks>
@@ -36,7 +36,7 @@ public static class ChatFixAction
     public const string Prefix = "hatch.fix:";
 
     /// <summary>The types a reply offers, in the order its buttons run.</summary>
-    public static readonly IReadOnlyList<string> Types = ["epic", "story", "task", "bug"];
+    public static readonly IReadOnlyList<string> Types = ["work", "epic", "story", "task", "bug"];
 
     /// <summary>The type button; with a <paramref name="rowId"/> above 0, the one under a command's private answer.</summary>
     public static string WriteType(string type, long rowId = 0)

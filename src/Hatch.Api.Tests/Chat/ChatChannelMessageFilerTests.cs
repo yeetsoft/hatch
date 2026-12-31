@@ -19,7 +19,7 @@ public class ChatChannelMessageFilerTests
     {
         var t = await NewAsync();
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load\nIt spins."), default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load\nIt spins."), default);
 
         var issue = await t.Db.Issues.SingleAsync();
         Assert.Equal("bug", issue.Type);
@@ -38,7 +38,7 @@ public class ChatChannelMessageFilerTests
     {
         var t = await NewAsync(files: false);
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load"), default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load"), default);
 
         await AssertSilentAsync(t);
     }
@@ -48,7 +48,7 @@ public class ChatChannelMessageFilerTests
     {
         var t = await NewAsync();
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load") with { ChannelId = "C404" }, default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load") with { ChannelId = "C404" }, default);
 
         await AssertSilentAsync(t);
     }
@@ -58,7 +58,7 @@ public class ChatChannelMessageFilerTests
     {
         var t = await NewAsync();
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load") with { ThreadId = "1.1" }, default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load") with { ThreadId = "1.1" }, default);
 
         await AssertSilentAsync(t);
     }
@@ -83,7 +83,7 @@ public class ChatChannelMessageFilerTests
         t.Db.ChatWorkspaceProjects.RemoveRange(t.Db.ChatWorkspaceProjects);
         await t.Db.SaveChangesAsync();
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load"), default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load"), default);
 
         await AssertSilentAsync(t);
     }
@@ -93,7 +93,7 @@ public class ChatChannelMessageFilerTests
     {
         var t = await NewAsync(secondProject: true);
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load"), default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load"), default);
 
         Assert.Empty(await t.Db.Issues.ToListAsync());
         var content = Assert.Single(t.Provider.ThreadPosts).Content;
@@ -106,8 +106,8 @@ public class ChatChannelMessageFilerTests
     {
         var t = await NewAsync();
 
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load"), default);
-        await t.Handler.HandleAsync(t.Workspace, Posted("bug The page will not load"), default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load"), default);
+        await t.Handler.HandleAsync(t.Workspace, Posted("type: bug\nThe page will not load"), default);
 
         Assert.Single(await t.Db.Issues.ToListAsync());
         Assert.Single(t.Provider.ThreadPosts);
