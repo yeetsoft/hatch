@@ -87,6 +87,8 @@ the next heading of the same level and stop.
   may reach Hatch, and how does an API key differ from a person?
 - [API surface](#api-surface) - Which routes exist under `/api`, and
   who may call each?
+  - [What a split would move](#what-a-split-would-move) - What would move if an
+    epic were split at its blocker?
 - [The battery](#the-battery) - How much Claude is left, and when does it
   come back?
 - [What is waiting on you](#what-is-waiting-on-you) - Has the loop stopped on
@@ -6664,6 +6666,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`, and — a person's call, `403` from a key whatever the value — `priority`, `preApproval` and `humanWork`, each a name, `inherit` the clear, `400` on any other. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
+| `/issues/{key}/split` | GET | [What a split would move](#what-a-split-would-move). `?blocked=…&stays=…`, both repeatable; writes nothing |
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
 | `/issues/{key}/questions` | GET | `?open=false` for the answered ones too |
@@ -6811,6 +6814,51 @@ one. They are a person's call, so a key naming any of them gets a `403` before
 any issue is looked up. A person's edit writes each issue's own setting, with the
 single route's event, and asks pre-approval its own gate per issue — a failing
 one is a per-key failure, the rest go through.
+
+### What a split would move
+
+`GET /api/issues/{key}/split?blocked=AER-20&stays=AER-21` answers how a ticket
+would be split at its blocker, before anything changes. It writes nothing. Both
+filters repeat, and a person or a key may read it.
+
+The ticket split is `{key}` if it is an epic, else the nearest epic above it,
+else the topmost ticket above. A `{key}` below that ticket counts as blocked.
+
+**What moves.** A ticket is *done* where its column is terminal, or it is a task
+waiting on its story's pull request. It is *open* where it is neither done nor
+deferred.
+
+- Each blocked ticket moves, with everything under it.
+- An open ticket that waits on one that moves, or on a story cut in two, moves.
+  Where the wait is held above it, the holder moves whole.
+- A story on the way down moves whole where every open ticket in it moves and
+  none is done. Otherwise it is cut in two. A deferred ticket never moves on its
+  own, and goes with a story that moves whole.
+- A ticket named in `stays` is never moved by the rule. If that leaves it under
+  a moved ticket, or waiting on a moving one, the answer carries a `refusal`
+  naming both, still with a `200`.
+
+**The answer** is a `SplitPlanDto`:
+
+| Field | Says |
+|---|---|
+| `key` | The ticket split, or null where the reader may not see it |
+| `moves` | Every ticket that moves, flat: `{ key, type, title, parentKey, status, waitsOn }`. `waitsOn` is null for a blocked one and for one that only follows its parent |
+| `cuts` | Each ticket cut in two: `{ key, title, goes, stays }`, the keys of its direct children. A child that is itself cut is in both |
+| `stays` | The unfinished tickets that stay, deferred ones included, shaped as `moves` |
+| `done` | How many done tickets stay |
+| `elsewhere`, `waitOnEpic` | Unfinished tickets outside that wait on one that moves, and on the split ticket: `{ key, title, waitsOn }` |
+| `stuck` | With no `blocked`, the open tickets that cannot move on their own: `{ key, title, why }`. The reasons are the WIP section's: human work, held for a person, an open question, or no runner that can take it. A reason the parent has too is not listed, nor is a ticket a runner is on |
+| `hidden` | How many tickets the reader may not see. They are counted and never named; if one would move, a `refusal` says so |
+| `whole` | Nothing is done and no open ticket would stay. There is then no `title` |
+| `title` | The new ticket's title: the split one's with `, part 2`, or its part counted on |
+| `closes` | When the split ticket could close, in a sentence; null on a refusal |
+| `refusal` | Why the split cannot be made. A finished or deferred ticket, or one in a protected column, answers this and empty lists |
+| `stamp` | Changes only when a ticket under the split one is added, moved, finished or reparented, or a dependency among them changes. Empty where the ticket is refused outright |
+
+A `400` names a `blocked` or `stays` key that is not under the split ticket (a
+hidden one reads the same), a `blocked` one that is not open, or one named in
+both.
 
 ## The battery
 
