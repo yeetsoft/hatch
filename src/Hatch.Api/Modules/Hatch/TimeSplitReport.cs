@@ -257,6 +257,9 @@ public static class TimeSplitReport
             pausedByIssue[id].Any(p => p.From <= t && t < p.To)
             && !(ColumnAt(id, t) is { } column && (deferred.Contains(column) || terminal.Contains(column)));
 
+        // Only a ticket with no children is timed (MilestonesOf), so a work ticket here runs as a story.
+        static string RunsAs(TimelineReport.Row row) => IssueTypeKinds.RunsAs(row.Type, hasChildren: false);
+
         // Spans first: who finished, and when each entered the section.
         var spans = new List<(BoardHealthReport.Issue Issue, DateTimeOffset Start, DateTimeOffset End)>();
         foreach (var (id, doneAt) in done)
@@ -278,7 +281,7 @@ public static class TimeSplitReport
         foreach (var group in spans.GroupBy(s => s.Issue.Row.ProjectId))
         {
             if (limitOf.GetValueOrDefault(group.Key) is null) continue;
-            if (!group.Any(s => StoryTypes.Contains(s.Issue.Row.Type))) continue;
+            if (!group.Any(s => StoryTypes.Contains(RunsAs(s.Issue.Row)))) continue;
 
             var projectIssues = all.Where(i => i.Row.ProjectId == group.Key).ToList();
             var instants = new HashSet<DateTimeOffset>();
@@ -412,7 +415,7 @@ public static class TimeSplitReport
             if (pullRequestWaiting) return Person;
             if (column is { } c1 && (deferred.Contains(c1) || beforeDone.Contains(c1))) return Person;
             if (column is { } c2 && beforeSection.Contains(c2)
-                && StoryTypes.Contains(issue.Row.Type)
+                && StoryTypes.Contains(RunsAs(issue.Row))
                 && limitOf.GetValueOrDefault(issue.Row.ProjectId) is { } limit
                 && OwedAt(issue.Row.ProjectId, t) >= limit)
             {
@@ -429,7 +432,7 @@ public static class TimeSplitReport
             if (ReadyAt(id, t) is { } ready && t < ready) return Dependency;
 
             // 4. The WIP section was full.
-            if (column is { } c4 && beforeSection.Contains(c4) && WipAtLimit(issue.Row.Type, t)) return Wip;
+            if (column is { } c4 && beforeSection.Contains(c4) && WipAtLimit(RunsAs(issue.Row), t)) return Wip;
 
             // 5. A build is running.
             if (buildsByIssue[id].GroupBy(b => b.Remote, StringComparer.Ordinal)

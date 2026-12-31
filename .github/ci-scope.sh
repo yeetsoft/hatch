@@ -5,7 +5,8 @@
 # $GITHUB_OUTPUT:
 #
 #   dotnet=true|false   the .NET jobs: api, cli and hatch-cli
-#   docker=true|false   the Docker jobs: hatch-runner-image, -recipes, hatch-image-cli
+#   docker=true|false   the Docker jobs: hatch-runner-image, -recipes, hatch-image-cli,
+#                       all in image-jobs.yml
 #   migrations=true|false  the migration-safety job
 #   browser=true|false  the browser tests: e2e-build and e2e
 #

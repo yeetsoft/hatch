@@ -46,8 +46,10 @@ A question can also say why it is a person's, with one of five reasons:
 legal line), `hard-to-undo` (hard to undo once merged) or `person-only` (only a person
 can do it). The API takes it as `reason` on the comment that asks, trimmed and
 lower-cased; any other word is refused with a sentence naming all five, and nothing is
-written. It is never required: a question with none reads as none given. `hatch ask`
-sends none yet. The board counts the questions asked in a window by reason in the
+written. The API never requires it: a question with none reads as none given. `hatch ask`
+always sends one, and refuses to ask without one, so a question from a session or a
+person at a terminal carries a reason. The command does not judge whether it is true;
+the report shows how they are used. The board counts the questions asked in a window by reason in the
 decisions report, and the count for none given is there too, so the six add up to the
 number asked.
 

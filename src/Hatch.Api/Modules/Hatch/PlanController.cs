@@ -162,6 +162,7 @@ public class PlanController(
                     Category: Categories.Name(c.Category),
                     ParentBeyondScope: disclosed.ParentBeyondScope,
                     ChildBeyondScope: disclosed.ChildBeyondScope,
+                    HasChildren: priorities.HasChildren(c.Id),
                     FromBeyondScope: disclosed.FromBeyondScope),
                 tree.IsLeaf(c.Id),
                 tree.Of(c.Id)));
@@ -358,6 +359,7 @@ public class PlanController(
                         Category: Categories.Name(row.Category),
                         ParentBeyondScope: disclosed.ParentBeyondScope,
                         ChildBeyondScope: disclosed.ChildBeyondScope,
+                        HasChildren: priorities.HasChildren(id),
                         FromBeyondScope: disclosed.FromBeyondScope),
                     tree.IsLeaf(id),
                     // The whole subtree, not the epics below it: an epic's

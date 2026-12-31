@@ -114,6 +114,18 @@ public class WipReportTests
     }
 
     [Fact]
+    public void Load_CountsAWorkTicketWithNoChildrenAsAStory_AndOneWithChildrenAsAnEpic()
+    {
+        var result = Fold(new Inputs
+        {
+            Rows = [Row(1, 3, "work"), Row(2, 3, "work"), Row(3, 2, "task", parent: 2), Row(4, 3, "work"), Row(5, 2, "task", parent: 4)],
+        });
+
+        Assert.All(Stories(result).Steps, s => Assert.Equal(1, s.Load));
+        Assert.All(Epics(result).Steps, s => Assert.Equal(2, s.Load));
+    }
+
+    [Fact]
     public void Load_FollowsTheIssueThroughTheColumnsItStoodIn()
     {
         var result = Fold(new Inputs

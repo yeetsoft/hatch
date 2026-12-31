@@ -887,7 +887,7 @@ internal partial class Program
         "  hatch known-failure add \"<name>\" --summary \"...\" --evidence \"...\"  ...record one (--where, --project)",
         "  hatch known-failure retire <id> [\"note\"]  ...retire one that no longer fails",
         "  hatch trunk                  the project's trunk builds, and who is fixing a failing one",
-        "  hatch ask AER-12 \"how should retries be scoped?\" \\",
+        "  hatch ask AER-12 \"how should retries be scoped?\" --reason user-sees \\",
         "      --recommend \"Per-node: one budget per node, so a slow node cannot starve\" \\",
         "      --option \"Global: one budget for the drain, simpler to reason about\"",
         "  hatch questions              everything waiting on an answer",

@@ -794,6 +794,98 @@ public class WipMoveTests
         Assert.Equal(h.InProgress, Value(result).StatusId);
     }
 
+    // ---- A work ticket is held by its shape ----
+
+    [Theory]
+    [InlineData(true, "epics")]
+    [InlineData(false, "stories and bugs")]
+    public async Task AWorkTicketMovedIntoItsFullSlice_Is409AndWritesNothing(bool hasChildren, string words)
+    {
+        var h = await NewAsync(storyLimit: 1, withEpicLimit: 1);
+        if (hasChildren) await h.EpicAsync(h.InProgress);
+        else await h.StoryAsync(h.InProgress);
+        var moving = await h.IssueAsync("work", h.ToDo);
+        if (hasChildren) await h.IssueAsync("task", h.ToDo, moving);
+        var eventsBefore = (await h.EventsAsync(moving)).Count;
+
+        var result = await h.Issues.MoveIssue(moving, new IssueMoveRequest(h.InProgress, null, null), default);
+
+        var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
+        Assert.Equal($"the WIP section is full - 1 of 1 {words} are in it", dto.Error);
+        Assert.Equal(h.ToDo, Value(await h.Issues.GetIssue(moving, default)).StatusId);
+        Assert.Equal(eventsBefore, (await h.EventsAsync(moving)).Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AWorkTicket_IsNotGatedByTheOtherShapesFullSlice(bool hasChildren)
+    {
+        var h = await NewAsync(storyLimit: 1, withEpicLimit: 1);
+        if (hasChildren) await h.StoryAsync(h.InProgress);
+        else await h.EpicAsync(h.InProgress);
+        var moving = await h.IssueAsync("work", h.ToDo);
+        if (hasChildren) await h.IssueAsync("task", h.ToDo, moving);
+
+        var result = await h.Issues.MoveIssue(moving, new IssueMoveRequest(h.InProgress, null, null), default);
+
+        Assert.Equal(h.InProgress, Value(result).StatusId);
+    }
+
+    [Fact]
+    public async Task AWorkTicketFiledIntoAFullStoryAndBugSlice_Is409AndMintsNothing()
+    {
+        var h = await NewAsync(storyLimit: 1);
+        await h.StoryAsync(h.InProgress);
+        var before = await h.Db.Issues.CountAsync();
+
+        var result = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "work", "one too many", null, null, null, null, StatusId: h.InProgress), default);
+
+        var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
+        Assert.Equal("the WIP section is full - 1 of 1 stories and bugs are in it", dto.Error);
+        Assert.Equal(before, await h.Db.Issues.CountAsync());
+    }
+
+    [Fact]
+    public async Task AChildlessWorkTicketUnderAnEpicAtItsLimit_IsHeldAsAStoryIs()
+    {
+        var h = await NewAsync(storyLimit: 10);
+        var epic = await h.EpicAsync(h.ToDo, wipLimit: 1);
+        await h.StoryAsync(h.InProgress, epic);
+        var moving = await h.IssueAsync("work", h.ToDo, epic);
+
+        var result = await h.Issues.MoveIssue(moving, new IssueMoveRequest(h.InProgress, null, null), default);
+
+        var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
+        Assert.Contains(epic, dto.Error);
+        Assert.Equal(h.ToDo, Value(await h.Issues.GetIssue(moving, default)).StatusId);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task AProjectOwingItsDecisionsLimit_HoldsOnlyAWorkTicketWithNoChildren(bool hasChildren, bool held)
+    {
+        var h = await NewAsync(storyLimit: 10);
+        await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(1);
+        var moving = await h.IssueAsync("work", h.ToDo);
+        if (hasChildren) await h.IssueAsync("task", h.ToDo, moving);
+
+        var result = await h.Issues.MoveIssue(moving, new IssueMoveRequest(h.InProgress, null, null), default);
+
+        if (held)
+        {
+            var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
+            Assert.StartsWith("AER owes 1 of 1 decisions - ", dto.Error);
+        }
+        else
+        {
+            Assert.Equal(h.InProgress, Value(result).StatusId);
+        }
+    }
+
     // ---- A project's limit on decisions owed (HA-3459) ----
 
     [Fact]

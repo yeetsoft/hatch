@@ -1024,7 +1024,7 @@ public sealed class PromptTests
         Assert.Contains("still", withVideo, StringComparison.Ordinal);
         Assert.Contains("write in the", withVideo, StringComparison.Ordinal);
         Assert.Contains("Specification that the video was not read", withVideo, StringComparison.Ordinal);
-        Assert.Contains("hatch ask AER-12 \"What does the video <name> show?\"", withVideo, StringComparison.Ordinal);
+        Assert.Contains("hatch ask AER-12 \"What does the video <name> show?\" --reason person-only", withVideo, StringComparison.Ordinal);
         Assert.DoesNotContain("An image:", withVideo, StringComparison.Ordinal);
 
         var withoutVideo = FilesSection(Prompt.Compose(StoryWork([new WorkFileDto(PictureId, "a.png", "image/png", 1)])));
@@ -1054,7 +1054,7 @@ public sealed class PromptTests
         var list = closing.IndexOf("hatch capability list AER-12", StringComparison.Ordinal);
         var add = closing.IndexOf("hatch capability add AER-12 \"<statement>\" --how \"<how to tell>\" --name \"<short name>\"", StringComparison.Ordinal);
         var edit = closing.IndexOf("hatch capability edit AER-12 <id> --statement \"...\" --how \"...\" --name \"...\"", StringComparison.Ordinal);
-        var ask = closing.IndexOf("hatch ask AER-12 \"...\" --recommend \"...\" --option \"...\"", StringComparison.Ordinal);
+        var ask = closing.IndexOf("hatch ask AER-12 \"...\" --reason <why> --recommend \"...\" --option \"...\"", StringComparison.Ordinal);
         var dreams = closing.IndexOf("hatch api PUT /api/issues/AER-12/dreams '{\"dreamIds\":[...]}'", StringComparison.Ordinal);
         var move = closing.IndexOf("hatch move AER-12 \"Backlog\"", StringComparison.Ordinal);
         Assert.True(list > 0 && add > list && edit > add && ask > edit && dreams > ask && move > dreams);
@@ -2652,6 +2652,45 @@ public sealed class PromptTests
         var prompt = Prompt.Compose(Fixtures.Work("AER-12", isCheck: isCheck, keysPickModels: keysPickModels));
 
         Assert.DoesNotContain("session pick models", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_section_on_asking_names_the_five_reasons_and_shows_the_flag()
+    {
+        var text = WorkOf("ordinary");
+        var section = text[text.IndexOf("## When you cannot decide", StringComparison.Ordinal)..];
+        var words = string.Join(' ', section.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        foreach (var reason in QuestionReasons.All) Assert.Contains($"`{reason}`", words, StringComparison.Ordinal);
+        Assert.Contains("--reason <one of the five>", words, StringComparison.Ordinal);
+        Assert.Contains("If none fits, the decision is yours: take the option you would recommend and say which and why in your comment.", words, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_hatch_ask_line_in_any_prompt_lacks_a_reason()
+    {
+        var clip = new[] { new WorkFileDto(ClipId, "tour.mp4", "video/mp4", 9000) };
+        var prompts = new Dictionary<string, string>
+        {
+            ["ordinary"] = WorkOf("ordinary"),
+            ["check"] = WorkOf("check"),
+            ["trunk"] = WorkOf("trunk"),
+            ["shaping"] = Prompt.Compose(ShapeWork(Given())),
+            ["design"] = Prompt.Compose(DesignWork()),
+            ["video"] = Prompt.Compose(StoryWork(clip)),
+            ["shaping video"] = Prompt.Compose(ShapeWork(Given(), clip)),
+            ["answering"] = Prompt.Compose(AnswerWork()),
+        };
+
+        foreach (var (name, prompt) in prompts)
+        {
+            // A line that ends in a backslash goes on to the next, so read it as one.
+            var joined = System.Text.RegularExpressions.Regex.Replace(prompt, @"\\\r?\n", " ");
+            var asks = joined.Split('\n').Where(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"hatch ask [A-Z]+-\d+")).ToList();
+
+            Assert.NotEmpty(asks);
+            Assert.All(asks, l => Assert.True(l.Contains("--reason", StringComparison.Ordinal), $"{name}: no reason on: {l}"));
+        }
     }
 
     [Fact]

@@ -34,7 +34,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// let-goes, a pause, a feeder column's claimed work, a claim that exempts an issue
 /// from parking, and human work an issue was born with. The section's columns, the
 /// limits, an issue's place in the tree, the omissions and tags runners declare,
-/// and which issues are dangerous are today's, not the instant's.</para>
+/// which issues are dangerous, and whether a work ticket has children - and so
+/// which slice counts it - are today's, not the instant's.</para>
 /// </remarks>
 public static class WipReport
 {
@@ -124,7 +125,9 @@ public static class WipReport
         }
 
         var sliceTypes = EfHatchWipLimit.Slices.Select(types => (Key: types, Names: EfHatchPlaybook.SplitTypes(types))).ToList();
-        var typeOf = rows.ToDictionary(r => r.Id, r => r.Type);
+        // A work ticket is counted by its shape, read off today's tree.
+        var withChildren = parents.Values.OfType<long>().ToHashSet();
+        var typeOf = rows.ToDictionary(r => r.Id, r => IssueTypeKinds.RunsAs(r.Type, withChildren.Contains(r.Id)));
 
         var parking = new ParkingTrail(
             parents, humanByIssue, holdsByIssue, questionsByIssue, levelsByQuestion, dangerous);

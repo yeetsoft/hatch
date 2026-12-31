@@ -3662,8 +3662,14 @@ each slice is a `WipLimits` row, keyed by the issue types it counts, with its
 own limit, its own load and its own claimed-inbound count. Hatch knows exactly
 two slices, `story,bug` and `epic`, always both and always in that order — a
 story or a bug counts toward the first, an epic toward the second, and a task
-toward neither. A slice with no row still exists and still reports a real
-load; it simply has no limit to gate or fold anything with.
+toward neither. A `work` ticket counts by its shape
+(`IssueTypeKinds.RunsAs`): with children it counts toward `epic`, with none
+toward `story,bug`, and everything said below of a story or a bug holds for it
+too. A ticket being filed has no children. A ticket inside the section that
+gains its first child moves to the `epic` slice at the next read, which can
+take that slice over its limit; nothing is moved back. A slice with no row
+still exists and still reports a real load; it simply has no limit to gate or
+fold anything with.
 
 **A slice's load** is every issue of its counted types sitting in a WIP
 column, plus every issue of its counted types outside the section that holds a
@@ -3702,8 +3708,9 @@ true of it, and its `why` is the first that applies, in this order:
    which folds on a full slice and so would depend on the load it is part of.
    With no live runner nothing is parked for this reason, and a runner that did
    not declare its tags or its `has` is never counted as lacking them.
-5. **"every open child is parked"** — an issue with open children
-   (`FamilyGate.EpicOpenChildren` for an epic, `OpenWorkChildren` otherwise)
+5. **"every open child is exempt"** — an issue with open children
+   (`FamilyGate.EpicOpenChildren` for one that runs children, a `work` ticket
+   with children included, `OpenWorkChildren` otherwise)
    whose open children are all parked. A shelved task is an open child that is
    not parked. An issue with no open child is judged on the four tests alone.
 
@@ -16322,10 +16329,15 @@ side. The rule is: do not guess, and do not quietly take whichever branch is
 cheapest to build. Ask on the ticket, **name the choices**, and stop.
 
 ```
-hatch ask AER-12 "How should drain retries be scoped?" \
+hatch ask AER-12 "How should drain retries be scoped?" --reason user-sees \
     --recommend "Per-node: one budget each, so a slow node cannot starve the rest" \
     --option   "Global: one budget for the drain, simpler to reason about"
 ```
+
+`--reason` is always needed, and is one of `user-sees` (a user sees it or agrees to
+it), `money`, `privacy-law`, `hard-to-undo` (once merged) or `person-only` (a device
+check, a secret, shelving a ticket). If none fits, the decision is yours: take the
+option you would recommend and say which and why in your comment.
 
 The body is the question alone, in a sentence; the tradeoffs go inside the
 options they belong to; and `--recommend` marks the one the asker would take, of

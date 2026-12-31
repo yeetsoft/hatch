@@ -66,7 +66,7 @@ public sealed class WipGate(HatchContext db, IActorDirectory actors, IssueClaims
         if (section is null) return WipVerdict.Pass;
         if (!section.Inside(toStatusId)) return WipVerdict.Pass;
         if (section.Inside(issue.StatusId)) return WipVerdict.Pass;
-        if (section.SliceFor(type) is not { } slice) return WipVerdict.Pass;
+        if (section.SliceFor(issue.Id, type) is not { } slice) return WipVerdict.Pass;
 
         var admitted = _admitted.TryGetValue(slice, out var set) ? set : _admitted[slice] = [];
 
@@ -98,7 +98,7 @@ public sealed class WipGate(HatchContext db, IActorDirectory actors, IssueClaims
         if (!sectionFull && !epicFull && slice.Counts("story"))
         {
             await Wip.ReadDecisionsAsync(db, section, _tree!, ct);
-            if (section.HoldsForDecisions(type, issue.ProjectId, out var held)) decisions = held;
+            if (section.HoldsForDecisions(issue.Id, type, issue.ProjectId, out var held)) decisions = held;
         }
 
         if (decisions is { } owing)

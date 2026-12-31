@@ -175,6 +175,7 @@ internal static class IssueCardProjection
                 Category: Categories.Name(i.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
+                HasChildren: priorities.HasChildren(i.Id),
                 FromBeyondScope: disclosed.FromBeyondScope,
                 State: i.Type == EfHatchIssue.Todo && columns.TryGetValue(i.StatusId, out var column) ? TodoStates.Of(column) : null,
                 InboxAt: i.InboxAt,

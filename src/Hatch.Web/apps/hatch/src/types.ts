@@ -594,6 +594,9 @@ export interface IssueCard {
       hold. No key and no count of it is told. Absent is false. See
       IssueCardDto.ChildBeyondScope. */
   childBeyondScope?: boolean;
+  /** This issue has a child, in any project - what a `work` ticket is counted
+      by in the WIP section. Absent is false. See IssueCardDto.HasChildren. */
+  hasChildren?: boolean;
   /** The values whose from-key was blanked because the ancestor it names is
       outside the reader's scope - any of 'priority', 'preApproval',
       'localModel', 'humanWork', 'onePr', 'dangerous', 'preApprovalPassedOver',

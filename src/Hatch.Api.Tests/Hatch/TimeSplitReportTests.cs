@@ -373,6 +373,20 @@ public class TimeSplitReportTests
     }
 
     [Fact]
+    public void Person_TheDecisionsLimit_HoldsATimedWorkTicketAsAStory()
+    {
+        var question = Ask(2, 1, At(9), "hold", answeredAt: At(11));
+
+        var split = Split(new Case
+        {
+            Rows = [Row(1, 6, "work"), Row(2, 2)], Moves = SentBack(), Questions = [question],
+            Projects = [new(1, "HA", 1)],
+        });
+
+        Assert.Equal(Seconds(person: 1800, runner: 5400), split);
+    }
+
+    [Fact]
     public void Person_TheDecisionsLimit_NeverHoldsATask()
     {
         var split = Split(new Case
@@ -496,6 +510,20 @@ public class TimeSplitReportTests
         var wip = WipSteps(StoryTypes, true, true);
 
         Assert.Equal(Seconds(wip: 5400, runner: 1800), Split(new Case { Rows = [Row(1, 6, "bug")], Moves = SentBack(), Wip = wip }));
+    }
+
+    // Only a ticket with no children is timed, so a work ticket here runs as a story.
+    [Fact]
+    public void Wip_ATimedWorkTicketIsCountedByTheStoriesSlice()
+    {
+        BoardHealthReport.Issue[] rows = [Row(1, 6, "work")];
+
+        Assert.Equal(
+            Seconds(wip: 5400, runner: 1800),
+            Split(new Case { Rows = rows, Moves = SentBack(), Wip = WipSteps(StoryTypes, true, true) }));
+        Assert.Equal(
+            Seconds(runner: 7200),
+            Split(new Case { Rows = rows, Moves = SentBack(), Wip = WipSteps(["epic"], true, true) }));
     }
 
     [Fact]
