@@ -386,7 +386,7 @@ public sealed partial class GhForge(
         var flows = await RunAsync([
             "api", "--paginate", .. hostArgs,
             $"repos/{{owner}}/{{repo}}/actions/runs?head_sha={sha}&per_page=100",
-            "--jq", ".workflow_runs[] | {suite:.check_suite_id,workflow:.workflow_id,event:.event}",
+            "--jq", ".workflow_runs[] | {suite:.check_suite_id,workflow:.workflow_id,event:.event,status}",
         ], ct);
         var workflows = flows.Code == 0 ? flows.Out : "";
 
@@ -1123,7 +1123,7 @@ public sealed partial class GhForge(
     /// The verdict over what the three calls printed: one JSON object a line, each
     /// check run <c>{id,name,status,conclusion,url,suite,app,started}</c>, each
     /// status <c>{context,state,url}</c> and each workflow run
-    /// <c>{suite,workflow,event}</c>.
+    /// <c>{suite,workflow,event,status}</c>.
     /// </summary>
     /// <remarks>
     /// Only the <c>statuses</c> list counts, and never the endpoint's own
@@ -1140,7 +1140,11 @@ public sealed partial class GhForge(
     /// refused, or none on the sha - every failed run counts. A check from a
     /// workflow run whose event is <c>schedule</c> does not count at all, whether
     /// it failed, passed or is running; a run started by hand, or with no event,
-    /// still counts. A status counts at the endpoint's latest per context.
+    /// still counts. A status counts at the endpoint's latest per context. A
+    /// workflow run that has not completed and has no check run in its suite
+    /// yet - one waiting its turn in a concurrency group has started no jobs -
+    /// counts as queued: the verdict is pending, whatever word the forge uses
+    /// for the wait. A scheduled run is left out here too.
     /// </remarks>
     public static BuildRead Classify(string checkRuns, string statuses, string workflowRuns = "")
     {
@@ -1153,6 +1157,7 @@ public sealed partial class GhForge(
         // before they can set pending, failing or any.
         var suites = new Dictionary<long, long>();
         var scheduled = new HashSet<long>();
+        var unfinished = new HashSet<long>();
         foreach (var line in Lines(workflowRuns))
         {
             using var doc = JsonDocument.Parse(line);
@@ -1160,6 +1165,7 @@ public sealed partial class GhForge(
             {
                 suites[suite] = workflow;
                 if (Text(doc.RootElement, "event") == "schedule") scheduled.Add(suite);
+                else if (Text(doc.RootElement, "status") is { } state && state != "completed") unfinished.Add(suite);
             }
         }
 
@@ -1173,6 +1179,14 @@ public sealed partial class GhForge(
             runs.Add(new CheckRun(
                 Text(o, "name") ?? "unnamed check", Text(o, "status"), Text(o, "conclusion"), Text(o, "url"),
                 Int(o, "id"), Int(o, "suite"), Int(o, "app"), Started(o)));
+        }
+
+        // A run waiting its turn has started no jobs, so its suite holds no check
+        // run yet: the sha is still being built.
+        if (unfinished.Any(s => !runs.Any(r => r.Suite == s)))
+        {
+            pending = true;
+            any = true;
         }
 
         // The newest run of each check in each workflow is the one that judges.
