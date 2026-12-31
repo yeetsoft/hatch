@@ -255,7 +255,7 @@ It then says how to read a file, one paragraph for each kind that is listed. An
 image: fetch it and open it with the file-reading tool. A video: the session may
 not be able to open one, so it tries what the machine has for pulling still
 frames out of it. Where nothing can, it writes in the Specification that the video
-was not read, and asks the person what it shows with `hatch ask`. Any other
+was not read, and asks the person what it shows with `hatch ask`, giving `--reason person-only`. Any other
 file: open it if it is text, and say it was not read if it is not. The section
 ends by saying never to describe a file the session did not open.
 
@@ -658,9 +658,11 @@ request from this ticket* appears, always.
 Always. It opens with what the session decides for itself, because an open
 question stops the ticket until a person answers. The session asks only when
 the brief, the answers on the ticket and the repository leave a call open, and
-the call is what a user sees, agrees to or pays, their privacy or a legal line;
-something hard to undo once merged; or something only a person can do, such as
-a check on a real device or a secret. It decides the rest - how the work is
+one of five reasons holds, which it gives as `--reason`: `user-sees` (a user sees
+it), `money`, `privacy-law`, `hard-to-undo` (once merged) or `person-only` (a
+device check, a secret, shelving a ticket). Where none fits, the decision is its
+own: it takes the option it would recommend and says which and why in its comment.
+`hatch ask` refuses a call with no reason, and says the same. It decides the rest - how the work is
 built, an internal name, a time limit, which branch, a small breakage met on
 the way - and puts the decision and its reason in one line of its comment, for
 a reviewer to overturn if they disagree.
@@ -679,7 +681,8 @@ those two.
 
 Some things are not the session's to choose, and it is told not to
 guess. It asks with `hatch ask`, naming the choices: `--recommend` for the one
-it would take, `--option` for each alternative, one call for each question.
+it would take, `--option` for each alternative, `--reason` for why the call is a
+person's, one call for each question.
 Then it stops. An open question blocks the ticket from being dispatched at all,
 and the open tickets beneath it with it (an ambition's question holds only what
 beneath it is flagged dangerous), so nothing more is spawned at them until someone answers ([questions and
@@ -771,14 +774,14 @@ increment](one-increment-and-the-loop#a-change-increment).
 A design dispatch ends differently too, because it moves nothing. It says the
 ticket stays in its column, and to put the design on the ticket and then run
 `hatch designed <key>` once no question about it is open. Where a decision is
-not the session's, it asks with `hatch ask` and stops without running it. It
+not the session's, it asks with `hatch ask <key> --reason <why>` and stops without running it. It
 names no `hatch move` and no pull request. How the runner tells that such a
 session finished is in [a design
 increment](one-increment-and-the-loop#a-design-increment).
 
 A shaping dispatch ends with the calls it makes, in this order: `hatch capability
 add <key> "<statement>" --how "<how to tell>" --name "<short name>"` for each
-row, `hatch ask <key> "..." --recommend "..." --option "..."` for each question,
+row, `hatch ask <key> "..." --reason <why> --recommend "..." --option "..."` for each question,
 `hatch api PUT /api/issues/<key>/dreams '{"dreamIds":[...]}'` to record the
 dreams it drew on, and `hatch move <key> "<column>"` to the column the increment
 ends in. It cuts

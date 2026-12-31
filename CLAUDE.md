@@ -121,7 +121,7 @@ makes an issue actionable at all.
 
 The prompt's `## When you cannot decide` section carries this in full —
 name the choices, one call per question, then stop. Nothing here repeats
-it; `./scripts/hatch.sh ask AER-12 "..."` is the call it describes.
+it; `./scripts/hatch.sh ask AER-12 "..." --reason <why>` is the call it describes.
 
 ### Given a ticket
 
