@@ -1,7 +1,8 @@
 /* The timeline and the cumulative flow: the same stays, drawn two ways. */
 
 import type { CumulativeFlow, CumulativeFlowPoint, Issue, Timeline, TimelineEntry, TimelineSegment } from '../../../types';
-import { cardOf } from '../cards';
+import { runsAs } from '../../../lib/wip';
+import { cardOf, hasChildren } from '../cards';
 import { numbersOf } from '../filters';
 import { get, json, type Route } from '../router';
 import type { DemoState } from '../state';
@@ -67,13 +68,16 @@ function timelineOf(state: DemoState, query: URLSearchParams): Timeline {
   const parentOf = (issue: Issue): Issue | undefined => (issue.parentKey === null ? undefined : byKeyMap.get(issue.parentKey));
   const inScope = (issue: Issue): boolean => projectIds.length === 0 || projectIds.includes(issue.projectId);
 
+  // An epic is one by type, or a work ticket with children.
+  const isEpic = (issue: Issue | undefined): boolean => issue !== undefined && runsAs(issue.type, hasChildren(state, issue)) === 'epic';
+
   // A top-level epic is listed only for a stretch of its own.
   const epicRoots = state.issues
-    .filter((issue) => issue.type === 'epic' && parentOf(issue)?.type !== 'epic' && inScope(issue))
+    .filter((issue) => isEpic(issue) && !isEpic(parentOf(issue)) && inScope(issue))
     .map((issue) => ({ issue, entry: entryOf(issue) }))
     .filter((root): root is { issue: Issue; entry: TimelineEntry } => root.entry !== null && root.entry.segments.length > 0);
   const looseRoots = state.issues
-    .filter((issue) => issue.type !== 'epic' && issue.parentKey === null && inScope(issue))
+    .filter((issue) => !isEpic(issue) && issue.parentKey === null && inScope(issue))
     .sort(byRank)
     .map((issue) => ({ issue, entry: entryOf(issue) }))
     .filter((root): root is { issue: Issue; entry: TimelineEntry } => root.entry !== null);

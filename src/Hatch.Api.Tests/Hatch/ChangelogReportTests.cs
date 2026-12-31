@@ -73,6 +73,60 @@ public class ChangelogReportTests
         Assert.Empty(buckets);
     }
 
+    private static readonly DateTimeOffset March10 = new(2026, 3, 10, 0, 0, 0, TimeSpan.Zero);
+
+    private static IReadOnlyList<long> EpicLevel(params ChangelogReport.Row[] rows) =>
+        ChangelogReport.Fold(rows, Jan1, Jan1.AddYears(1), ChangelogReport.ChangelogBucketSize.Day, offsetMinutes: 0)
+            .SelectMany(b => b.EpicIds).ToList();
+
+    private static IReadOnlyList<long> LooseLevel(params ChangelogReport.Row[] rows) =>
+        ChangelogReport.FoldLoose(rows, Jan1, Jan1.AddYears(1), ChangelogReport.ChangelogBucketSize.Day, offsetMinutes: 0)
+            .SelectMany(b => b.IssueIds).ToList();
+
+    [Fact]
+    public void AWorkTicketWithChildren_AppearsAsAnEpic()
+    {
+        Assert.Equal([1L], EpicLevel(new ChangelogReport.Row(1, null, "work", March10, HasChildren: true)));
+    }
+
+    [Fact]
+    public void AWorkTicketWithNoChildren_NeverAppearsAsAnEpic()
+    {
+        Assert.Empty(EpicLevel(new ChangelogReport.Row(1, null, "work", March10, HasChildren: false)));
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("work")]
+    public void AWorkTicketWithChildrenUnderAnEpicOrWorkTicket_NeverAppears(string parentType)
+    {
+        Assert.Empty(EpicLevel(new ChangelogReport.Row(1, parentType, "work", March10, HasChildren: true)));
+    }
+
+    [Fact]
+    public void AnEpicUnderAWorkTicket_NeverAppears()
+    {
+        Assert.Empty(EpicLevel(Epic(1, March10, parentType: "work")));
+    }
+
+    [Fact]
+    public void AWorkTicketWithNoChildrenAndNoParent_LandsInLoose()
+    {
+        Assert.Equal([1L], LooseLevel(new ChangelogReport.Row(1, null, "work", March10, HasChildren: false)));
+    }
+
+    [Fact]
+    public void AWorkTicketWithChildren_NeverLandsInLoose()
+    {
+        Assert.Empty(LooseLevel(new ChangelogReport.Row(1, null, "work", March10, HasChildren: true)));
+    }
+
+    [Fact]
+    public void AWorkTicketWithNoChildrenUnderAParent_NeverLandsInLoose()
+    {
+        Assert.Empty(LooseLevel(new ChangelogReport.Row(1, "work", "work", March10, HasChildren: false)));
+    }
+
     [Theory]
     [InlineData("story")]
     [InlineData("bug")]

@@ -6836,17 +6836,17 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/work-log/sessions` | GET | The sessions in a range, ranked, with the range's own totals — see [the leaderboard](#the-leaderboard) |
 | `/work-log/history` | GET | The same rows folded into equal buckets of time, for the graph |
 | `/work-log/by-playbook` | GET | One row per playbook/transition/type/model/effort/outcome/reason/model-source combination in a range, heaviest first; all three of `history`, `sessions` and `by-playbook` take an optional `outcome` (one of the claim outcomes, or `none`) and `ancestorKey`, and `sessions`/`by-playbook` carry `outcome` and `reason` on their rows — see [the leaderboard](#the-leaderboard) |
-| `/reports/timeline` | GET | When the work happened: top-level epics active in a range, and the work beneath each, as stretches in the board's active columns. `from`, `to` (default: the 90 days ending now), `projectId`, `createdBy`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `projectId` — see [the timeline](#the-timeline) |
+| `/reports/timeline` | GET | When the work happened: top-level epics (a `work` ticket with children is one) active in a range, and the work beneath each, as stretches in the board's active columns. `from`, `to` (default: the 90 days ending now), `projectId`, `createdBy`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `projectId` — see [the timeline](#the-timeline) |
 | `/reports/cumulative-flow` | GET | How many issues sat in each board column over time, read off the same status history as the timeline; a terminal column baselines at zero at the window start and counts only what closed inside it. Also cut by project (`projects`/`projectCounts`), agreeing with `columns`/`counts` on the total at every point. `from`, `to` (default: the 90 days ending now), `project` (repeatable). Open to a key. `400` for an unparseable or inverted bound, or an unknown `project` key, and for an unknown `category`; `category` (`feature`, `bug` or `none`) narrows every count to the tickets that count as it — see [the cumulative flow](#the-cumulative-flow) |
 | `/reports/flow` | GET | How work moved through the board in a range: per column how many issues entered, left and dwelled, with median and p90 dwell and how many stand there at the end; and the window's drops, hops, send-backs, questions and sessions, as counts and durations with no per-issue rows. `from`, `to` (default: the 90 days ending now), `projectId`, `type`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `type` or `projectId`, and for an unknown `category`; `category` (`feature`, `bug` or `none`) narrows every count to the tickets that count as it — see [the flow](#the-flow) |
-| `/reports/velocity` | GET | How many increments and epics shipped in each period of a range, with totals and a mean per period, as counts with no per-issue rows. `from`, `to` (default: the 90 days ending now), `project` (repeatable), `bucketMinutes` (1 to 10080, default 240). Open to a key. `400` for an unparseable or inverted bound, an unknown `project`, a `bucketMinutes` out of range and a range of more than 1000 periods — see [the velocity](#the-velocity) |
+| `/reports/velocity` | GET | How many increments and epics (a `work` ticket with children is one) shipped in each period of a range, with totals and a mean per period, as counts with no per-issue rows. `from`, `to` (default: the 90 days ending now), `project` (repeatable), `bucketMinutes` (1 to 10080, default 240). Open to a key. `400` for an unparseable or inverted bound, an unknown `project`, a `bucketMinutes` out of range and a range of more than 1000 periods — see [the velocity](#the-velocity) |
 | `/chat/flow-schedules` | GET | One row for each room that carries a project the caller may see, with its flow-report schedule or `null`: `everyHours`, `startsAt`, `timeZone`, `nextPostAt`, `nextIsDaily`. `projectId` (repeatable) keeps the rooms that carry one of those projects. Admin, as a person: a key is refused with `403` `key_not_accepted` |
 | `/chat/rooms/{id}/flow-schedule` | PUT | Sets or replaces a room's flow-report schedule; body `{ everyHours, startsAt, timeZone }`, `everyHours` 4 and `startsAt` 09:00 where left out. Posts fall every `everyHours` from `startsAt` on the zone's clock, the one at `startsAt` the daily. Admin, as a person. `404` for an unknown or unseen room, `400` for the first bad field |
 | `/chat/rooms/{id}/flow-schedule` | DELETE | Removes a room's flow-report schedule; `204`, also where there was none. Admin, as a person. `404` for an unknown or unseen room |
 | `/chat/rooms/{id}/flow-schedule/next` | GET | When a flow schedule that is not saved would next post, `{ nextPostAt, nextIsDaily }`. `everyHours`, `startsAt`, `timeZone` in the query. Admin, as a person |
-| `/reports/changelog` | GET | Closed top-level epics, bucketed over a range rather than split by day, each bucket's epics aligned to the reader's own clock. `from`, `to` (default: the 14 days ending now), `projectId` (repeatable), `bucket` (`hour`, `day`, `week` or `month`; default `day`), `offsetMinutes` (minutes east of UTC, default `0`), `level` (`epic` only, for now), `loose` (`true`/`false`, case-insensitive; closed bugs and parentless stories, with `priority`, at `level=epic`). Open to a key. `400` for an unparseable or inverted bound, an `offsetMinutes` outside -1440..1440, an unrecognised `bucket`, a `level` other than `epic`, an unparseable `loose`, or an unknown `projectId` — see [the changelog report](#the-changelog-report) |
+| `/reports/changelog` | GET | Closed top-level epics (a `work` ticket with children is one), bucketed over a range rather than split by day, each bucket's epics aligned to the reader's own clock. `from`, `to` (default: the 14 days ending now), `projectId` (repeatable), `bucket` (`hour`, `day`, `week` or `month`; default `day`), `offsetMinutes` (minutes east of UTC, default `0`), `level` (`epic` only, for now), `loose` (`true`/`false`, case-insensitive; closed bugs and parentless stories and childless `work` tickets, with `priority`, at `level=epic`). Open to a key. `400` for an unparseable or inverted bound, an `offsetMinutes` outside -1440..1440, an unrecognised `bucket`, a `level` other than `epic`, an unparseable `loose`, or an unknown `projectId` — see [the changelog report](#the-changelog-report) |
 | `/reports/activity` | GET | One actor's events in a range, as counts by kind, a per-issue rundown and the newest 500 rows. `actor` (required, matched exactly), `from`, `to` (default: the 14 days ending now), `projectId` (repeatable), `offsetMinutes`, `gap`, `lead`, `window`, `includeKeys` — also the rate of work as a `series`, the bracketed `sessions` and their `estimate`. Open to a key. `400` for a blank `actor`, an unparseable or inverted bound, an out-of-range `offsetMinutes`, `gap`, `lead` or `window`, or an unknown `projectId` — see [the activity report](#the-activity-report) |
-| `/reports/consumption` | GET | What each issue matching the filter — and everything beneath it — consumed in a window: tokens, notional USD and runner time, plus a time series for a graph. `from`, `to` (default: the 90 days ending now), `type` (one of the issue types, or `all`; default `epic`), `sort` (`activity`, `tokens`, `cost` or `time`; default `activity`), `limit` (1-500, default 100, caps the rows only), `offsetMinutes`, `statusId` (repeatable), `projectId` (repeatable). Open to a key. `400`s in order: bound, offset, type, category, sort, limit, an unknown `statusId` or `projectId`; `category` (`feature`, `bug` or `none`) counts only the sessions run on tickets that count as it, and an unknown one is a `400` after the type — see [the consumption report](#the-consumption-report) |
+| `/reports/consumption` | GET | What each issue matching the filter — and everything beneath it — consumed in a window: tokens, notional USD and runner time, plus a time series for a graph. `from`, `to` (default: the 90 days ending now), `type` (one of the issue types, or `all`; default `epic`, which lists a `work` ticket with children beside the epics; `work` lists every work ticket), `sort` (`activity`, `tokens`, `cost` or `time`; default `activity`), `limit` (1-500, default 100, caps the rows only), `offsetMinutes`, `statusId` (repeatable), `projectId` (repeatable). Open to a key. `400`s in order: bound, offset, type, category, sort, limit, an unknown `statusId` or `projectId`; `category` (`feature`, `bug` or `none`) counts only the sessions run on tickets that count as it, and an unknown one is a `400` after the type — see [the consumption report](#the-consumption-report) |
 | `/reports/consumption.csv` | GET | The same filter, with no `limit` at all — every matching row as a CSV a spreadsheet opens. Same `from`, `to`, `type`, `sort`, `offsetMinutes`, `statusId`, `projectId`; the same `400`s, in the same order, minus the limit step. Open to a key; `category` as on the JSON route, with the same `400` — see [the consumption report](#the-consumption-report) |
 | `/runners` | GET | Every runner heard from lately, most recent first — see [runners on the board](#runners-on-the-board); each runner and each of its `sessions` answers `mergeIntervalSeconds`, the seconds its loop waits between looks at the merge trains |
 | `/runners/{name}` | POST | The legacy heartbeat - the CLI no longer calls it, and beats `POST /runners/sessions` instead, named by its key alone; this route stays for old CLIs. Says what this process is, answers with what it has been asked to do. The name is a character off the cast list, escaped — a slash in it stays `%2F`. `where` (`host:/path/to/checkout`) rides beside it; a name already the *live* runner at a different `where` is refused with `409`; a loop beat's `mergeIntervalSeconds` is stored when sent and left alone when absent, and a `once` beat never writes it |
@@ -8838,6 +8838,11 @@ and decorates the result with cards.
   one of its **own** active stretches meets the range. Its children are listed
   only with a stretch of their own, or descendants that have one. An issue is
   drawn, and counted, once.
+- **An epic here is an epic by type, or a `work` ticket with a child** (see
+  `IssueTypeKinds.RunsAs`): a tree of work tickets gets a row of
+  its own, and a `work` ticket with no child and no parent is a loose root. A
+  child counts for this even when the reader cannot see it
+  (`PriorityTree.HasChildren`), so the rows do not change with who is looking.
 - **A loose root** — a parentless non-epic — is in when its own stretches, or any
   descendant's, meet the range.
 - **Other** is one row under which every loose root stands. Its `issue` is a
@@ -9332,8 +9337,9 @@ so shelved work never counts, whatever else the column is flagged. Only board
 issues count, never a list's todo.
 
 - **An increment** is an issue with no children of its own at the time of the read.
-- **An epic** is an issue of type `epic`, whatever its children. An epic with no
-  children counts in both.
+- **An epic** is an issue of type `epic`, whatever its children, or a `work`
+  ticket with children. An epic with no children counts in both; a `work` ticket
+  with none is an increment alone.
 - **Children are read in any project.** A caller scoped to one project still sees an
   epic as an epic with children when they sit in a project it cannot see; only a
   boolean about them leaves.
@@ -9402,17 +9408,20 @@ it stays `[]`.
 
 #### The rules
 
-- **Closed is the board's own flag** (`Type == "epic"`, the status's
+- **An epic is one by type, or a `work` ticket with children**, and a `work`
+  ticket with none is a story: wherever this report says epic it means what
+  `IssueTypeKinds.RunsAs` answers `epic`, and wherever it says story, `story`.
+- **Closed is the board's own flag** (`Type` is `epic` or `work`, the status's
   `IsTerminal`, and `ClosedAt` set), never a rebuild off the `status_changed`
   trail — unlike [the rebuild, and its one hole](#the-rebuild-and-its-one-hole),
   so there is no `unresolved` count here and no renamed-column hole to fall
   into.
 - **The window is half-open**, `[from, to)`, the same as the flow's.
-- **At `level=epic`, only top-level epics** — an epic whose parent is not
-  itself an epic — are grouped; a story or task closing underneath one is not
+- **At `level=epic`, only top-level epics** — an epic whose parent is neither an
+  epic nor a `work` ticket — are grouped; a story or task closing underneath one is not
   read at this level.
 - **At `level=story`, a story groups under its nearest epic above it** —
-  walking parents up, whatever depth that epic sits at, so a story under a
+  walking parents up to an `epic` or a `work` ticket, whatever depth it sits at, so a story under a
   sub-epic groups under the sub-epic, never the root. A story with no epic
   above it makes no group at this level either; it is left for `loose` to
   carry later. Only `story`-typed issues are read this way — a closed bug or
@@ -9427,7 +9436,7 @@ it stays `[]`.
   anything else is a `400` naming the two.
 - **`stories` still answers empty for now** — HA-1708's job.
 - **`loose`, at `level=epic`**, carries closed bugs (any parent) and
-  parentless stories, newest-closed first, with `priority`; nothing else
+  parentless stories (a childless `work` ticket with no parent is one), newest-closed first, with `priority`; nothing else
   appears; it decorates, never reorders. `[]` at `level=story`.
 
 It has a page and an index card, but **no CLI subcommand** (`hatch changelog`
@@ -9590,7 +9599,11 @@ this route's own, not the page's.
 `from` and `to` are the other reports' own bounds — instants, the 90 days
 ending now by default, the same `400`s for an unparseable or inverted range.
 `type` is one of the issue types, or `all`; absent or blank is `epic`,
-and anything else is a `400` naming them and `all`. `category` is `feature`,
+which lists every epic and every `work` ticket that has children (one inside
+another is its own row; a reader who sees none of a ticket's children reads it as
+childless, as a row is only the cost they may see). `type=work` lists every
+`work` ticket, with children or without, and `type=story` stories alone. Anything else is a `400` naming them and `all`.
+`category` is `feature`,
 `bug` or `none`: only the sessions run on tickets that count as it are counted,
 a ticket counting as its own category, or as `bug` where it has none and is of
 the bug type, so the totals for the three add up to the total with none. The

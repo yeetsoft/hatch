@@ -134,6 +134,22 @@ public class ReportsControllerVelocityTests
     }
 
     [Fact]
+    public async Task AWorkTicketWithChildren_CountsAsAnEpicAndNotAnIncrement_AndOneWithNone_AsAnIncrementAlone()
+    {
+        var h = await NewAsync();
+        var closed = Now.AddHours(-1);
+        var tree = await AddAsync(h, h.ProjectId, "work", closedAt: closed);
+        await AddAsync(h, h.ProjectId, "task", closedAt: closed, parent: tree);
+        await AddAsync(h, h.ProjectId, "work", closedAt: closed);
+
+        var velocity = Value(await h.Reports.GetVelocity(At(Now.AddHours(-4)), At(Now), null, 240, default));
+
+        // The task and the childless work ticket are increments; the work ticket with a child is an epic alone.
+        Assert.Equal(2, velocity.Totals.Increments);
+        Assert.Equal(1, velocity.Totals.Epics);
+    }
+
+    [Fact]
     public async Task ATicketClosedAgain_CountsOnce_InThePeriodOfItsLaterClose_AndOneReopenedDoesNot()
     {
         var h = await NewAsync();

@@ -205,6 +205,58 @@ public class ReportsControllerConsumptionTests
     }
 
     [Fact]
+    public async Task TypeEpic_ListsAWorkTicketWithChildren_BesideTheEpics_AndDropsOneWithNone()
+    {
+        var h = await NewAsync();
+        var epic = await AddIssueAsync(h, "epic", h.StatusId);
+        var tree = await AddIssueAsync(h, "work", h.StatusId);
+        var task = await AddIssueAsync(h, "task", h.StatusId, parentId: tree.Id);
+        var alone = await AddIssueAsync(h, "work", h.StatusId);
+        await SpendAsync(h, epic.Id, Now.AddDays(-1));
+        await SpendAsync(h, task.Id, Now.AddDays(-1));
+        await SpendAsync(h, alone.Id, Now.AddDays(-1));
+
+        var report = Value(await h.Reports.GetConsumption(null, null, null, null, ct: default));
+
+        Assert.Equal("epic", report.Type);
+        Assert.Equal(
+            new[] { $"AER-{epic.Number}", $"AER-{tree.Number}" }.Order(),
+            report.Rows.Select(r => r.Key).Order());
+    }
+
+    [Fact]
+    public async Task TypeWork_ListsEveryWorkTicket_WithChildrenOrWithout()
+    {
+        var h = await NewAsync();
+        var tree = await AddIssueAsync(h, "work", h.StatusId);
+        var task = await AddIssueAsync(h, "task", h.StatusId, parentId: tree.Id);
+        var alone = await AddIssueAsync(h, "work", h.StatusId);
+        await SpendAsync(h, task.Id, Now.AddDays(-1));
+        await SpendAsync(h, alone.Id, Now.AddDays(-1));
+
+        var report = Value(await h.Reports.GetConsumption(null, null, "work", null, ct: default));
+
+        Assert.Equal("work", report.Type);
+        Assert.Equal(
+            new[] { $"AER-{tree.Number}", $"AER-{alone.Number}" }.Order(),
+            report.Rows.Select(r => r.Key).Order());
+    }
+
+    [Fact]
+    public async Task TypeStory_ListsStoriesAlone_NotWorkTickets()
+    {
+        var h = await NewAsync();
+        var story = await AddIssueAsync(h, "story", h.StatusId);
+        var alone = await AddIssueAsync(h, "work", h.StatusId);
+        await SpendAsync(h, story.Id, Now.AddDays(-1));
+        await SpendAsync(h, alone.Id, Now.AddDays(-1));
+
+        var report = Value(await h.Reports.GetConsumption(null, null, "story", null, ct: default));
+
+        Assert.Equal([$"AER-{story.Number}"], report.Rows.Select(r => r.Key));
+    }
+
+    [Fact]
     public async Task TypeAmbition_IsAccepted_AndListsOnlyAmbitions()
     {
         var h = await NewAsync();
@@ -430,6 +482,24 @@ public class ReportsControllerConsumptionTests
         Assert.Equal(1, report.Totals.Sessions);
         Assert.Equal(1_000, report.Totals.TotalTokens);
         Assert.Equal($"AER-{parentEpic.Number}", report.Rows.Single(r => r.Key == $"AER-{subEpic.Number}").ParentKey);
+    }
+
+    [Fact]
+    public async Task AWorkTicketInsideAnother_IsItsOwnRow_AndCreditsItsParent_AndTheTotalOnce()
+    {
+        var h = await NewAsync();
+        var outer = await AddIssueAsync(h, "work", h.StatusId);
+        var inner = await AddIssueAsync(h, "work", h.StatusId, parentId: outer.Id);
+        var task = await AddIssueAsync(h, "task", h.StatusId, parentId: inner.Id);
+        await SpendAsync(h, task.Id, Now.AddDays(-1), tokens: 1_000);
+
+        var report = Value(await h.Reports.GetConsumption(null, null, null, null, ct: default));
+
+        Assert.Equal(2, report.Rows.Count);
+        Assert.All(report.Rows, r => Assert.Equal(1_000, r.Totals.TotalTokens));
+        Assert.Equal(1, report.Totals.Sessions);
+        Assert.Equal(1_000, report.Totals.TotalTokens);
+        Assert.Equal($"AER-{outer.Number}", report.Rows.Single(r => r.Key == $"AER-{inner.Number}").ParentKey);
     }
 
     // ---- who may read it ----

@@ -2,6 +2,8 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// Closed top-level epics, grouped into the buckets a changelog draws them in.
+/// An epic is one by type, or a <c>work</c> ticket with children; a <c>work</c>
+/// ticket with none is a story.
 ///
 /// Pure in the way <see cref="TimelineReport"/> and <see cref="WorkLogRollup"/>
 /// are - rows and a range in, buckets out, with no database and no clock, so
@@ -25,13 +27,18 @@ public static class ChangelogReport
     /// issue's own type; <see cref="ParentType"/> is its parent's, or null with
     /// no parent. Nothing about "closed" is checked here - every row the fold
     /// receives is assumed already closed, since that is the caller's job.
+    /// <see cref="HasChildren"/> is whether the issue has a child, which decides
+    /// whether a <c>work</c> ticket runs as an epic or a story.
     /// </summary>
-    public readonly record struct Row(long Id, string? ParentType, string Type, DateTimeOffset ClosedAt);
+    public readonly record struct Row(long Id, string? ParentType, string Type, DateTimeOffset ClosedAt, bool HasChildren = false);
 
     /// <summary>One bucket: the window it covers, and the epics closed inside it.</summary>
     public sealed record Bucket(DateTimeOffset Start, DateTimeOffset End, IReadOnlyList<long> EpicIds);
 
     private const string EpicType = "epic";
+
+    /// <summary>The type the row runs as: a <c>work</c> ticket is an epic with children and a story with none.</summary>
+    private static string RunsAs(Row r) => IssueTypeKinds.RunsAs(r.Type, r.HasChildren);
 
     /// <summary>
     /// Top-level epics closed in <c>[from, to)</c>, bucketed and ordered newest
@@ -42,7 +49,7 @@ public static class ChangelogReport
         IReadOnlyList<Row> rows, DateTimeOffset from, DateTimeOffset to, ChangelogBucketSize bucket, int offsetMinutes)
     {
         var kept = rows.Where(r =>
-            r.Type == EpicType && r.ParentType != EpicType && r.ClosedAt >= from && r.ClosedAt < to);
+            RunsAs(r) == EpicType && r.ParentType is not (EpicType or "work") && r.ClosedAt >= from && r.ClosedAt < to);
 
         return kept
             .Select(r => (Row: r, Bounds: BoundsOf(r.ClosedAt, bucket, offsetMinutes)))
@@ -69,7 +76,7 @@ public static class ChangelogReport
         IReadOnlyList<Row> rows, DateTimeOffset from, DateTimeOffset to, ChangelogBucketSize bucket, int offsetMinutes)
     {
         var kept = rows.Where(r =>
-            (r.Type == "bug" || (r.Type == "story" && r.ParentType == null)) && r.ClosedAt >= from && r.ClosedAt < to);
+            (r.Type == "bug" || (RunsAs(r) == "story" && r.ParentType == null)) && r.ClosedAt >= from && r.ClosedAt < to);
 
         return kept
             .Select(r => (Row: r, Bounds: BoundsOf(r.ClosedAt, bucket, offsetMinutes)))

@@ -5,6 +5,8 @@ import type { ConsumptionReport, ConsumptionRow, ConsumptionSort, Issue, IssueTy
 import { ISSUE_TYPES } from '../../../types';
 import { countOf, numbersOf } from '../filters';
 import { get, json, type Route, type RouteContext } from '../router';
+import { runsAs } from '../../../lib/wip';
+import { hasChildren } from '../cards';
 import { categoryAsked, inCategory } from './categoryFilter';
 import { childIndexOf, subtreeOf } from './rollup';
 import { historyOf } from './workLog';
@@ -58,7 +60,7 @@ function reportOf(ctx: RouteContext): ConsumptionReport {
 
   const candidates = state.issues.filter(
     (issue) =>
-      (type === 'all' || issue.type === type) &&
+      (type === 'all' || (type === 'epic' ? runsAs(issue.type, hasChildren(state, issue)) === 'epic' : issue.type === type)) &&
       (statusIds.length === 0 || statusIds.includes(issue.statusId)) &&
       (projectIds.length === 0 || projectIds.includes(issue.projectId)),
   );

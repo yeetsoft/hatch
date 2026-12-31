@@ -104,6 +104,30 @@ describe('GET /api/reports/timeline', () => {
     expect(body.unresolved).toBe(0);
   });
 
+  it('lists a work ticket with children as an epic, and one with none and no parent as Other', async () => {
+    const tree: DemoState = {
+      ...base,
+      issues: issuesOf([
+        { key: 'T-1', type: 'work', title: 'W', statusId: doing, createdAt: before(10 * DAY), createdBy: 'Ada Quasar' },
+        { key: 'T-2', type: 'work', title: 'Inner', statusId: doing, parentKey: 'T-1', createdAt: before(10 * DAY) },
+        { key: 'T-3', type: 'task', title: 'Leaf', statusId: doing, parentKey: 'T-2', createdAt: before(10 * DAY) },
+        { key: 'T-4', type: 'work', title: 'Alone', statusId: doing, createdAt: before(4 * DAY), createdBy: 'Cass Nebula' },
+      ]),
+      events: {
+        'T-1': newestFirst([move(1, 10 * HOUR, todo, doing, 'Ada Quasar')]),
+        'T-2': newestFirst([move(2, 9 * HOUR, todo, doing, 'Ada Quasar')]),
+        'T-3': newestFirst([move(3, 8 * HOUR, todo, doing, 'Ada Quasar')]),
+        'T-4': newestFirst([move(4, 100 * MINUTE, todo, doing, 'Ada Quasar')]),
+      },
+    };
+    const { body } = await readFrom<Timeline>(tree, '/api/reports/timeline');
+    expect(body.epics.map((entry) => entry.issue.key)).toEqual(['T-1']);
+    const [top] = body.epics;
+    expect(top.children.map((child) => child.issue.key)).toEqual(['T-2']);
+    expect(top.children[0].children.map((child) => child.issue.key)).toEqual(['T-3']);
+    expect(body.other?.children.map((child) => child.issue.key)).toEqual(['T-4']);
+  });
+
   it('clips a stay the range cuts in two, and leaves `to` null where it goes on past the range', async () => {
     const path = `/api/reports/timeline?from=${iso(4 * HOUR)}&to=${iso(2 * HOUR)}`;
     const { body } = await readFrom<Timeline>(base, path);
@@ -385,6 +409,34 @@ describe('GET /api/reports/changelog', () => {
     expect(body.buckets[1].groups[0]).toMatchObject({ closedHere: true, descendantCount: 1, stories: [] });
   });
 
+  describe('with work tickets', () => {
+    const work: DemoState = {
+      ...base,
+      issues: issuesOf([
+        { key: 'T-1', type: 'work', title: 'Tree', statusId: done, createdAt: before(10 * DAY), closedAt: before(2 * DAY) },
+        { key: 'T-2', type: 'work', title: 'Inner', statusId: done, parentKey: 'T-1', createdAt: before(10 * DAY), closedAt: before(2 * DAY) },
+        { key: 'T-3', type: 'work', title: 'Leaf', statusId: done, parentKey: 'T-2', createdAt: before(10 * DAY), closedAt: before(2 * DAY) },
+        { key: 'T-4', type: 'work', title: 'Alone', statusId: done, createdAt: before(10 * DAY), closedAt: before(1 * DAY) },
+        { key: 'T-5', type: 'bug', title: 'Bug', statusId: done, parentKey: 'T-1', createdAt: before(10 * DAY), closedAt: before(1 * DAY) },
+      ]),
+    };
+
+    it('lists a closed top-level work ticket with children as an epic, and one with none under loose', async () => {
+      const { body } = await readFrom<ChangelogReport>(work, '/api/reports/changelog?bucket=day&level=epic&loose=true&offsetMinutes=0');
+      expect(body.buckets.flatMap((bucket) => bucket.groups.map((group) => group.epic.key))).toEqual(['T-1']);
+      expect(body.buckets.flatMap((bucket) => bucket.loose.map((entry) => entry.key)).sort()).toEqual(['T-4', 'T-5']);
+    });
+
+    it('groups a closed work ticket with no children under the nearest work ticket above it at the story level', async () => {
+      const { body } = await readFrom<ChangelogReport>(work, '/api/reports/changelog?bucket=week&level=story&offsetMinutes=0');
+      const groups = body.buckets.flatMap((bucket) => bucket.groups);
+      expect(groups.map((group) => [group.epic.key, group.stories.map((story) => story.key)])).toEqual([
+        ['T-1', []],
+        ['T-2', ['T-3']],
+      ]);
+    });
+  });
+
   it('lists the stories beneath at the story level, and no loose work', async () => {
     const { body } = await readFrom<ChangelogReport>(closed, '/api/reports/changelog?bucket=week&level=story&loose=true&offsetMinutes=0');
     expect(body.buckets.flatMap((bucket) => bucket.loose)).toEqual([]);
@@ -416,6 +468,30 @@ describe('GET /api/reports/consumption', () => {
     ]);
     expect(body.totals.sessions).toBe(3);
     expect(body.history.totals.sessions).toBe(3);
+  });
+
+  it('lists a work ticket with children under the epic type, one with none only under work, and stories alone under story', async () => {
+    const tree = withSessions(
+      {
+        ...base,
+        issues: issuesOf([
+          { key: 'T-1', type: 'work', title: 'Tree', statusId: doing, createdAt: before(10 * DAY) },
+          { key: 'T-2', type: 'task', title: 'Leaf', statusId: doing, parentKey: 'T-1', createdAt: before(10 * DAY) },
+          { key: 'T-3', type: 'work', title: 'Alone', statusId: doing, createdAt: before(10 * DAY) },
+          { key: 'T-4', type: 'story', title: 'Story', statusId: doing, createdAt: before(10 * DAY) },
+        ]),
+      },
+      [
+        ['T-2', sessionOf(1, 1 * DAY, 10)],
+        ['T-3', sessionOf(2, 1 * DAY, 10)],
+        ['T-4', sessionOf(3, 1 * DAY, 10)],
+      ],
+    );
+    const keys = async (type: string): Promise<string[]> =>
+      (await readFrom<ConsumptionReport>(tree, `/api/reports/consumption?type=${type}`)).body.rows.map((row) => row.key).sort();
+    expect(await keys('epic')).toEqual(['T-1']);
+    expect(await keys('work')).toEqual(['T-1', 'T-3']);
+    expect(await keys('story')).toEqual(['T-4']);
   });
 
   it('counts only the sessions of tickets in the category: a row keeps its descendants and loses its own', async () => {

@@ -7,7 +7,7 @@ const REPORTS: { to: string; title: string; answers: string }[] = [
   {
     to: '/reports/timeline',
     title: 'Timeline',
-    answers: 'When each epic was in flight, and how long its work sat in each column.',
+    answers: 'When each epic, and each work ticket with children, was in flight, and how long its work sat in each column.',
   },
   {
     to: '/reports/cumulative-flow',
@@ -22,7 +22,7 @@ const REPORTS: { to: string; title: string; answers: string }[] = [
   {
     to: '/reports/consumption',
     title: 'Consumption',
-    answers: 'What each epic consumed - tokens, notional dollars and runner time - and how that is trending.',
+    answers: 'What each epic, and each work ticket with children, consumed - tokens, notional dollars and runner time - and how that is trending.',
   },
   {
     to: '/reports/activity',
