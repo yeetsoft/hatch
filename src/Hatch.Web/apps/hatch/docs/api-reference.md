@@ -1260,7 +1260,9 @@ parent*), and only an epic hangs under one. A brainstorm takes no parent (*a
 brainstorm takes no parent*) and nothing hangs under one, so filing any issue
 with a brainstorm for its `parentKey` 400s. A screening and a shaping are the
 same: each takes no parent (*a screening takes no parent*, *a shaping takes no
-parent*) and nothing hangs under one. A key - never a person - filing or
+parent*) and nothing hangs under one. A work ticket (`type: "work"`) hangs under
+a work ticket, an epic or a reflection, and a work ticket, a story, a task or a bug may hang
+under one; any other pairing 400s with a sentence that says *a work ticket*, never *a work*. A key - never a person - filing or
 moving an epic under an ambition whose every capability's newest verdict is
 holds 400s, naming the ambition and saying nothing is left to carve; one
 already hanging under that ambition may re-send its own `parentKey` with no
@@ -1275,7 +1277,10 @@ one that retypes an issue to `brainstorm`, `screening` or `shaping` 400s while i
 same patch clears `ParentKey`) or any child, naming the first child by key;
 one that retypes an ambition 400s while a child could not hang under the new
 type, and one that retypes an epic under an ambition to anything but `epic`
-400s. No other retype looks at the children. A parent may otherwise stand in another project. A move into a protected
+400s. A retype to or from `work` looks at both the children and the kept parent
+(unless the same patch clears or names the parent): every child must be able to hang under the new type,
+and the parent must be one the new type takes, so a story with tasks becomes work, an epic with an epic beneath it does not, and
+work under a work ticket never becomes an epic. No other retype looks at the children. A parent may otherwise stand in another project. A move into a protected
 column 403s unless the caller is a live owner or approver, never a program,
 and into a merges-pull-request column 400s if the issue carries no pull
 request URL. A column change that would overflow the WIP section 409s with a

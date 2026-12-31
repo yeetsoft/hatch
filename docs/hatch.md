@@ -1776,10 +1776,10 @@ The display key `AER-12` is **computed** (`Project.Key + "-" + Number`) and
 never stored, so there is exactly one fact about a key anywhere and no chance of
 two copies disagreeing after a rename.
 
-**A todo is the seventh type, and the only one that lives on a list.** `todo` is in
+**A todo is the eleventh type, and the only one that lives on a list.** `todo` is in
 `EfHatchIssue.Types`, which is every type a row can hold, and not in
-`EfHatchIssue.BoardTypes`, the six a picker offers and the six "every type" means: a playbook
-of all six still reads as any type, and the board's own type picker (`ISSUE_TYPES` in
+`EfHatchIssue.BoardTypes`, the ten a picker offers and the ten "every type" means: a playbook
+of all ten still reads as any type, and the board's own type picker (`ISSUE_TYPES` in
 `types.ts`) has no `todo`. It hangs under nothing (`LegalParentTypes["todo"]` is empty) and no
 type lists it as a parent, so a board issue that names a todo as its parent is refused by name.
 A todo is made one way, `POST /api/lists/{key}/todos`, which takes the list's next number and
@@ -1834,16 +1834,19 @@ alone. A patch naming it on an issue that is not a todo is `400` (`TodoOrigin.On
 check. Unlike `needsTicket` it has a `TodoFields` row, so the queue's `edit` checks a `was` sent beside it, a `was`
 that is not a boolean is refused, and a clash can be picked.
 
-The six board types are `ambition | epic | reflection | story | task | bug`. Parentage is optional and
+The ten board types are `ambition | epic | reflection | brainstorm | screening | shaping | work | story | task | bug`. Parentage is optional and
 validated server-side: the parent must exist, form no
 cycle, and be a legal type — ambition→none, epic→epic, reflection or ambition,
-reflection→epic, story→epic or reflection, task→story, bug, epic or reflection,
-bug→epic, story or reflection. An ambition takes no parent, and a request that
+reflection→epic, brainstorm, screening and shaping→none, work→work, epic or reflection, story→work, epic or
+reflection, task→work, story, bug, epic or reflection, bug→work, epic, story or reflection. An ambition takes no parent, and a request that
 gives one is refused with *an ambition takes no parent*. Retyping is judged on
 three counts and no others: an issue becomes an ambition only while it has no
 parent and every child is an epic, an ambition becomes another type only while
 every child could hang under it, and an epic under an ambition stays an epic;
-each `400` names the first child, lowest number first, that stops it. A
+each `400` names the first child, lowest number first, that stops it. A retype to or from `work` asks the
+second and third questions of both the children and the kept parent, so a story with tasks becomes work, an epic
+with an epic beneath it does not, and work under a work ticket never becomes an epic; a refusal says "a work ticket".
+A
 reflection or an ambition with children answers [the hop](#the-hop) and [an
 epic's own limit](#an-epics-own-limit) exactly the way an epic does: an epic
 under an ambition standing in the implementation column is carried as a
