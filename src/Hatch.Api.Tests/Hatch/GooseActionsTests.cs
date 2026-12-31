@@ -207,6 +207,64 @@ public class GooseActionsTests
     }
 
     [Fact]
+    public async Task AQuestionTheBoardSettled_ReadsSettled_OnWhatItWentAheadOn_ByTheBoard_AndKeepsItsAskedTime()
+    {
+        var h = Open();
+        var issue = await h.IssueAsync(await h.ProjectAsync("AER"), 1, "t");
+        var asked = h.Question(issue, Now.AddHours(-3), "- r: x");
+        asked.Level = QuestionLevels.BuildName;
+        asked.SettledAt = Now.AddHours(-1);
+        asked.SettledOn = "Make it human work";
+        await h.Db.SaveChangesAsync();
+
+        var action = Assert.Single(await h.ListAsync());
+
+        Assert.Equal(("settled", Now.AddHours(-3)), (action.State, action.At));
+        Assert.Equal("Make it human work", action.Answer);
+        Assert.Equal(DecisionsReport.BoardName, action.AnsweredBy);
+    }
+
+    [Fact]
+    public async Task ASettledQuestionAnsweredSince_ReadsAnswered_AndOneBackAtHoldReadsOpen()
+    {
+        var h = Open();
+        var issue = await h.IssueAsync(await h.ProjectAsync("AER"), 1, "t");
+        var kept = h.Question(issue, Now.AddHours(-3), "- r: x");
+        kept.Level = QuestionLevels.BuildName;
+        kept.SettledAt = Now.AddHours(-2);
+        var lowered = h.Question(issue, Now.AddHours(-2), "- r: y");
+        lowered.Level = QuestionLevels.HoldName;
+        lowered.SettledAt = Now.AddHours(-1);
+        await h.Db.SaveChangesAsync();
+        h.Db.Comments.Add(Answer(issue, kept, "Make it human work", "ana", Now.AddMinutes(-30)));
+        await h.Db.SaveChangesAsync();
+
+        var states = (await h.ListAsync()).Select(a => (a.Answer, a.State)).ToList();
+
+        Assert.Equal([((string?)null, "open"), ("Make it human work", "answered")], states);
+    }
+
+    [Fact]
+    public async Task TheWindow_KeepsASettledQuestionWhileItsSettlingIsWithinIt_AndDropsItAfter()
+    {
+        var h = Open(keepDays: 7);
+        var issue = await h.IssueAsync(await h.ProjectAsync("AER"), 1, "t");
+        var fresh = h.Question(issue, Now.AddDays(-30), "- r: x");
+        fresh.Level = QuestionLevels.BuildName;
+        fresh.SettledAt = Now.AddDays(-2);
+        fresh.SettledOn = "Make it human work";
+        var old = h.Question(issue, Now.AddDays(-30).AddMinutes(1), "- r: y");
+        old.Level = QuestionLevels.BuildName;
+        old.SettledAt = Now.AddDays(-10);
+        old.SettledOn = "Make it human work";
+        await h.Db.SaveChangesAsync();
+
+        var action = Assert.Single(await h.ListAsync());
+
+        Assert.Equal(("settled", Now.AddDays(-30)), (action.State, action.At));
+    }
+
+    [Fact]
     public async Task APauseComesBeforeAQuestionAtTheSameInstant()
     {
         var h = Open();
