@@ -131,14 +131,15 @@ public static class OutsidePullRequests
         ["brainstorm"] = [],
         ["screening"] = [],
         ["shaping"] = [],
+        ["work"] = ["work", "epic", "reflection"],
         ["epic"] = ["epic", "reflection", "ambition"],
         ["reflection"] = ["epic"],
-        ["story"] = ["epic", "reflection"],
-        ["task"] = ["story", "bug", "epic", "reflection"],
-        ["bug"] = ["epic", "story", "reflection"],
+        ["story"] = ["work", "epic", "reflection"],
+        ["task"] = ["work", "story", "bug", "epic", "reflection"],
+        ["bug"] = ["work", "epic", "story", "reflection"],
     };
 
-    private static readonly HashSet<string> MirrorableTypes = ["epic", "story", "task", "bug"];
+    private static readonly HashSet<string> MirrorableTypes = ["work", "epic", "story", "task", "bug"];
 
     /// <summary>
     /// The type a mirrored issue is created as: <c>reflection</c> and <c>ambition</c> fold to <c>epic</c>, since
@@ -153,6 +154,13 @@ public static class OutsidePullRequests
     /// <summary>"an epic", "a story" - read on screen by the person who approves the mirrored issue.</summary>
     private static string Article(string noun) =>
         noun.Length > 0 && "aeiou".Contains(char.ToLowerInvariant(noun[0])) ? "an" : "a";
+
+    /// <summary>"an epic", "a work ticket": "a work" is not English, so a work ticket is named by its noun.</summary>
+    private static string Named(string type)
+    {
+        var noun = type == "work" ? "work ticket" : type;
+        return $"{Article(noun)} {noun}";
+    }
 
     /// <summary>
     /// The nearest of <paramref name="nearestFirst"/> (a mirrored issue's key and its actual, already-folded
@@ -171,12 +179,12 @@ public static class OutsidePullRequests
             var natural = nearestFirst[0];
             return key == natural.Key
                 ? (key, null)
-                : (key, $"Hangs under {key} rather than {natural.Key}, because {Article(type)} {type} does not "
-                    + $"hang under {Article(natural.Type)} {natural.Type} here.");
+                : (key, $"Hangs under {key} rather than {natural.Key}, because {Named(type)} does not "
+                    + $"hang under {Named(natural.Type)} here.");
         }
 
-        var tried = string.Join(" or ", nearestFirst.Select(a => $"{Article(a.Type)} {a.Type}"));
-        return (null, $"Hangs under no mirrored ancestor: {Article(type)} {type} does not hang under {tried} here.");
+        var tried = string.Join(" or ", nearestFirst.Select(a => Named(a.Type)));
+        return (null, $"Hangs under no mirrored ancestor: {Named(type)} does not hang under {tried} here.");
     }
 
     /// <summary>The description a mirrored ancestor's issue is created with: where it came from, the fold's note where there is one, then the originating description exactly, marked where the envelope says it was cut short.</summary>

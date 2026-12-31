@@ -97,6 +97,21 @@ public class ChangelogControllerTests
     }
 
     [Fact]
+    public async Task AClosedWorkTicket_IsListed_FirstAmongTheFixes_ByItsType()
+    {
+        var h = await NewAsync();
+        await h.CloseAsync("story", "ships", Now - TimeSpan.FromMinutes(1));
+        await h.CloseAsync("work", "a size of work", Now - TimeSpan.FromMinutes(2));
+
+        var result = await h.GetChangelogAsync();
+
+        var day = Assert.Single(result.Days);
+        Assert.Equal(["AER-2", "AER-1"], day.Fixes.Select(e => e.Key));
+        Assert.Equal("work", day.Fixes[0].Type);
+        Assert.Equal(2, Assert.Single(result.Months).Count);
+    }
+
+    [Fact]
     public async Task AClosedShaping_IsNotInTheFeed_NorTheMonthCounts()
     {
         var h = await NewAsync();

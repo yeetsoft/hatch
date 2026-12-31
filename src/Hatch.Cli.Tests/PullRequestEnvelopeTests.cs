@@ -32,6 +32,7 @@ public sealed class PullRequestEnvelopeTests
     [Theory]
     [InlineData("screening")]
     [InlineData("shaping")]
+    [InlineData("work")]
     public void TryRead_KeepsATypeThatTakesNoParent(string type)
     {
         var body = PullRequestEnvelopeWriter.Replace("", Envelope(new PullRequestEnvelopeIssue("AER-12", "A read", Type: type)));

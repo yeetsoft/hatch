@@ -133,7 +133,7 @@ describe('parentCandidates', () => {
 describe('parentHint', () => {
   it('puts an article on every type', () => {
     expect(parentHint('epic')).toBe('An epic hangs under an epic, a reflection or an ambition, in any project.');
-    expect(parentHint('bug')).toBe('A bug hangs under an epic, a story or a reflection, in any project.');
+    expect(parentHint('bug')).toBe('A bug hangs under a work ticket, an epic, a story or a reflection, in any project.');
     expect(parentHint('reflection')).toBe('A reflection hangs under an epic, in any project.');
   });
 
@@ -145,8 +145,14 @@ describe('parentHint', () => {
     expect(parentHint('epic')).toBe('An epic hangs under an epic, a reflection or an ambition, in any project.');
   });
 
+  it('says "a work ticket", never "a work"', () => {
+    expect(parentHint('work')).toBe('A work ticket hangs under a work ticket, an epic or a reflection, in any project.');
+    expect(parentHint('story')).toBe('A story hangs under a work ticket, an epic or a reflection, in any project.');
+    expect(parentEmptyMessage('HATCH', 'work')).toBe('Type a key, a number or title words to find a parent for a work ticket.');
+  });
+
   it('joins three with commas and a last "or"', () => {
-    expect(parentHint('task')).toBe('A task hangs under a story, a bug, an epic or a reflection, in any project.');
+    expect(parentHint('task')).toBe('A task hangs under a work ticket, a story, a bug, an epic or a reflection, in any project.');
   });
 });
 
