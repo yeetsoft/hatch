@@ -8,8 +8,12 @@
 
    A project that turns `storiesOnEpics` on draws its stories on the epic card
    rather than as cards of their own. A story is carried when its project has
-   the flag on, it is a story, and its parent is an epic standing in a column
-   the board draws. Everything else keeps its own card: a bug, task or
+   the flag on, it runs as a story, and its parent runs as an epic standing in
+   a column the board draws. A work ticket runs as an epic when it has children
+   and as a story when it has none (`runsAs`, on the card's own `hasChildren`,
+   which the server reads from the whole tree and not from what the reader can
+   see), so a childless work ticket is carried by its parent, and a work ticket
+   with children carries and is a card. Everything else keeps its own card: a bug, task or
    reflection under an epic, a story under a reflection, a sub-epic (which
    carries its own stories the same way), and a story whose epic is missing,
    shelved, or itself past the horizon. The epic is looked up among the cards
@@ -26,6 +30,7 @@
 
 import type { IssueCard, Project, Status } from '../types';
 import { boardColumns } from './columns';
+import { runsAs } from './wip';
 
 const byRankThenKey = (a: IssueCard, b: IssueCard): number => a.rank - b.rank || a.key.localeCompare(b.key);
 
@@ -54,12 +59,12 @@ export function carried(
 
   const drawnEpic = (key: string): IssueCard | undefined => {
     const epic = byKey.get(key);
-    return epic !== undefined && epic.type === 'epic' && drawn.has(epic.statusId) ? epic : undefined;
+    return epic !== undefined && runsAs(epic.type, epic.hasChildren ?? false) === 'epic' && drawn.has(epic.statusId) ? epic : undefined;
   };
 
   const carries = (card: IssueCard): boolean => {
     if (!projectsByKey.get(card.projectKey)?.storiesOnEpics) return false;
-    if (card.type !== 'story' || card.parentKey === null) return false;
+    if (runsAs(card.type, card.hasChildren ?? false) !== 'story' || card.parentKey === null) return false;
     return drawnEpic(card.parentKey) !== undefined;
   };
 
@@ -128,9 +133,11 @@ export function countWords(total: number, done: number, needing = 0): string {
 }
 
 /** The strip's accessible sentence - `stripLabel(3, 1, 2)` reads "3 stories,
-    1 done, 2 needs you". With nobody needed it is the plain count. */
-export function stripLabel(total: number, done: number, needing = 0): string {
-  const count = `${total} ${total === 1 ? 'story' : 'stories'}, ${done} done`;
+    1 done, 2 needs you". With nobody needed it is the plain count. With `tickets`
+    - a work ticket is among the ones carried - it says "ticket" and "tickets". */
+export function stripLabel(total: number, done: number, needing = 0, tickets = false): string {
+  const noun = tickets ? ['ticket', 'tickets'] : ['story', 'stories'];
+  const count = `${total} ${total === 1 ? noun[0] : noun[1]}, ${done} done`;
   return needing > 0 ? `${count}, ${needing} needs you` : count;
 }
 

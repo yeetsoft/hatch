@@ -484,6 +484,28 @@ public class ParkedBoardReadTests
     }
 
     [Fact]
+    public async Task ADot_OnAParkedWorkTicket_GoesWithIt_DoneAndPastHorizonToo_AndIsNeverCounted()
+    {
+        var h = await NewAsync();
+        await h.StoriesOnEpicsAsync();
+        var parent = await h.IssueAsync("work", h.InProgress);
+        await h.PausedAsync(parent, Now.AddDays(-2));
+        var open = await h.IssueAsync("work", h.InProgress, parentId: parent.Id);
+        var story = await h.IssueAsync("story", h.InProgress, parentId: parent.Id);
+        var done = await h.IssueAsync("work", h.Done, parentId: parent.Id, closedAt: Now.AddHours(-1));
+        var old = await h.IssueAsync("story", h.Done, parentId: parent.Id, closedAt: Now.AddDays(-30));
+
+        var board = Value(await h.Board.GetBoard(default, terminalCards: 5, parked: "cards"));
+
+        Assert.Empty(board.Issues);
+        Assert.Empty(board.PastHorizon!);
+        Assert.Equal(
+            new[] { h.KeyOf(parent), h.KeyOf(open), h.KeyOf(story), h.KeyOf(done), h.KeyOf(old) }.Order(),
+            board.ParkedCards!.Select(c => c.Key).Order());
+        Assert.Equal(new TerminalCountDto(h.InProgress, "AER", 1), Assert.Single(board.ParkedCounts!));
+    }
+
+    [Fact]
     public async Task AStoryDot_OnAParkedEpic_IsNotCutByColumnCards()
     {
         var h = await NewAsync();

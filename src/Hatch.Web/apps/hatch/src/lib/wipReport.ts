@@ -10,7 +10,7 @@
 
 import type { IssueType, WipReport, WipReportSlice, WipReportSliceStep, WipReportStep } from '../types';
 import { CHART_UNITS, xOf, type Scale } from './timeline';
-import { multipleAside, plural } from './wip';
+import { multipleAside, sliceWords } from './wip';
 
 /** One step's slot, in the pane's own units (`0..CHART_UNITS`): the flat run
     `xOf(start)` to `xOf(end)` the step's own value holds for. */
@@ -19,11 +19,11 @@ export interface StepSlot {
   width: number;
 }
 
-/** A slice's title in a sentence: its types, pluralised, first letter
-    capitalised - "Stories and bugs", "Epics". Mirrors `lib/wip.ts`'s own
-    `plural`, capitalised the way a heading reads. */
+/** A slice's title in a sentence: `lib/wip.ts`'s `sliceWords`, first letter
+    capitalised the way a heading reads - "Stories, bugs, and work tickets",
+    "Epics and work tickets with children". */
 export function sliceTitle(types: IssueType[]): string {
-  const words = plural(types);
+  const words = sliceWords(types);
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

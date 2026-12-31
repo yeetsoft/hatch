@@ -871,8 +871,19 @@
      here by BoardPage), so it needs no colour of its own. */
   .hatch-column-wip-note {
     margin-left: auto;
+    text-align: right;
     font-size: var(--t-label);
     color: var(--wip-tint);
+  }
+
+  /* The note can run to a sentence, so it wraps to a line of its own, and the
+     column's name is sized from its text so the note cannot squeeze it away. */
+  .hatch-column-head:has(> .hatch-column-wip-note) {
+    flex-wrap: wrap;
+  }
+
+  .hatch-column-head:has(> .hatch-column-wip-note) > :is(.hatch-column-name, .hatch-column-title) {
+    flex: 1 1 auto;
   }
 
   /* ---- The Parking Lot, stacked ----

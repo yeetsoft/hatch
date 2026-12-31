@@ -126,7 +126,24 @@ export function wipLimitPlaceholder(type: IssueType): string | undefined {
 /** How a set of issue types reads in a sentence - `stories and bugs`, `epics`.
     Mirrors Hatch.Contracts.TypeWords.Plural. */
 export function plural(types: IssueType[]): string {
-  const words = types.map((t) => (t.endsWith('y') ? `${t.slice(0, -1)}ies` : `${t}s`));
+  return join(types.map(pluralOne));
+}
+
+/** How a WIP slice reads: its types' plurals, then `work tickets` where it
+    counts stories and `work tickets with children` where it counts epics.
+    Mirrors Hatch.Contracts.TypeWords.Slice. */
+export function sliceWords(types: IssueType[]): string {
+  const words = types.map(pluralOne);
+  if (types.includes('story')) words.push('work tickets');
+  if (types.includes('epic')) words.push('work tickets with children');
+  return join(words);
+}
+
+function pluralOne(type: IssueType): string {
+  return type.endsWith('y') ? `${type.slice(0, -1)}ies` : `${type}s`;
+}
+
+function join(words: string[]): string {
   if (words.length === 0) return 'issues';
   if (words.length === 1) return words[0];
   if (words.length === 2) return `${words[0]} and ${words[1]}`;
@@ -235,7 +252,7 @@ export function parkedHidden(slice: WipSlice): number {
 }
 
 /** One band part's worth of a limited slice: the prefix ("" for the first
-    slice, its types pluralised otherwise), the load and limit, the
+    slice, its slice words otherwise), the load and limit, the
     parenthetical words (if any) and the tightness word. */
 export interface MeterPart {
   slice: WipSlice;
@@ -249,7 +266,7 @@ export interface MeterPart {
 /** One entry per limited slice, in the band's own order. */
 export function meterParts(wip: Wip, loads: number[]): MeterPart[] {
   return wip.slices
-    .map((slice, i) => ({ slice, load: loads[i], prefix: i > 0 ? `${plural(slice.types)} ` : '' }))
+    .map((slice, i) => ({ slice, load: loads[i], prefix: i > 0 ? `${sliceWords(slice.types)} ` : '' }))
     .filter(({ slice }) => slice.limit !== null)
     .map(({ slice, load, prefix }) => {
       const limit = slice.limit!;
@@ -259,12 +276,13 @@ export function meterParts(wip: Wip, loads: number[]): MeterPart[] {
     });
 }
 
-/** The band's text: `WIP 3 of 5 · epics 1 of 2`, with how a multiple was
-    reached (`3 × 10 runners`), the claimed-inbound and parked counts and the tightness word appended per slice where they
-    apply. Every part after the first is prefixed with its own types,
-    pluralised, so a section with only the epic slice limited reads `WIP
-    epics 1 of 2`. `loads` may hold the preview rather than each slice's own
-    load - the wording follows whichever it is given. */
+/** The band's text: `WIP 3 of 5 · epics and work tickets with children 1 of 2`,
+    with how a multiple was reached (`3 × 10 runners`), the claimed-inbound and
+    parked counts and the tightness word appended per slice where they apply.
+    Every part after the first is prefixed with its own slice words, so a
+    section with only the epic slice limited reads `WIP epics and work tickets
+    with children 1 of 2`. `loads` may hold the preview rather than each
+    slice's own load - the wording follows whichever it is given. */
 export function meterText(wip: Wip, loads: number[]): string {
   const parts = meterParts(wip, loads).map(
     ({ prefix, load, limit, words, state }) => `${prefix}${load} of ${limit}${words ? ` (${words})` : ''}${state}`,

@@ -53,6 +53,7 @@ without the flag.
 | `designed` | No | Yes: says the design is done |
 | `verdict` | No | Yes: records a verdict |
 | `depends` | No | Only with a second key |
+| `split` | No | Yes, unless `--plan` |
 | `readiness` | No | No |
 | `ladder` | No | Only `propose`, which files a proposal and changes nothing live |
 | `numbers` | No | Only `post` and `remove`, which store and remove numbers on a project's areas |
@@ -530,7 +531,7 @@ keep their paused cards, so `(n paused)` and `(n in paused projects)` stay on th
 A WIP slice with a limit is one line, `WIP: <load> of <limit> <types> across <columns>`.
 Where the limit is a multiple of runners, or some of the load is claimed and
 only on the way in, a parenthetical follows the types, multiple first -
-`WIP: 24 of 30 stories and bugs (3 × 10 runners, 2 claimed on the way in) across ...`
+`WIP: 24 of 30 stories, bugs, and work tickets (3 × 10 runners, 2 claimed on the way in) across ...`
 - and a plain number prints exactly as before. ` - full` or ` - over the limit` comes
 after the columns where that is so. Once any work is
 exempt, the line ends in ` · <n> exempt`, and one indented line follows for each
@@ -1264,6 +1265,43 @@ edges are refused, each by name: an issue on itself, on one of its ancestors,
 on one of its descendants (both of those "could never be satisfied", since a
 parent is not done until its work is), and one that would close a cycle, which
 the refusal puts as the other issue "is already waiting on this issue".
+
+### split
+
+```
+hatch split AER-12 (--waits-for "question" | --question <id>) [--title "..."]
+                   [--also <key>]... [--stays <key>]... [--plan]
+```
+
+Splits an epic at its blocker, as the board's **Split** dialog does: the stuck
+tickets move under a new paused epic that waits on a question, and the rest
+stays and can finish. [Splitting an epic](issues#splitting-an-epic) has what
+that does. The command prints the new epic, what moved, any story cut in two,
+what stayed with the count of what is done, when the original can close, who
+elsewhere waits, and how many tickets the reader cannot see.
+
+- `--waits-for "question"` asks a new question, which the new epic waits on.
+- `--question <id>` waits on a question already open. Give one of these two,
+  not both.
+- `--title "..."` names the new epic. Without it the board's suggested title is
+  used.
+- `--also <key>` is another blocked ticket under the epic. It repeats.
+- `--stays <key>` keeps a ticket where it is. It repeats.
+- `--plan` prints the same and writes nothing. It needs no question.
+
+Every ticket that waits on the epic waits for both halves; the dialog's ticks
+that leave one out have no flag here.
+
+A key may split only where it holds a live claim on the epic or a ticket under
+it, or one of them is marked local by `hatch start`. A key never parks an epic
+whole: where nothing would stay, the plan says to ask the question with
+`hatch ask` instead. Nothing is written where the board refuses the plan, or
+where nothing would move - the command then lists the stuck tickets and why, so
+`--also` can name one. The board's refusals are printed as it words them.
+
+In a loop, the increment that split reads `split, 2 set aside in AER-40`. It is
+work: the claim is released `worked`, and the ticket is neither stalled nor let
+go, whether or not it moved.
 
 ### capability
 

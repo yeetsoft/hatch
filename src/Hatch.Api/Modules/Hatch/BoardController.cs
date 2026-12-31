@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch.Hql;
 using Hatch.Api.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -20,8 +21,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// for no limit is answered exactly as it always was. <c>columnCards</c> does the same for the
 /// queued columns (not terminal, not deferred, not WIP): each is cut to its first cards in the order
 /// the board draws it, a read that asks for it sends no card from a deferred column, and the answer
-/// says how many each cut column holds in all (<c>columnCounts</c>). A story on an epic, in a project
-/// that draws stories on epics, is never left out. <c>fullColumns</c> names status ids no limit touches.
+/// says how many each cut column holds in all (<c>columnCounts</c>). A story, or a work ticket with no
+/// children, under an epic or a work ticket, in a project that draws stories on epics, is never left out: the
+/// parent draws it as a dot. A work ticket with children runs as an epic, and a work ticket without them as a story,
+/// by the priority tree's own child test and never by a count the reader's scope would filter. <c>fullColumns</c> names status ids no limit touches.
 ///
 /// This is also where the WIP meter is read: <see cref="Wip.LoadAsync"/> runs
 /// against the same status list and the same instant the cards are drawn
@@ -73,7 +76,8 @@ public class BoardController(
         ClaimSnapshot Claim,
         string CreatedBy,
         DateTimeOffset CreatedAt,
-        bool StoryOnEpic,
+        string? ParentType,
+        bool StoriesOnEpics,
         DateTimeOffset ActivityAt,
         int Category);
 
@@ -118,9 +122,25 @@ public class BoardController(
             i.ClaimQuietLimitSeconds, i.ClaimMaxRunSeconds),
         i.CreatedBy,
         i.CreatedAt,
-        i.Type == "story" && i.Project!.StoriesOnEpics && i.Parent != null && i.Parent.Type == "epic",
+        i.Parent == null ? null : i.Parent.Type,
+        i.Project!.StoriesOnEpics,
         i.ActivityAt,
         i.Category);
+
+    /// <summary>
+    /// The type rule for a card its parent draws as a dot, as a query: a story, or a work ticket with no children,
+    /// under an epic or a work ticket. A query cannot call <see cref="IssueTypeKinds.RunsAs"/>, so the work tickets
+    /// that have children come in as ids. A parent has a child, so a work parent needs no id test. The same rule as
+    /// <see cref="UnderAnEpic(string, bool, string?)"/>: change one and change the other.
+    /// </summary>
+    private static Expression<Func<EfHatchIssue, bool>> UnderAnEpic(List<long> workParents) => i =>
+        (i.Type == "story" || (i.Type == "work" && !workParents.Contains(i.Id)))
+        && i.Parent != null && (i.Parent.Type == "epic" || i.Parent.Type == "work");
+
+    /// <summary>The type rule of <see cref="UnderAnEpic(List{long})"/>, run over a card already read.</summary>
+    private static bool UnderAnEpic(string type, bool hasChildren, string? parentType) =>
+        IssueTypeKinds.RunsAs(type, hasChildren) == "story"
+        && parentType != null && IssueTypeKinds.RunsAs(parentType, true) == "epic";
 
     /// <summary>
     /// The WIP section as the board draws it, with what each project that has a
@@ -212,6 +232,16 @@ public class BoardController(
         // they never answer.
         var waiting = await Questions.WaitingCountsAsync(db, ct);
 
+        // The tree the attention panel, the health strip and the queue read too, kept for a few seconds (HA-3890), with this
+        // reader's scope laid over it. Each card's own row, rank, column and claim are read fresh below, not from it. Read
+        // before the cards, since the work tickets that have children decide which of them a query may carry.
+        var priorities = treeShare is null
+            ? await PriorityTree.ForReaderAsync(db, actors, ct)
+            : await treeShare.ForReaderAsync(db, actors, ct);
+
+        // The work tickets with children, by the tree and not by a child count the reader's scope would filter.
+        var workParents = priorities.WorkWithChildren();
+
         var issuesQuery = db.Issues.AsNoTracking().AsQueryable();
         if (cutoff is { } notBefore)
             issuesQuery = issuesQuery.Where(i =>
@@ -231,8 +261,15 @@ public class BoardController(
         if (columnCards is not null && deferredIds.Count > 0)
         {
             var dropped = deferredIds.Where(id => !fullIds.Contains(id)).ToList();
-            queued = queued.Where(i => !dropped.Contains(i.StatusId)
-                || (i.Type == "story" && i.Project!.StoriesOnEpics && i.Parent != null && i.Parent.Type == "epic"));
+            var underAnEpic = UnderAnEpic(workParents);
+            var issue = underAnEpic.Parameters[0];
+            Expression<Func<EfHatchIssue, bool>> notDropped = i => !dropped.Contains(i.StatusId);
+            Expression<Func<EfHatchIssue, bool>> drawnSo = i => i.Project!.StoriesOnEpics;
+            queued = queued.Where(Expression.Lambda<Func<EfHatchIssue, bool>>(
+                Expression.OrElse(
+                    new HqlCheck.Rebind(notDropped.Parameters[0], issue).Visit(notDropped.Body)!,
+                    Expression.AndAlso(underAnEpic.Body, new HqlCheck.Rebind(drawnSo.Parameters[0], issue).Visit(drawnSo.Body)!)),
+                issue));
         }
 
         List<CardRow> issues;
@@ -268,12 +305,11 @@ public class BoardController(
         // horizon is on - with it off there is nothing for it to find.
         IQueryable<EfHatchIssue>? pastQuery = cutoff is { } pastNotBefore
             ? db.Issues.AsNoTracking()
-                .Where(i => i.Type == "story"
-                    && terminalStatusIds.Contains(i.StatusId)
+                .Where(UnderAnEpic(workParents))
+                .Where(i => terminalStatusIds.Contains(i.StatusId)
                     && i.ClosedAt != null && i.ClosedAt < pastNotBefore
-                    && i.Parent != null && i.Parent.Type == "epic"
-                    && !i.Parent.Status!.IsDeferred
-                    && (!terminalStatusIds.Contains(i.Parent.StatusId)
+                    && !i.Parent!.Status!.IsDeferred
+                    && (!terminalStatusIds.Contains(i.Parent!.StatusId)
                         || i.Parent.ClosedAt == null || i.Parent.ClosedAt >= pastNotBefore))
             : null;
 
@@ -325,8 +361,8 @@ public class BoardController(
                 .ToList();
 
             var storiesInTerminal = issuesQuery
-                .Where(i => i.Type == "story" && terminalStatusIds.Contains(i.StatusId)
-                    && i.ParentId != null && i.Parent!.Type == "epic" && !keptIds.Contains(i.Id));
+                .Where(UnderAnEpic(workParents))
+                .Where(i => terminalStatusIds.Contains(i.StatusId) && !keptIds.Contains(i.Id));
             var lost = (await storiesInTerminal
                 .GroupBy(i => i.ParentId!.Value)
                 .Select(g => new { ParentId = g.Key, Count = g.Count() })
@@ -352,12 +388,6 @@ public class BoardController(
             }
         }
 
-        // The tree the attention panel, the health strip and the queue read too, kept for a few seconds (HA-3890), with this
-        // reader's scope laid over it. Each card's own row, rank, column and claim are read fresh above, not from it.
-        var priorities = treeShare is null
-            ? await PriorityTree.ForReaderAsync(db, actors, ct)
-            : await treeShare.ForReaderAsync(db, actors, ct);
-
         // The trunks each card is fixing, read once for the whole board and
         // before the sort: the issue a failing trunk names goes first among
         // its own priority in its column. The priority itself is untouched.
@@ -373,6 +403,10 @@ public class BoardController(
 
         issues = Sort(issues);
         var past = Sort(pastRows);
+
+        // A card its parent draws as a dot: by the project's setting, and by the type rule the queries above used.
+        bool StoryOnEpic(CardRow r) =>
+            r.StoriesOnEpics && UnderAnEpic(r.Type, priorities.HasChildren(r.Id), r.ParentType);
 
         // Which cards are parked, and why: paused, and in a column the board draws that is not a done one. Read for
         // every card the board holds, so each says so, but only parked ones cost a statement - at most two.
@@ -390,21 +424,21 @@ public class BoardController(
         if (parked is not null)
         {
             var parkedEpics = issues
-                .Where(r => r.Type == "epic" && parkedRaw.ContainsKey(r.Id))
+                .Where(r => r.Type is "epic" or "work" && parkedRaw.ContainsKey(r.Id))
                 .Select(r => (r.ProjectKey, r.Number))
                 .ToHashSet();
 
-            bool Leaves(CardRow r) => r.StoryOnEpic
+            bool Leaves(CardRow r) => StoryOnEpic(r)
                 ? r.ParentNumber is { } parentNumber && parkedEpics.Contains((r.ParentProjectKey!, parentNumber))
                 : parkedRaw.ContainsKey(r.Id);
 
             leaving = issues.Where(Leaves).ToList();
-            var leavingPast = past.Where(r => r.StoryOnEpic && Leaves(r)).ToList();
+            var leavingPast = past.Where(r => StoryOnEpic(r) && Leaves(r)).ToList();
             issues = issues.Where(r => !Leaves(r)).ToList();
-            past = past.Where(r => !(r.StoryOnEpic && Leaves(r))).ToList();
+            past = past.Where(r => !(StoryOnEpic(r) && Leaves(r))).ToList();
 
             parkedCounts = leaving
-                .Where(r => !r.StoryOnEpic)
+                .Where(r => !StoryOnEpic(r))
                 .GroupBy(r => (r.StatusId, r.ProjectKey))
                 .Select(g => new TerminalCountDto(g.Key.StatusId, g.Key.ProjectKey, g.Count()))
                 .OrderBy(c => c.StatusId)
@@ -417,7 +451,7 @@ public class BoardController(
                 var keptParked = new Dictionary<int, int>();
                 parkedRows = Sort(leaving.Concat(leavingPast).ToList()).Where(r =>
                 {
-                    if (columnCards is not { } parkedLimit || r.StoryOnEpic || fullIds.Contains(r.StatusId)) return true;
+                    if (columnCards is not { } parkedLimit || StoryOnEpic(r) || fullIds.Contains(r.StatusId)) return true;
                     var n = keptParked.GetValueOrDefault(r.StatusId);
                     if (n >= parkedLimit) return false;
                     keptParked[r.StatusId] = n + 1;
@@ -444,7 +478,7 @@ public class BoardController(
             var kept = new Dictionary<int, int>();
             issues = issues.Where(r =>
             {
-                if (!limitedIds.Contains(r.StatusId) || r.StoryOnEpic) return true;
+                if (!limitedIds.Contains(r.StatusId) || StoryOnEpic(r)) return true;
                 var n = kept.GetValueOrDefault(r.StatusId);
                 if (n >= columnLimit) return false;
                 kept[r.StatusId] = n + 1;

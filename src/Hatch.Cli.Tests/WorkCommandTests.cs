@@ -1515,7 +1515,7 @@ public sealed class WorkCommandTests
     {
         using var h = new Harness();
         const string sentence =
-            "the WIP section is full - 2 of 2 stories and bugs are in it - nothing more is pulled in until something leaves";
+            "the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves";
 
         h.Wire.Json("GET", Queue, new[]
         {
@@ -1537,7 +1537,7 @@ public sealed class WorkCommandTests
     {
         using var h = new Harness();
         const string sentence =
-            "AER-1 is at its limit - 1 of 1 of its stories and bugs is in the WIP section - "
+            "AER-1 is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section - "
             + "nothing more of it is pulled in until one leaves";
 
         h.Wire.Json("GET", Queue, new[]

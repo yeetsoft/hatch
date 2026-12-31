@@ -296,7 +296,7 @@ A ticket goes in when it, or something above it, is set to
 [Paused](issues#priority), and comes out when that is set back. A card in the
 lot is read and opened like any other, but it cannot be dragged, and nothing can
 be dropped there. Its status can still be set from its peek or its page. A story
-that its epic draws as a dot goes where the epic goes.
+or childless work ticket that its parent draws as a dot goes where the parent goes.
 
 Set a ticket to **Paused** from its peek or [the console](#the-console) on the
 board and its card leaves its column at once. A chicklet in the corner reads
@@ -1065,10 +1065,19 @@ a person, draws a dark "!" in place of its dot. The count then reads
 screen-reader sentence adds "K needs you". A story stalled at the resume limit
 is not marked.
 
-A story is carried off the board exactly when the setting is on, its parent is
-an epic standing in a column the board draws, and it is not itself an epic, a
-task, a bug or a reflection. Everything else keeps its own card, including a
-story whose epic is missing, shelved or past the horizon. A carried story is
+A ticket is carried off the board exactly when the setting is on, it runs as a
+story, and its parent runs as an epic standing in a column the board draws. A
+story is one, and so is a [work ticket](issues#types-and-what-may-hang-under-what) with no children. An epic
+is one, and so is a work ticket with children, so a work ticket can carry its
+own children and still be carried by its parent. A task, a bug and a reflection
+never are. Everything else keeps its own card, including a story whose epic is
+missing, shelved or past the horizon. A carried work ticket gets a dot and a
+line like a story, and counts in "N of M done". Whether a work ticket has
+children is read from the whole tree, not from what the reader can see, so a
+work ticket whose only child is in a project the reader cannot see still keeps
+its card. A strip that carries a work ticket says "tickets" in its
+screen-reader sentence ("3 tickets, 1 done"), judged by the children the board
+loaded. A carried story is
 never a card, at any column or fold stage, and the "hidden by the filter" count
 on a column never counts one. With the setting off, the board draws exactly as
 it always has.

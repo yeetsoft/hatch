@@ -9,6 +9,7 @@ import {
   parkedHidden,
   parkedWords,
   plural,
+  sliceWords,
   preview,
   protectedBlocked,
   runs,
@@ -267,6 +268,25 @@ describe("an epic's stories-at-once field", () => {
   });
 });
 
+describe('sliceWords', () => {
+  it('names the work tickets beside stories and bugs', () => {
+    expect(sliceWords(['story', 'bug'])).toBe('stories, bugs, and work tickets');
+  });
+
+  it('names work tickets with children beside epics', () => {
+    expect(sliceWords(['epic'])).toBe('epics and work tickets with children');
+  });
+
+  it('names the work tickets beside stories alone', () => {
+    expect(sliceWords(['story'])).toBe('stories and work tickets');
+  });
+
+  it('reads any other list as plural does', () => {
+    expect(sliceWords(['bug', 'task'])).toBe('bugs and tasks');
+    expect(sliceWords([])).toBe('issues');
+  });
+});
+
 describe('plural', () => {
   it('reads a single type as its plural', () => {
     expect(plural(['story'])).toBe('stories');
@@ -448,12 +468,12 @@ describe('meterText', () => {
 
   it('reads both slices, the epic one prefixed with its types', () => {
     const w = wip({ slices: [wipSlice({ limit: 5, load: 3 }), wipSlice({ types: ['epic'], limit: 2, load: 1 })] });
-    expect(meterText(w, [3, 1])).toBe('WIP 3 of 5 · epics 1 of 2');
+    expect(meterText(w, [3, 1])).toBe('WIP 3 of 5 · epics and work tickets with children 1 of 2');
   });
 
   it('reads the epic slice alone, still prefixed, when only it has a limit', () => {
     const w = wip({ slices: [wipSlice({ limit: null, load: 3 }), wipSlice({ types: ['epic'], limit: 2, load: 1 })] });
-    expect(meterText(w, [3, 1])).toBe('WIP epics 1 of 2');
+    expect(meterText(w, [3, 1])).toBe('WIP epics and work tickets with children 1 of 2');
   });
 
   it('says how a multiple was reached, alone', () => {

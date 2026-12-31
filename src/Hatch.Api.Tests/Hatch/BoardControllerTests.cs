@@ -878,6 +878,141 @@ public class BoardControllerTests
         Assert.Equal(4, Assert.Single(board.ColumnCounts!).Count);
     }
 
+    // ---- A work ticket is a card or a dot by its children (HA-4201) ----
+
+    private static async Task StoriesOnEpicsAsync(Harness h)
+    {
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId)).StoriesOnEpics = true;
+        await h.Db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Epic E; work W under E; work A, story S, bug B, work N under W; task T under S; work M under N; work C under E.
+    /// A, S, M and C are carried; E, W, B, N and T keep their cards. All open in one column, all ranks tying.
+    /// </summary>
+    private static async Task<Dictionary<string, string>> FileTheTreeAsync(Harness h)
+    {
+        var e = await h.IssueAsync("epic", h.InProgress, null);
+        var w = await h.IssueAsync("work", h.InProgress, null, parentId: e.Id);
+        var a = await h.IssueAsync("work", h.InProgress, null, parentId: w.Id);
+        var s = await h.IssueAsync("story", h.InProgress, null, parentId: w.Id);
+        var b = await h.IssueAsync("bug", h.InProgress, null, parentId: w.Id);
+        var n = await h.IssueAsync("work", h.InProgress, null, parentId: w.Id);
+        var t = await h.IssueAsync("task", h.InProgress, null, parentId: s.Id);
+        var m = await h.IssueAsync("work", h.InProgress, null, parentId: n.Id);
+        var c = await h.IssueAsync("work", h.InProgress, null, parentId: e.Id);
+        return new Dictionary<string, string>
+        {
+            ["E"] = IssueKey.Format(h.ProjectKey, e.Number), ["W"] = IssueKey.Format(h.ProjectKey, w.Number),
+            ["A"] = IssueKey.Format(h.ProjectKey, a.Number), ["S"] = IssueKey.Format(h.ProjectKey, s.Number),
+            ["B"] = IssueKey.Format(h.ProjectKey, b.Number), ["N"] = IssueKey.Format(h.ProjectKey, n.Number),
+            ["T"] = IssueKey.Format(h.ProjectKey, t.Number), ["M"] = IssueKey.Format(h.ProjectKey, m.Number),
+            ["C"] = IssueKey.Format(h.ProjectKey, c.Number),
+        };
+    }
+
+    [Fact]
+    public async Task ColumnCards_NeverLeavesOutAStoryOrAChildlessWorkTicketUnderAnEpicOrAWorkTicket()
+    {
+        var h = await NewAsync();
+        await StoriesOnEpicsAsync(h);
+        var k = await FileTheTreeAsync(h);
+
+        var board = Value(await h.Board.GetBoard(default, columnCards: 1));
+
+        Assert.Equal(
+            new[] { k["E"], k["A"], k["S"], k["M"], k["C"] }.Order(),
+            board.Issues.Select(i => i.Key).Order());
+        Assert.Equal(9, Assert.Single(board.ColumnCounts!).Count);
+    }
+
+    [Fact]
+    public async Task ColumnCards_WithStoriesOnEpicsOff_CutsAChildlessWorkTicketLikeAnyCard()
+    {
+        var h = await NewAsync();
+        await FileTheTreeAsync(h);
+
+        var board = Value(await h.Board.GetBoard(default, columnCards: 2));
+
+        Assert.Equal(2, board.Issues.Count);
+        Assert.Equal(9, Assert.Single(board.ColumnCounts!).Count);
+    }
+
+    [Fact]
+    public async Task ColumnCards_AWorkTicketWhoseOnlyChildIsHidden_KeepsItsCardForAScopedReader()
+    {
+        var h = await NewAsync();
+        await StoriesOnEpicsAsync(h);
+        var hidden = await h.AddProjectAsync("HID");
+        var e = await h.IssueAsync("epic", h.InProgress, null);
+        var w = await h.IssueAsync("work", h.InProgress, null, parentId: e.Id);
+        await h.IssueAsync("work", h.InProgress, null, parentId: w.Id, projectId: hidden);
+
+        await using var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var board = new BoardController(scoped, new StubActorDirectory(), TestClaims.With(), new FakeTimeProvider(Now), TestClaims.DoneHorizon(48));
+        var read = Value(await board.GetBoard(default, columnCards: 1));
+
+        // W has a child the reader cannot see, so it is a card and the one place is E's: W is cut, not carried.
+        Assert.Equal(IssueKey.Format(h.ProjectKey, e.Number), Assert.Single(read.Issues).Key);
+        Assert.Equal(2, Assert.Single(read.ColumnCounts!).Count);
+    }
+
+    [Fact]
+    public async Task Limited_TheTallyCountsAWorkParentsLeftOutChildren()
+    {
+        var h = await NewAsync();
+        await StoriesOnEpicsAsync(h);
+        var parent = await h.IssueAsync("work", h.InProgress, closedAt: null);
+        for (var n = 1; n <= 3; n++) await h.IssueAsync("work", h.Done, closedAt: Now.AddHours(-n), parentId: parent.Id);
+
+        var board = Value(await h.Board.GetBoard(default, terminalCards: 1));
+
+        Assert.Equal(2, board.TrimmedStories![IssueKey.Format(h.ProjectKey, parent.Number)]);
+    }
+
+    [Fact]
+    public async Task PastHorizon_AChildlessWorkTicketUnderAWorkTicket_RidesAlongThere()
+    {
+        var h = await NewAsync();
+        var parent = await h.IssueAsync("work", h.InProgress, closedAt: null);
+        var child = await h.IssueAsync("work", h.Done, closedAt: Now.AddHours(-49), parentId: parent.Id);
+
+        var board = Value(await h.Board.GetBoard(default));
+
+        Assert.DoesNotContain(board.Issues, i => i.Key == IssueKey.Format(h.ProjectKey, child.Number));
+        var card = Assert.Single(board.PastHorizon, i => i.Key == IssueKey.Format(h.ProjectKey, child.Number));
+        Assert.Equal(IssueKey.Format(h.ProjectKey, parent.Number), card.ParentKey);
+    }
+
+    [Fact]
+    public async Task PastHorizon_AWorkParentItselfPastTheHorizon_DropsTheChildFromBoth()
+    {
+        var h = await NewAsync();
+        var parent = await h.IssueAsync("work", h.Done, closedAt: Now.AddHours(-100));
+        var child = await h.IssueAsync("work", h.Done, closedAt: Now.AddHours(-49), parentId: parent.Id);
+        var key = IssueKey.Format(h.ProjectKey, child.Number);
+
+        var board = Value(await h.Board.GetBoard(default));
+
+        Assert.DoesNotContain(board.Issues, i => i.Key == key);
+        Assert.DoesNotContain(board.PastHorizon, i => i.Key == key);
+    }
+
+    [Fact]
+    public async Task PastHorizon_AWorkParentInADeferredColumn_DropsTheChildButKeepsTheParent()
+    {
+        var h = await NewAsync();
+        var parent = await h.IssueAsync("work", h.Deferred, closedAt: null);
+        var child = await h.IssueAsync("work", h.Done, closedAt: Now.AddHours(-49), parentId: parent.Id);
+        var key = IssueKey.Format(h.ProjectKey, child.Number);
+
+        var board = Value(await h.Board.GetBoard(default));
+
+        Assert.DoesNotContain(board.Issues, i => i.Key == key);
+        Assert.DoesNotContain(board.PastHorizon, i => i.Key == key);
+        Assert.Contains(board.Issues, i => i.Key == IssueKey.Format(h.ProjectKey, parent.Number));
+    }
+
     [Fact]
     public async Task FullColumns_ExemptsALimitedAndATerminalColumn_AndLetsADeferredOneThrough()
     {

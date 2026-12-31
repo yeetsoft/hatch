@@ -81,10 +81,10 @@ public sealed class BoardCommandsTests
     /// of it is only claimed and not yet in, then the columns, then full or over.
     /// </summary>
     [Theory]
-    [InlineData(3, 5, 0, "WIP: 3 of 5 stories and bugs across In Progress, In Review")]
-    [InlineData(4, 5, 1, "WIP: 4 of 5 stories and bugs (1 claimed on the way in) across In Progress, In Review")]
-    [InlineData(5, 5, 0, "WIP: 5 of 5 stories and bugs across In Progress, In Review - full")]
-    [InlineData(6, 5, 0, "WIP: 6 of 5 stories and bugs across In Progress, In Review - over the limit")]
+    [InlineData(3, 5, 0, "WIP: 3 of 5 stories, bugs, and work tickets across In Progress, In Review")]
+    [InlineData(4, 5, 1, "WIP: 4 of 5 stories, bugs, and work tickets (1 claimed on the way in) across In Progress, In Review")]
+    [InlineData(5, 5, 0, "WIP: 5 of 5 stories, bugs, and work tickets across In Progress, In Review - full")]
+    [InlineData(6, 5, 0, "WIP: 6 of 5 stories, bugs, and work tickets across In Progress, In Review - over the limit")]
     public async Task TheWipLine_PrintsAfterTheColumnsInEachWording(
         int load, int limit, int claimedInbound, string line)
     {
@@ -101,10 +101,10 @@ public sealed class BoardCommandsTests
     /// same parentheses as the claim and ahead of it; a plain number is untouched.
     /// </summary>
     [Theory]
-    [InlineData(24, 30, 0, 3, 10, "WIP: 24 of 30 stories and bugs (3 × 10 runners) across In Progress, In Review")]
-    [InlineData(24, 30, 2, 3, 10, "WIP: 24 of 30 stories and bugs (3 × 10 runners, 2 claimed on the way in) across In Progress, In Review")]
-    [InlineData(1, 3, 0, 3, 1, "WIP: 1 of 3 stories and bugs (3 × 1 runner) across In Progress, In Review")]
-    [InlineData(1, 3, 0, 3, 0, "WIP: 1 of 3 stories and bugs (3 × 0 runners) across In Progress, In Review")]
+    [InlineData(24, 30, 0, 3, 10, "WIP: 24 of 30 stories, bugs, and work tickets (3 × 10 runners) across In Progress, In Review")]
+    [InlineData(24, 30, 2, 3, 10, "WIP: 24 of 30 stories, bugs, and work tickets (3 × 10 runners, 2 claimed on the way in) across In Progress, In Review")]
+    [InlineData(1, 3, 0, 3, 1, "WIP: 1 of 3 stories, bugs, and work tickets (3 × 1 runner) across In Progress, In Review")]
+    [InlineData(1, 3, 0, 3, 0, "WIP: 1 of 3 stories, bugs, and work tickets (3 × 0 runners) across In Progress, In Review")]
     public async Task TheWipLine_SaysHowAMultipleOfRunnersWasReached(
         int load, int limit, int claimedInbound, int perRunner, int runners, string line)
     {
@@ -127,8 +127,8 @@ public sealed class BoardCommandsTests
 
         Assert.Equal(
             [
-                "WIP: 3 of 5 stories and bugs across In Progress, In Review",
-                "WIP: 2 of 2 epics across In Progress, In Review - full",
+                "WIP: 3 of 5 stories, bugs, and work tickets across In Progress, In Review",
+                "WIP: 2 of 2 epics and work tickets with children across In Progress, In Review - full",
             ],
             h.Said.Split('\n').TakeLast(2));
     }
@@ -148,7 +148,7 @@ public sealed class BoardCommandsTests
 
         Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
 
-        Assert.Equal("WIP: 3 of 5 stories and bugs across In Progress, In Review · 8 exempt", h.Said.Split('\n').Last());
+        Assert.Equal("WIP: 3 of 5 stories, bugs, and work tickets across In Progress, In Review · 8 exempt", h.Said.Split('\n').Last());
     }
 
     /// <summary>Each listed issue follows the line, indented, in the order given.</summary>
@@ -162,7 +162,7 @@ public sealed class BoardCommandsTests
 
         Assert.Equal(
             [
-                "WIP: 3 of 5 stories and bugs across In Progress, In Review · 2 exempt",
+                "WIP: 3 of 5 stories, bugs, and work tickets across In Progress, In Review · 2 exempt",
                 "  HA-7  held for a person",
                 "  HA-9  no live runner can take it",
             ],
@@ -171,8 +171,8 @@ public sealed class BoardCommandsTests
 
     /// <summary>The exempt count comes after the full or over wording.</summary>
     [Theory]
-    [InlineData(5, "WIP: 5 of 5 stories and bugs across In Progress, In Review - full · 2 exempt")]
-    [InlineData(6, "WIP: 6 of 5 stories and bugs across In Progress, In Review - over the limit · 2 exempt")]
+    [InlineData(5, "WIP: 5 of 5 stories, bugs, and work tickets across In Progress, In Review - full · 2 exempt")]
+    [InlineData(6, "WIP: 6 of 5 stories, bugs, and work tickets across In Progress, In Review - over the limit · 2 exempt")]
     public async Task ParkedCount_ComesLastOnTheLine(int load, string line)
     {
         using var h = new CliHarness();
@@ -194,7 +194,7 @@ public sealed class BoardCommandsTests
 
         Assert.Equal(
             [
-                "WIP: 3 of 5 stories and bugs across In Progress, In Review · 8 exempt",
+                "WIP: 3 of 5 stories, bugs, and work tickets across In Progress, In Review · 8 exempt",
                 "  HA-7  held for a person",
             ],
             h.Said.Split('\n').TakeLast(2));
@@ -228,8 +228,8 @@ public sealed class BoardCommandsTests
 
         Assert.Equal(
             [
-                "WIP: 3 of 5 stories and bugs across In Progress, In Review",
-                "WIP: 1 of 2 epics across In Progress, In Review · 1 exempt",
+                "WIP: 3 of 5 stories, bugs, and work tickets across In Progress, In Review",
+                "WIP: 1 of 2 epics and work tickets with children across In Progress, In Review · 1 exempt",
                 "  HA-1  every open child is exempt",
                 "DECISIONS: HA owes 3 of 2 - answer HA-1, HA-2, HA-3",
             ],
@@ -309,7 +309,7 @@ public sealed class BoardCommandsTests
 
         Assert.Equal(
             [
-                "WIP: 3 of 5 stories and bugs across In Progress, In Review",
+                "WIP: 3 of 5 stories, bugs, and work tickets across In Progress, In Review",
                 "DECISIONS: AA owes 1 of 1 - approve AA-2",
                 "DECISIONS: CC owes 2 of 2 - answer CC-1, CC-5",
             ],

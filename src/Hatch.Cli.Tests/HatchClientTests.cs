@@ -465,14 +465,14 @@ public sealed class HatchClientTests
         using var wire = new Wire();
         wire.Reply(
             "POST", "/api/issues/AER-1/move", HttpStatusCode.Conflict,
-            """{"error":"the WIP section is full - 2 of 2 stories and bugs are in it","load":2,"limit":2}""");
+            """{"error":"the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it","load":2,"limit":2}""");
         using var client = new HatchClient(Settings("hatch_ak_test"), wire);
 
         var thrown = await Assert.ThrowsAsync<HatchException>(
             () => client.PostAsync<IssueDto>(
                 "/api/issues/AER-1/move", new IssueMoveRequest(2, null, null), default));
 
-        Assert.Equal("hatch: 409 - the WIP section is full - 2 of 2 stories and bugs are in it", thrown.Message);
+        Assert.Equal("hatch: 409 - the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it", thrown.Message);
     }
 
     /// <summary>A bare-string 409, as every other refusal in the house still is, prints exactly as before.</summary>

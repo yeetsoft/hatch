@@ -800,7 +800,7 @@ public sealed class Tally
         // stalled list.
         if (report.HardLimited && !report.Moved && !report.Resolved && !report.FixPushed) _clamped.Add($"hatch:   clamped  {report.Key}  {report.Outcome}");
         else if (report.Clamped && report.Filed.Count > 0 && !report.Moved && !report.Resolved && !report.FixPushed) _clamped.Add($"hatch:   clamped  {report.Key}  {report.Outcome}");
-        else if (report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0) _moved.Add($"hatch:   moved    {report.Key}  {report.Outcome}");
+        else if (report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || report.Split) _moved.Add($"hatch:   moved    {report.Key}  {report.Outcome}");
         else if (report.LetGo || report.Recused) _letGo.Add(report.Recused
             ? $"hatch:   recused  {report.Key}  {report.Outcome}"
             : $"hatch:   let go   {report.Key}  {report.Outcome}");
@@ -3581,7 +3581,7 @@ public sealed partial class GoToWorkCommand(Runtime runtime)
             // fail to: it stays in review, which is where it belongs.
             var said = report.Moved ? $"{report.Key} moved, {report.Outcome}"
                 : report.Resolved || report.FixPushed ? $"{report.Key} {report.Outcome}"
-                : report.Filed.Count > 0 ? $"{report.Key} {report.Outcome}"
+                : report.Filed.Count > 0 || report.Split ? $"{report.Key} {report.Outcome}"
                 : $"{report.Key} did not move - {report.Outcome}";
 
             runtime.Say.Line("");

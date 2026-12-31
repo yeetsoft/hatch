@@ -136,6 +136,12 @@ describe('lotCards', () => {
     expect(keys([inherited, ownLevel])).toEqual([]);
   });
 
+  it('drops a childless work ticket whose parent is past the cut, and keeps one with children', () => {
+    const childless = card('AER-2', 2, { type: 'work', parentKey: 'AER-1', hasChildren: false });
+    const parent = card('AER-3', 2, { type: 'work', parentKey: 'AER-1', hasChildren: true });
+    expect(keys([childless, parent])).toEqual(['AER-3']);
+  });
+
   it('keeps a story parked on its own account', () => {
     expect(keys([parked('AER-2', 2, { type: 'story', parentKey: 'AER-1' })])).toEqual(['AER-2']);
   });

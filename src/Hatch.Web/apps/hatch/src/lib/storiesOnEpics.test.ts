@@ -60,7 +60,7 @@ const card = (
   key: string,
   type: IssueType,
   parentKey: string | null,
-  opts: { statusId?: number; rank?: number; projectKey?: string } = {},
+  opts: { statusId?: number; rank?: number; projectKey?: string; hasChildren?: boolean } = {},
 ): IssueCard => ({
   key,
   projectKey: opts.projectKey ?? 'AER',
@@ -105,6 +105,7 @@ const card = (
   onePrFrom: null,
   createdBy: 'Britta Perry',
   projectPriority: 'normal',
+  hasChildren: opts.hasChildren,
 });
 
 const project = (storiesOnEpics: boolean) => ({ key: 'AER', storiesOnEpics }) as Project;
@@ -138,6 +139,37 @@ describe('carried', () => {
 
     expect(result.carried.size).toBe(0);
     expect(result.storiesByEpic.size).toBe(0);
+  });
+
+  describe('with work tickets', () => {
+    // Epic E; work W under E; work A, story S, bug B, work N under W; task T under S; work M under N; work C under E.
+    const tree = () => [
+      card('E', 'epic', null, { hasChildren: true }),
+      card('W', 'work', 'E', { hasChildren: true }),
+      card('A', 'work', 'W', { hasChildren: false }),
+      card('S', 'story', 'W'),
+      card('B', 'bug', 'W'),
+      card('N', 'work', 'W', { hasChildren: true }),
+      card('T', 'task', 'S'),
+      card('M', 'work', 'N', { hasChildren: false }),
+      card('C', 'work', 'E', { hasChildren: false }),
+    ];
+
+    it('carries a story or a childless work ticket under an epic or a work ticket, and nothing else', () => {
+      const result = carried(tree(), [], STATUSES, ON);
+
+      expect([...result.carried].sort()).toEqual(['A', 'C', 'M', 'S']);
+      expect(keys(result.storiesByEpic.get('W'))).toEqual(['A', 'S']);
+      expect(keys(result.storiesByEpic.get('E'))).toEqual(['C']);
+      expect(keys(result.storiesByEpic.get('N'))).toEqual(['M']);
+    });
+
+    it('carries nothing when the project flag is off', () => {
+      const result = carried(tree(), [], STATUSES, new Map([['AER', project(false)]]));
+
+      expect(result.carried.size).toBe(0);
+      expect(result.storiesByEpic.size).toBe(0);
+    });
   });
 
   it.each(['bug', 'task', 'reflection'] as const)('does not carry a %s under an epic', (type) => {
@@ -343,6 +375,13 @@ describe('stripLabel', () => {
   it('adds how many need you', () => {
     expect(stripLabel(3, 1, 1)).toBe('3 stories, 1 done, 1 needs you');
     expect(stripLabel(3, 1, 2)).toBe('3 stories, 1 done, 2 needs you');
+  });
+});
+
+describe('stripLabel with work tickets', () => {
+  it('says tickets where a work ticket is among them', () => {
+    expect(stripLabel(1, 0, 0, true)).toBe('1 ticket, 0 done');
+    expect(stripLabel(3, 1, 2, true)).toBe('3 tickets, 1 done, 2 needs you');
   });
 });
 

@@ -35,7 +35,7 @@ public class WipMoveTests
 
         var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
         var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
-        Assert.Equal("the WIP section is full - 2 of 2 stories and bugs are in it", dto.Error);
+        Assert.Equal("the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it", dto.Error);
         Assert.Equal(2, dto.Load);
         Assert.Equal(2, dto.Limit);
 
@@ -60,7 +60,7 @@ public class WipMoveTests
 
         var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
         var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
-        Assert.Equal("the WIP section is full - 2 of 2 stories and bugs are in it", dto.Error);
+        Assert.Equal("the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it", dto.Error);
         Assert.Equal(2, dto.Load);
         Assert.Equal(2, dto.Limit);
         Assert.Equal(before, await h.Db.Issues.CountAsync());
@@ -81,7 +81,7 @@ public class WipMoveTests
 
         var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
         var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
-        Assert.Equal("the WIP section is full - 2 of 2 stories and bugs are in it", dto.Error);
+        Assert.Equal("the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it", dto.Error);
         Assert.Equal(2, dto.Load);
         Assert.Equal(2, dto.Limit);
 
@@ -109,7 +109,7 @@ public class WipMoveTests
         foreach (var failure in result.Failures)
         {
             Assert.Contains(failure.Key, new[] { storyOne, storyTwo });
-            Assert.Equal("the WIP section is full - 2 of 2 stories and bugs are in it", failure.Reason);
+            Assert.Equal("the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it", failure.Reason);
         }
     }
 
@@ -126,7 +126,7 @@ public class WipMoveTests
         Assert.Equal([storyOne], result.Changed);
         var failure = Assert.Single(result.Failures);
         Assert.Equal(storyTwo, failure.Key);
-        Assert.Equal("the WIP section is full - 2 of 2 stories and bugs are in it", failure.Reason);
+        Assert.Equal("the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it", failure.Reason);
     }
 
     [Fact]
@@ -397,7 +397,7 @@ public class WipMoveTests
 
         var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
         var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
-        Assert.Equal("the WIP section is full - 2 of 2 epics are in it", dto.Error);
+        Assert.Equal("the WIP section is full - 2 of 2 epics and work tickets with children are in it", dto.Error);
         Assert.Equal(2, dto.Load);
         Assert.Equal(2, dto.Limit);
 
@@ -482,7 +482,7 @@ public class WipMoveTests
         Assert.Equal([epicOne], result.Changed);
         var failure = Assert.Single(result.Failures);
         Assert.Equal(epicTwo, failure.Key);
-        Assert.Equal("the WIP section is full - 2 of 2 epics are in it", failure.Reason);
+        Assert.Equal("the WIP section is full - 2 of 2 epics and work tickets with children are in it", failure.Reason);
     }
 
     [Fact]
@@ -533,7 +533,7 @@ public class WipMoveTests
 
         var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
         var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
-        Assert.Equal($"{epic} is at its limit - 1 of 1 of its stories and bugs is in the WIP section", dto.Error);
+        Assert.Equal($"{epic} is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section", dto.Error);
         Assert.Equal(1, dto.Load);
         Assert.Equal(1, dto.Limit);
 
@@ -555,7 +555,7 @@ public class WipMoveTests
 
         var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
         var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
-        Assert.Equal($"{parent} is at its limit - 1 of 1 of its stories and bugs is in the WIP section", dto.Error);
+        Assert.Equal($"{parent} is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section", dto.Error);
 
         Assert.Equal(h.ToDo, Value(await h.Issues.GetIssue(moving, default)).StatusId);
         Assert.Equal(eventsBefore, (await h.EventsAsync(moving)).Count);
@@ -632,7 +632,7 @@ public class WipMoveTests
 
         var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
         var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
-        Assert.Equal($"{epic} is at its limit - 1 of 1 of its stories and bugs is in the WIP section", dto.Error);
+        Assert.Equal($"{epic} is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section", dto.Error);
 
         var after = Value(await h.Issues.GetIssue(moving, default));
         Assert.Equal(h.ToDo, after.StatusId);
@@ -652,7 +652,7 @@ public class WipMoveTests
         Assert.Empty(result.Changed);
         var failure = Assert.Single(result.Failures);
         Assert.Equal(moving, failure.Key);
-        Assert.Equal($"{epic} is at its limit - 1 of 1 of its stories and bugs is in the WIP section", failure.Reason);
+        Assert.Equal($"{epic} is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section", failure.Reason);
     }
 
     [Fact]
@@ -669,7 +669,7 @@ public class WipMoveTests
         Assert.Equal([storyOne], result.Changed);
         var failure = Assert.Single(result.Failures);
         Assert.Equal(storyTwo, failure.Key);
-        Assert.Equal($"{epic} is at its limit - 2 of 2 of its stories and bugs are in the WIP section", failure.Reason);
+        Assert.Equal($"{epic} is at its limit - 2 of 2 of its stories, bugs, and work tickets are in the WIP section", failure.Reason);
     }
 
     [Fact]
@@ -686,7 +686,7 @@ public class WipMoveTests
         Assert.Equal([unrelated], result.Changed);
         var failure = Assert.Single(result.Failures);
         Assert.Equal(underEpic, failure.Key);
-        Assert.Equal($"{epic} is at its limit - 1 of 1 of its stories and bugs is in the WIP section", failure.Reason);
+        Assert.Equal($"{epic} is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section", failure.Reason);
     }
 
     [Fact]
@@ -702,7 +702,7 @@ public class WipMoveTests
 
         var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
         var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
-        Assert.Equal($"{epic} is at its limit - 1 of 1 of its stories and bugs is in the WIP section", dto.Error);
+        Assert.Equal($"{epic} is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section", dto.Error);
 
         var after = Value(await h.Issues.GetIssue(moving, default));
         Assert.Equal(h.ToDo, after.StatusId);
@@ -736,7 +736,7 @@ public class WipMoveTests
 
         var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
         var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
-        Assert.Equal("the WIP section is full - 1 of 1 stories and bugs are in it", dto.Error);
+        Assert.Equal("the WIP section is full - 1 of 1 stories, bugs, and work tickets are in it", dto.Error);
     }
 
     [Fact]
@@ -832,8 +832,8 @@ public class WipMoveTests
     // ---- A work ticket is held by its shape ----
 
     [Theory]
-    [InlineData(true, "epics")]
-    [InlineData(false, "stories and bugs")]
+    [InlineData(true, "epics and work tickets with children")]
+    [InlineData(false, "stories, bugs, and work tickets")]
     public async Task AWorkTicketMovedIntoItsFullSlice_Is409AndWritesNothing(bool hasChildren, string words)
     {
         var h = await NewAsync(storyLimit: 1, withEpicLimit: 1);
@@ -878,7 +878,7 @@ public class WipMoveTests
             new IssueCreateRequest(h.ProjectId, "work", "one too many", null, null, null, null, StatusId: h.InProgress), default);
 
         var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
-        Assert.Equal("the WIP section is full - 1 of 1 stories and bugs are in it", dto.Error);
+        Assert.Equal("the WIP section is full - 1 of 1 stories, bugs, and work tickets are in it", dto.Error);
         Assert.Equal(before, await h.Db.Issues.CountAsync());
     }
 
@@ -1066,7 +1066,7 @@ public class WipMoveTests
         var result = await h.Issues.MoveIssue(moving, new IssueMoveRequest(h.InProgress, null, null), default);
 
         var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
-        Assert.Equal("the WIP section is full - 1 of 1 stories and bugs are in it", dto.Error);
+        Assert.Equal("the WIP section is full - 1 of 1 stories, bugs, and work tickets are in it", dto.Error);
         Assert.Null(dto.Keys);
     }
 

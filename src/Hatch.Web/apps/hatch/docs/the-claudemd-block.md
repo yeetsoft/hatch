@@ -59,7 +59,7 @@ the bulk endpoint and the plan reads. Read it on demand.
 ### Reaching Hatch
 
 `hatch` is the calls a working session actually makes — `board`, `next`,
-`queue`, `changelog`, `readme`, `render`, `activity`, `runners`, `show`, `comments`, `todos`, `start`, `move`, `comment`, `pr`, `landed`, `designed`, `verdict`, `depends`, `area`, `readiness`, `ladder`, `numbers`, `waiting`, `capability`, `serves`, `attachment`, `one-pr`, `dangerous`, `stopgap`, `human-note`, `pick`, `omit`, `recuse`, `dream`, `known-failure`, `trunk`, `ask`,
+`queue`, `changelog`, `readme`, `render`, `activity`, `runners`, `show`, `comments`, `todos`, `start`, `move`, `comment`, `pr`, `landed`, `designed`, `verdict`, `depends`, `split`, `area`, `readiness`, `ladder`, `numbers`, `waiting`, `capability`, `serves`, `attachment`, `one-pr`, `dangerous`, `stopgap`, `human-note`, `pick`, `omit`, `recuse`, `dream`, `known-failure`, `trunk`, `ask`,
 `questions`, `answer`, `takeover`, `config`, `use`, `image`, `version`, `standby`, `work`, `go-to-work`, `do-my-work`, and `api`
 for everything else. It finds a column by name rather than by id — on the
 letters and digits alone, so `todo` at a terminal reaches the column the board
@@ -177,7 +177,9 @@ ten minutes; `queue` is where the counts turn back into tickets.
   the outcome, then the sha and branch.
 - **Plan on the ticket, not in a chat log.** A planning session `PATCH`es
   acceptance criteria into the description and `POST`s the stories or tasks the
-  work breaks into. An epic takes stories; a story takes tasks.
+  work breaks into. New work is a work ticket (`"type":"work"`); one too big to
+  build in one go takes smaller work tickets beneath it, at any depth. An epic
+  still takes stories, and a story tasks.
 - **File the wait, don't write it down.** Something that cannot start until a
   soak test finishes or a renewal window opens gets a `readyAt`, not a sentence
   in a description saying "not until March".

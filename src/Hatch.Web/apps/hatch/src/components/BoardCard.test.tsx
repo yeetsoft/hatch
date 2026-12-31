@@ -963,6 +963,13 @@ describe('BoardCard, carrying stories', () => {
     card({ key: 'AER-4', type: 'story', parentKey: 'AER-1', statusId: 3, title: 'Third story' }),
   ];
 
+  it('says tickets in the strip where a work ticket is carried', () => {
+    const work = card({ key: 'AER-5', type: 'work', parentKey: 'AER-1', statusId: 1, title: 'A work ticket' });
+    const html = renderSortable(<BoardCard card={epic} stories={[...stories, work]} statuses={statuses} />, [epic.key]);
+
+    expect(html).toContain('aria-label="4 tickets, 1 done"');
+  });
+
   it('draws one line per story, in order, each with its own column name', () => {
     const html = renderSortable(<BoardCard card={epic} stories={stories} statuses={statuses} />, [epic.key]);
 

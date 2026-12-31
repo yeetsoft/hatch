@@ -7100,6 +7100,14 @@ public sealed class PriorityTree
     public bool HasChildren(long issueId) => _parents.Contains(issueId);
 
     /// <summary>
+    /// The ids of the <c>work</c> tickets that have a child, whatever the reader's scope. A query cannot call
+    /// <see cref="IssueTypeKinds.RunsAs"/>, so the board hands this list to SQL to tell a work ticket that runs as
+    /// an epic from one that runs as a story.
+    /// </summary>
+    public List<long> WorkWithChildren() =>
+        _parents.Where(id => _onePr.TryGetValue(id, out var row) && row.Type == "work").ToList();
+
+    /// <summary>
     /// The nearest story or bug at or above an issue, or null. The one walk
     /// every one-PR question is asked through, so they cannot come to pick
     /// different parents.
