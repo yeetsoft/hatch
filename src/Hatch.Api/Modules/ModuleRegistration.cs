@@ -31,10 +31,10 @@ public static class ModuleRegistration
 
         // The interceptor is added here and not in ConfigureModule, so the
         // design-time factory, which shares that, is left as it was.
-        services.AddDbContext<TContext>(o =>
+        services.AddDbContext<TContext>((sp, o) =>
         {
             ConfigureModule(o, DatabaseConnections.From(configuration).Hatch, schema, quietCommandErrors);
-            o.AddInterceptors(StatementCounter.Instance, ConnectionTimer.Instance);
+            o.AddInterceptors(StatementCounter.Instance, sp.GetRequiredService<ConnectionTimer>());
             o.AddInterceptors(BoardVersion.Instance.Interceptors);
         });
 

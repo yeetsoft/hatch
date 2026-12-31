@@ -553,22 +553,21 @@ internal sealed class RowCountingReader(DbDataReader inner, ScanTally tally) : D
 /// is begun. An open that waits for a free pooled connection spends that wait
 /// inside the open, so it is counted here; so is the opening of a new physical
 /// connection. It only times: nothing it is handed is changed. With no tally
-/// current it does nothing.
+/// current it does nothing. Each app registers one of its own, so the count of
+/// opens in progress is that app's and no other's.
 /// </summary>
 public sealed class ConnectionTimer : DbConnectionInterceptor
 {
-    private static long waiting;
-
-    public static ConnectionTimer Instance { get; } = new();
+    private long waiting;
 
     /// <summary>
-    /// The opens in progress now, through EF, across every request: each is
+    /// The opens in progress now, through this app's EF contexts: each is
     /// either holding for a free pooled connection or opening a new one, and
     /// a quick one is counted for the instant it takes. Connections Quartz
     /// opens on its own are not seen here. With the pool full, this is the
     /// number of callers held for a connection.
     /// </summary>
-    public static long Waiting => Interlocked.Read(ref waiting);
+    public long Waiting => Interlocked.Read(ref waiting);
 
     private static void Add(TimeSpan duration) =>
         ScanTally.Current?.AddConnectionWait(StatementCounter.ToStopwatchTicks(duration));

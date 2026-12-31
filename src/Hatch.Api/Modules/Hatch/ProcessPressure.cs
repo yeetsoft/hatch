@@ -24,7 +24,7 @@ public sealed record ThreadPoolFigures(int Threads, long Queued);
 /// opened that pool in this process.
 /// </summary>
 /// <param name="Waiting">
-/// Callers held for a connection now, from <see cref="ConnectionTimer.Waiting"/>.
+/// This app's callers held for a connection now, from <see cref="ConnectionTimer.Waiting"/>.
 /// Only the Hatch pool is counted: Quartz opens its own connections and reads 0.
 /// </param>
 public sealed record PoolFigures(int Size, long? InUse, long? Idle, long Waiting = 0);
@@ -55,6 +55,7 @@ public sealed class ProcessPressure(
     ControlGroupReader controlGroup,
     DatabaseConnections connections,
     PoolExhaustedCount exhausted,
+    ConnectionTimer connectionTimer,
     TimeProvider time) : IProcessPressure
 {
     /// <summary>The meter Npgsql reports its pools on.</summary>
@@ -84,7 +85,7 @@ public sealed class ProcessPressure(
                 GC.CollectionCount(GC.MaxGeneration),
                 GCSettings.IsServerGC),
             new ThreadPoolFigures(ThreadPool.ThreadCount, ThreadPool.PendingWorkItemCount),
-            Pool(connections.Hatch, pools, ConnectionTimer.Waiting),
+            Pool(connections.Hatch, pools, connectionTimer.Waiting),
             Pool(connections.Quartz, pools, 0),
             exhausted.Value);
     }
