@@ -1516,6 +1516,7 @@ public record IssueClaimDto(
 /// <param name="CodingPickBy">Who last changed the coding pick, or null.</param>
 /// <param name="Parked">Why the ticket is parked, or null where it is not. See <see cref="ParkedDto"/>. Only the single issue read carries it.</param>
 /// <param name="HumanWorkState">Whether open human work is ready, and what blocks it; null on every other issue. See <see cref="HumanWorkStateDto"/>. Only the single issue read carries it.</param>
+/// <param name="Stuck">The sentence saying why the board calls this open ticket stuck, by the rule the split plan uses, or null. Set only on an open ticket under an epic, and only the single issue read carries it: a scan, a card and the board leave it null.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1636,7 +1637,8 @@ public record IssueDto(
     IssueClimbLevelDto? ClimbLevel = null,
     ParkedDto? Parked = null,
     HumanWorkStateDto? HumanWorkState = null,
-    string? Category = null)
+    string? Category = null,
+    string? Stuck = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
