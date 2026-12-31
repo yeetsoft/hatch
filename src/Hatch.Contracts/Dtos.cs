@@ -7804,7 +7804,7 @@ public record WaitWeeksDto(IReadOnlyList<WaitWeekDto> Weeks);
 /// <param name="Title">The ticket's title.</param>
 /// <param name="SpanStart">When the ticket first entered a section column.</param>
 /// <param name="SpanEnd">When the ticket first entered a terminal column.</param>
-/// <param name="Seconds">Whole seconds for each reason; they add up to the span's seconds.</param>
+/// <param name="Seconds">Whole seconds for each reason; they add up to the span's seconds less the time the ticket was parked.</param>
 public record TimeSplitTicketDto(
     string Key, string Title, DateTimeOffset SpanStart, DateTimeOffset SpanEnd, IReadOnlyDictionary<string, long> Seconds);
 

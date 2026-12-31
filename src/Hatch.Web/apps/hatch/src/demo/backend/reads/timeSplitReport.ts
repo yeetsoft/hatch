@@ -3,8 +3,10 @@
    first move into a terminal column, and it counts when that move falls in the
    window. Inside the span, the time an agent had a session on the ticket is
    `agent`; the rest is `person` where the ticket is marked for human work and
-   `runner` otherwise. The demo keeps no claims, no builds, no dependencies and
-   no merge train, so the other four reasons are always none - which is not the
+   `runner` otherwise. Time parked - paused, by its own level or one above it,
+   outside a deferred column - goes to none of them, and a ticket parked the
+   whole span is left out; the demo reads no project pause. The demo keeps no
+   claims, no builds, no dependencies and no merge train, so the other four reasons are always none - which is not the
    server's answer, only the one the sample can honestly give. */
 
 import type { Issue, Project, TimeSplit, TimeSplitReason, TimeSplitRow, TimeSplitTicket, WaitWeeks } from '../../../types';
@@ -13,6 +15,7 @@ import { numbersOf } from '../filters';
 import { wipSection } from '../../sample/project';
 import { get, json, type Route } from '../router';
 import type { DemoState } from '../state';
+import { chainOf, pausedStretches } from './boardHealth';
 import { columnsOf } from './columns';
 import { childIndexOf } from './rollup';
 import { movesOf, numberOf, staysOf } from './stays';
@@ -48,6 +51,34 @@ function firstSectionAt(state: DemoState, issue: Issue): number | null {
   return staysOf(state, issue).find((stay) => section.has(stay.statusId))?.from ?? null;
 }
 
+/** The pieces of `[start, end]` in which `issue` was not parked. A paused ticket
+    in a deferred column is not parked: it still waits on a person. */
+function movingIn(state: DemoState, issue: Issue, start: number, end: number): { from: number; to: number }[] {
+  const deferred = new Set(columnsOf(state).filter((status) => status.isDeferred).map((status) => status.id));
+  const shelved = staysOf(state, issue).filter((stay) => deferred.has(stay.statusId));
+
+  let parked = pausedStretches(state, chainOf(state, issue), start, end);
+  for (const stay of shelved) {
+    const until = stay.to ?? end;
+    parked = parked.flatMap((p) =>
+      [
+        { from: p.from, to: Math.min(p.to, stay.from) },
+        { from: Math.max(p.from, until), to: p.to },
+      ].filter((piece) => piece.to > piece.from),
+    );
+  }
+
+  const moving: { from: number; to: number }[] = [];
+  let at = start;
+  for (const p of parked) {
+    if (p.from > at) moving.push({ from: at, to: p.from });
+    at = p.to;
+  }
+  if (end > at) moving.push({ from: at, to: end });
+
+  return moving;
+}
+
 /** The milliseconds of `[start, end]` that `issue` had a session running. */
 function sessionMs(state: DemoState, issue: Issue, start: number, end: number): number {
   let total = 0;
@@ -66,10 +97,12 @@ function finishedIn(state: DemoState, issue: Issue, from: number, to: number): F
   const start = firstSectionAt(state, issue);
   if (end === null || start === null || end < from || end >= to) return null;
 
-  const span = Math.round((end - start) / 1000);
+  const moving = movingIn(state, issue, start, end);
+  const span = Math.round(moving.reduce((sum, piece) => sum + (piece.to - piece.from), 0) / 1000);
   if (span <= 0) return null;
 
-  const agent = Math.min(span, Math.round(sessionMs(state, issue, start, end) / 1000));
+  const worked = moving.reduce((sum, piece) => sum + sessionMs(state, issue, piece.from, piece.to), 0);
+  const agent = Math.min(span, Math.round(worked / 1000));
   const seconds: Record<Reason, number> = { agent, person: 0, dependency: 0, wip: 0, build: 0, train: 0, runner: 0 };
   seconds[issue.humanWork === 'human' ? 'person' : 'runner'] = span - agent;
 
