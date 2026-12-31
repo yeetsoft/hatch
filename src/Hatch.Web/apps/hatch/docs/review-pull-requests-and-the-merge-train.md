@@ -121,7 +121,7 @@ The build check says how the checks on the branch's tip came out. It is about on
 |---|---|
 | `passed` | every check concluded, none failed |
 | `failed` | every check concluded and at least one failed; each failing check is named, with a link |
-| `pending` | something is still queued or running; nothing is fixed until every check has concluded, so one increment sees every failure at once |
+| `pending` | something is still queued or running, including a run that has not started its jobs; nothing is fixed until every check has concluded, so one increment sees every failure at once |
 | `none` | no check ran on the sha; a push's checks take a moment to appear, so the runner keeps asking for ten minutes before it believes it |
 
 Checks from scheduled runs are not counted, so a nightly job's failure never reads as a broken build. A run started by hand still counts.

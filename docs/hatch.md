@@ -4401,7 +4401,7 @@ branch as it stands now. `Verdict` is one of four:
 |---|---|
 | `passed` | Every check on the sha has concluded and none failed. Nothing for an agent to do |
 | `failed` | Every check has concluded and at least one failed. `Failing` names each, with a link |
-| `pending` | Something is still queued or running. A runner waits for every check to conclude before calling the verdict `failed`, so one increment sees every failure at once instead of spending two — but `Failing` already names whatever has failed so far, so a check that fails while others still run is visible before the last one concludes |
+| `pending` | Something is still queued or running; a workflow run that has not started its jobs, such as one waiting its turn behind another run, counts as queued. A runner waits for every check to conclude before calling the verdict `failed`, so one increment sees every failure at once instead of spending two — but `Failing` already names whatever has failed so far, so a check that fails while others still run is visible before the last one concludes |
 | `none` | No check ran on the sha |
 
 A check run fails on `failure`, `timed_out` or `startup_failure`; a commit status

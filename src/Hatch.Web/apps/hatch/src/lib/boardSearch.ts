@@ -65,6 +65,8 @@ export function boardSearch(
   if (types.length === 1) clauses.push(`type = ${types[0]}`);
   else if (types.length > 0 && types.length < ISSUE_TYPES.length) clauses.push(`type in (${types.join(', ')})`);
 
+  if (filter.category !== '') clauses.push(`category = ${filter.category}`);
+
   clauses.push(queryClause(filter.query, cards));
   clauses.push(assigneeClause(filter.assignee, cards));
 
