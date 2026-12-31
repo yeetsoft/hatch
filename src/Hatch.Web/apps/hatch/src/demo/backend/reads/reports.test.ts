@@ -283,6 +283,31 @@ describe('GET /api/board/health', () => {
     expect(body.pastNormal).toBe(0);
   });
 
+  it('leaves a paused issue’s question and pull request out of the bars while it was paused, and its wait out of the oldest', async () => {
+    const priority = (id: number, agoMs: number, from: string, to: string): IssueEvent => ({
+      id, actor: 'Ada Quasar', kind: 'priority_changed', payload: { from, to }, at: before(agoMs),
+    });
+    // T-2 (in review from 06:30) is paused from 07:00 to 08:10, and T-3 (asked at 07:10) from 08:00 to 08:30.
+    const paused: DemoState = {
+      ...health,
+      events: {
+        ...health.events,
+        'T-2': newestFirst([...health.events['T-2'], priority(70, 150 * MINUTE, 'inherit', 'paused'), priority(71, 80 * MINUTE, 'paused', 'inherit')]),
+        'T-3': newestFirst([...health.events['T-3'], priority(72, 90 * MINUTE, 'inherit', 'paused'), priority(73, 60 * MINUTE, 'paused', 'inherit')]),
+      },
+    };
+
+    const { body } = await readFrom<BoardHealth>(paused, '/api/board/health');
+    const at = (position: number) => [body.bars[position].waitingPullRequests, body.bars[position].waitingQuestions, body.bars[position].oldestWaitSeconds];
+
+    expect(at(14)).toEqual([1, 0, 600]); // 06:40, before either pause
+    expect(at(15)).toEqual([0, 0, null]); // 07:00
+    expect(at(18)).toEqual([0, 0, null]); // 08:00
+    expect(at(19)).toEqual([1, 0, 2400]); // 08:20: in review 110 minutes, 70 of them paused
+    expect(at(20)).toEqual([0, 1, 3600]); // 08:40: asked 90 minutes ago, 30 of them paused
+    expect(at(23)).toEqual([0, 1, 6600]);
+  });
+
   it('draws a lane for each runner, working where it held a claim', async () => {
     const { body } = await readFrom<BoardHealth>(health, '/api/board/health');
     expect(body.runners).toMatchObject({ up: 1, paused: 0, withLane: 1 });
@@ -679,6 +704,33 @@ describe('GET /api/reports/decisions', () => {
     expect(last.questions).toBe(1);
     expect(last.pullRequests).toBe(1);
     expect(last.oldestWaitSeconds).not.toBeNull();
+  });
+
+  it('leaves a paused issue out of the steps while it was paused, and the paused time out of every wait', async () => {
+    const priority = (id: number, agoMs: number, from: string, to: string): IssueEvent => ({
+      id, actor: 'Ada', kind: 'priority_changed', payload: { from, to }, at: before(agoMs),
+    });
+    // Paused for two of the four hours the second question waited, and again from twelve hours ago.
+    const paused = {
+      ...decisionsState,
+      issues: decisionsState.issues.map((issue) => ({ ...issue, createdAt: before(5 * DAY), priorityOwn: 'paused' })),
+      events: {
+        'D-1': newestFirst([
+          priority(80, 2 * DAY - HOUR, 'inherit', 'paused'),
+          priority(81, 2 * DAY - 3 * HOUR, 'paused', 'inherit'),
+          priority(82, 12 * HOUR, 'inherit', 'paused'),
+        ]),
+      },
+    } as DemoState;
+
+    const { body } = await readFrom<DecisionsOwed>(paused, '/api/reports/decisions');
+    const { window, steps } = body.board;
+    const [dayBefore, last] = steps.slice(-2);
+
+    expect([window.asked, window.answered]).toEqual([3, 2]);
+    expect([window.medianWaitSeconds, window.p90WaitSeconds]).toEqual([2 * 3600, 2 * 3600]);
+    expect([dayBefore.questions, dayBefore.pullRequests, dayBefore.oldestWaitSeconds]).toEqual([1, 1, (4 * DAY - 2 * HOUR) / 1000]);
+    expect([last.questions, last.pullRequests, last.oldestWaitSeconds]).toEqual([0, 0, null]);
   });
 
   it('reads nothing for a project that is not there', async () => {

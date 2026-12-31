@@ -47,10 +47,11 @@ public class DecisionsReportTests
     private static DecisionsReport.Result Fold(
         BoardHealthReport.Issue[] rows, FlowReport.Question[]? questions = null, BoardHealthReport.Move[]? moves = null,
         BoardHealthReport.PullRequestChange[]? prs = null, BoardHealthReport.PreApprovalChange[]? levels = null,
-        DecisionsReport.Project[]? projects = null, DateTimeOffset? start = null, DateTimeOffset? end = null) =>
+        DecisionsReport.Project[]? projects = null, DateTimeOffset? start = null, DateTimeOffset? end = null,
+        BoardHealthReport.Pauses? pauses = null) =>
         DecisionsReport.Fold(
             rows, projects ?? [Ha], moves ?? [], levels ?? [], prs ?? [], questions ?? [], Board(), Kinds,
-            start ?? At(10), end ?? At(14));
+            start ?? At(10), end ?? At(14), pauses);
 
     // ---- the steps ----
 
@@ -417,4 +418,36 @@ public class DecisionsReportTests
         Assert.True(result.Board.Steps.Any(s => s.Questions > 0));
         Assert.True(result.Board.Steps.Any(s => s.PullRequests > 0));
     }
+
+    [Fact]
+    public void PausedTime_IsLeftOutOfTheSteps_TheOldestAndTheAnswerWaits_AndNotTheCounts()
+    {
+        // Issues 1 and 3 are paused from 10:30 to 12:30; issue 2 never. Steps are read at 11, 12, 13 and 14.
+        var rows = new[] { Issue(1, 3, At(1)), Issue(2, 3, At(1)), Issue(3, 4, At(10), pr: true) };
+        var questions = new[]
+        {
+            Question(1, At(10), At(13), by: "ann", kind: "person"),
+            Question(2, At(10)),
+            Question(3, At(10), At(12), by: "ann", kind: "person", issue: 2),
+        };
+        var pauses = BoardHealthReport.PausesOf(
+            new Dictionary<long, IReadOnlyList<(long Id, int? Priority)>> { [1] = [(1, null)], [3] = [(3, null)] },
+            new[]
+            {
+                new PauseHistory.Change(1, 1, At(10, 30), null, PriorityLevels.Paused),
+                new PauseHistory.Change(1, 2, At(12, 30), PriorityLevels.Paused, null),
+                new PauseHistory.Change(3, 3, At(10, 30), null, PriorityLevels.Paused),
+                new PauseHistory.Change(3, 4, At(12, 30), PriorityLevels.Paused, null),
+            }.ToLookup(c => c.IssueId));
+
+        var row = Fold(rows, questions, pauses: pauses).Projects.Single();
+
+        Assert.Equal([1, 0, 1, 1], row.Steps.Select(s => s.Questions));
+        Assert.Equal([0, 0, 1, 1], row.Steps.Select(s => s.PullRequests));
+        Assert.Equal([3600L, null, 3600L, 7200L], row.Steps.Select(s => s.OldestWaitSeconds));
+        Assert.Equal((3, 2, 0), (row.Window.Asked, row.Window.Answered, row.Window.Lapsed));
+        Assert.Equal(5400, row.Window.MedianWaitSeconds);   // an hour of the first one's three, and two hours
+        Assert.Equal(7200, row.Window.P90WaitSeconds);
+    }
+
 }
