@@ -95,6 +95,49 @@ public class IssueStallControllerTests
         Assert.Equal("an earlier increment", after.StalledWhy);
     }
 
+    // ---- A claim that made a split leaves no mark either ----
+
+    [Fact]
+    public async Task AStallOnAClaimThatMadeASplit_LeavesTheMarkAsItWasAndSaysSo()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.ClaimAsync(issue.Key);
+        await h.SplitMadeAsync(issue.Key, "hatch");
+        h.Caller.Person = null;
+        h.Caller.Key = AKey();
+
+        var answered = await h.StallAsync(issue.Key, "the session split instead of moving it");
+
+        Assert.Equal(issue.Key, answered.Key);
+        Assert.Null(answered.StalledAt);
+        Assert.Null(answered.StalledWhy);
+        Assert.Empty(await h.EventsAsync(issue.Key, EfHatchIssueEvent.Stalled));
+
+        var declined = Assert.Single(await h.EventsAsync(issue.Key, Declined));
+        Assert.Equal("hatch", declined.Actor);
+        Assert.Equal("the session split instead of moving it", declined.Payload!.Value.GetProperty("why").GetString());
+        Assert.Equal(SpentNothing.BecauseSplit, declined.Payload!.Value.GetProperty("because").GetString());
+    }
+
+    [Fact]
+    public async Task AStallOnAClaimWithAnOlderSplit_IsMarkedAsBefore()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        // A split from before this claim was taken does not excuse it.
+        await h.SplitMadeAsync(issue.Key, "hatch", at: Now.AddMinutes(-10));
+        await h.ClaimAsync(issue.Key);
+        h.Caller.Person = null;
+        h.Caller.Key = AKey();
+
+        var stalled = await h.StallAsync(issue.Key, "no split of its own");
+
+        Assert.NotNull(stalled.StalledAt);
+        Assert.Equal("no split of its own", stalled.StalledWhy);
+        Assert.Empty(await h.EventsAsync(issue.Key, Declined));
+    }
+
     [Fact]
     public async Task AClaimWithNoWorkLogRow_IsStalledAsItAlwaysWas()
     {
@@ -357,6 +400,22 @@ public class IssueStallControllerTests
             row.ClaimedBy = "hatch";
             row.ClaimRunner = "runner-one at host-one:/work/tree";
             row.ClaimedAt = Time.GetUtcNow();
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>The event a key's split writes on the ticket its claim held - see SpentNothing.MadeASplitAsync.</summary>
+        public async Task SplitMadeAsync(string key, string actor, DateTimeOffset? at = null)
+        {
+            IssueKey.TryParse(key, out var projectKey, out var number);
+            var issueId = await Db.Issues.AsNoTracking().WithKey(projectKey, number).Select(i => i.Id).FirstAsync();
+            Db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = issueId,
+                Actor = actor,
+                Kind = EfHatchIssueEvent.SplitOff,
+                Payload = "{\"role\":\"made\",\"from\":\"AER-1\",\"to\":\"AER-2\"}",
+                At = at ?? Time.GetUtcNow(),
+            });
             await Db.SaveChangesAsync();
         }
 

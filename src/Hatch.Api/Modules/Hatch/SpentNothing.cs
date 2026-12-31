@@ -18,6 +18,9 @@ public static class SpentNothing
     /// <summary>The reason a declined stall mark gives in its payload.</summary>
     public const string Because = "spent_nothing";
 
+    /// <summary>The reason a declined stall mark gives where the claim instead made a split - see <see cref="MadeASplitAsync"/>.</summary>
+    public const string BecauseSplit = "split";
+
     /// <summary>
     /// True when there is at least one row and every row has zero tokens (all
     /// four counts, summed) and is an error. A claim with no row spent
@@ -83,5 +86,24 @@ public static class SpentNothing
         if (rows.Count == 0) return Verdict.NoRows;
 
         return Judge(rows.Select(r => (r.Tokens, r.IsError))) ? Verdict.Nothing : Verdict.Spent;
+    }
+
+    /// <summary>
+    /// Whether the claim held by <paramref name="claimedBy"/> since <paramref name="claimedAt"/> made a split: the
+    /// issue carries a <see cref="EfHatchIssueEvent.SplitOff"/> event by that same actor, at or after that instant,
+    /// whose payload parses to role <c>made</c>. False where either is null - a release or a stall mark naming
+    /// neither has no claim to ask this about.
+    /// </summary>
+    public static async Task<bool> MadeASplitAsync(
+        HatchContext db, long issueId, string? claimedBy, DateTimeOffset? claimedAt, CancellationToken ct)
+    {
+        if (claimedBy is null || claimedAt is not { } since) return false;
+
+        var events = await db.IssueEvents.AsNoTracking()
+            .Where(e => e.IssueId == issueId && e.Kind == EfHatchIssueEvent.SplitOff && e.Actor == claimedBy && e.At >= since)
+            .Select(e => e.Payload)
+            .ToListAsync(ct);
+
+        return events.Any(payload => SplitOffPayload.Parse(payload)?.Role == "made");
     }
 }
