@@ -1734,7 +1734,8 @@ was recorded, and an optional `Settle`, the forecast the sweep itself decides by
 null on an answered question, since there is nothing left to forecast. `QuestionSettleDto` is
 `At` and `Option`, where it will settle (`Option` is the recommendation, or the fallback where
 that needs a person); `Why` and `WhyText`, a sentence, where it never will
-(`stopped`, `level-set`, `no-wait`, `no-recommendation`, `needs-person`, `dangerous` or `no-grade`); `StoppedAt`,
+(`stopped`, `level-set`, `no-wait`, `no-recommendation`, `needs-person`, `dangerous`, `no-grade` or
+`parked`, the last while the ticket is [parked](questions-and-decisions#while-the-ticket-is-parked)); `StoppedAt`,
 when a person stopped the clock, null where nobody has; `NeedsPerson`, the recommended option's
 flag, true whether or not this settles; and `WaitMinutes`, the wait it actually settled on, null
 while open and on one settled before the column existed. A settled question's `Settle` carries only

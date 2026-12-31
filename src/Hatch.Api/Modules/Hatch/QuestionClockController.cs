@@ -22,7 +22,7 @@ namespace Hatch.Api.Modules.Hatch;
 [Route("api/issues")]
 public class QuestionClockController(
     HatchContext db, ICallerIdentity caller, TimeProvider time,
-    ChatOutbox? chatOutbox = null, ChatLinks? links = null) : ControllerBase
+    ChatOutbox? chatOutbox = null, ChatLinks? links = null, IActorDirectory? actors = null) : ControllerBase
 {
     /// <summary>
     /// Stop a question's clock - see <see cref="QuestionClockRequest"/>.
@@ -64,7 +64,7 @@ public class QuestionClockController(
         };
         if (sentence is not null) return BadRequest(sentence);
 
-        return (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct, time: time))[0];
+        return (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct, time: time, actors: actors))[0];
     }
 
     /// <summary>A person, not a key - see <see cref="QuestionLevelController"/>.</summary>

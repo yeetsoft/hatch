@@ -1,5 +1,6 @@
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
+using Hatch.Api.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -12,7 +13,7 @@ namespace Hatch.Api.Modules.Hatch;
 [ApiController]
 [Route("api/ballot")]
 [RequireRole(PersonRole.User, AcceptKey = true)]
-public class BallotController(HatchContext db) : ControllerBase
+public class BallotController(HatchContext db, IActorDirectory? actors = null) : ControllerBase
 {
     /// <param name="projectId">
     /// Repeatable, as <c>/api/plan</c> takes it: narrows the roots to the
@@ -20,5 +21,5 @@ public class BallotController(HatchContext db) : ControllerBase
     /// </param>
     [HttpGet]
     public async Task<ActionResult<BallotDto>> GetBallot([FromQuery] List<int>? projectId, CancellationToken ct) =>
-        await Ballot.BuildAsync(db, (projectId ?? []).Distinct().ToList(), ct);
+        await Ballot.BuildAsync(db, (projectId ?? []).Distinct().ToList(), ct, actors);
 }

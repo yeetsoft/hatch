@@ -53,6 +53,20 @@ public class QuestionSettlingTests
     }
 
     [Fact]
+    public void AParkedQuestion_IsNotSettled_HoweverLongItHasWaited()
+    {
+        Assert.Null(QuestionSettling.Decide(Facts(age: TimeSpan.FromDays(90)) with { Parked = true }, Clock, Now));
+    }
+
+    [Fact]
+    public void TheTimeParked_IsNotPartOfTheWait()
+    {
+        // Asked 61 minutes ago: one minute parked leaves exactly the wait, and two leaves it short.
+        Assert.NotNull(QuestionSettling.Decide(Facts() with { Paused = TimeSpan.FromMinutes(1) }, Clock, Now));
+        Assert.Null(QuestionSettling.Decide(Facts() with { Paused = TimeSpan.FromMinutes(2) }, Clock, Now));
+    }
+
+    [Fact]
     public void AQuestionAPersonHasSetALevelOn_IsNeverSettled_AndOneNobodyTouchedStillIs()
     {
         Assert.Null(QuestionSettling.Decide(Facts(personLevelAt: Now.AddHours(-1)), Clock, Now));

@@ -140,7 +140,7 @@ public class AwayQuestionJob(
 
             try
             {
-                if (await QuestionSettleRead.ReadAsync(db, now, candidate.Id, ct) is not { } read) continue;
+                if (await QuestionSettleRead.ReadAsync(db, now, candidate.Id, ct, actors) is not { } read) continue;
                 if (read.Facts.Answered || read.Facts.SettledAt is not null) continue;
 
                 // The clock takes it: it can wait.
