@@ -113,9 +113,9 @@ attempt; the pull request's own `e2e` checks are the evidence for that condition
 
 **A CSS `filter` must not ease to or from `none`.** That is what crashed the phone case of
 `DreamsScopeTests` (HA-4219). In Playwright 1.63's Linux WebKit, when the compositor samples
-the `none` end of a running filter transition it gets an empty filter and dereferences a null
-pointer in `WPEWebProcess`. It does so only when it runs ahead of the page's main thread, so
-it needs a busy machine. Every button had `transition: all`, and the gradient Post button
+the `none` end of a filter animation or transition it gets an empty filter and dereferences a
+null pointer in `WPEWebProcess`. An animation that holds at `none` crashes the page at once;
+a transition is at that end for an instant, so it takes a busy machine to hit. Every button had `transition: all`, and the gradient Post button
 brightens on hover, so a tap started one. Buttons now ease everything but `filter`
 (`base.css`, `Button.css`, held by `buttonFilterCss.test.ts`). The board's spotlight dim
 (`.hatch-card.hatch-spot-dim`) still eases a blur from `none`; no case hovers it in WebKit.
