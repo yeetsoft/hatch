@@ -527,8 +527,11 @@ Many issues can be set at once from Search: **Bulk edit** has a **Pre-approval**
 
 ## Stopgap plans
 
-A plan that only buys time can be marked a stopgap, with a short reason of at
-most 500 characters, and linked to the issue that fixes the cause:
+A plan that leaves the cause free to break the build again can be marked a
+stopgap. That is a fix that only hides the failure, or a fix for one more case
+of a repeated cause with nothing that keeps it out. The mark takes a short
+reason of at most 500 characters and links to the issue for what is left to do,
+the cause or what keeps it out:
 `hatch stopgap AER-5 "what it is" --cause AER-6`. `hatch stopgap AER-5` reads
 it, `hatch stopgap AER-5 --clear` removes it, and `hatch show` prints it as
 `stopgap:`. The cause must stand at the stopgap's own priority, so a stopgap

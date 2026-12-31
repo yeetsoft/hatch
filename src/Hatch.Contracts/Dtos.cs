@@ -1922,8 +1922,9 @@ public static class TrunkBugDefaults
 
 /// <summary>
 /// What the bug filed from a failing trunk build asks of whoever works it:
-/// find the cause, show the evidence, fix that cause - and say so out loud
-/// where all that is out of reach and only a stopgap is.
+/// find the cause, show the evidence, fix that cause, say whether it was seen
+/// before and, where it was, keep it out - and say so out loud where all that
+/// is out of reach and only a stopgap is.
 /// </summary>
 /// <remarks>
 /// One string, so the filing route, the prompt that tells the fixing session
@@ -1937,17 +1938,28 @@ public static class TrunkBugBrief
     public static readonly string Ask = string.Join("\n\n",
     [
         "## What this asks for",
-        "Find out why the build fails, not just how to make it pass. The work is done when it delivers all three:",
+        "Find out why the build fails, not just how to make it pass. The work is done when it delivers all five:",
         "- **The cause.** Name what actually broke, in a sentence a reviewer can check.\n" +
         "- **The evidence.** Show it: a log line, a before-and-after timing, or a profile. A guess is not evidence.\n" +
-        "- **A fix for that cause.** The change removes the cause, and the build then passes for the reason named.",
+        "- **A fix for that cause.** The change removes the cause, and the build then passes for the reason named.\n" +
+        "- **Whether it was seen before.** Look for the same mistake, not the same test or file. " +
+        "Search the known failures (`hatch known-failure --all --project <project>`), " +
+        "earlier bugs (`hatch api GET \"/api/search?q=<words>\"`) and the git history. " +
+        "List what matches, or say where you looked and that nothing did.\n" +
+        "- **What keeps it out.** If the cause was seen before, add something that stops the mistake from being made again: " +
+        "best, a default or helper that makes it impossible; next, a check that fails when someone makes it, " +
+        "shown to fail on the original mistake; last, a written rule, where no check can see it. " +
+        "If this is the first time, say so. Nothing more is needed.",
         "## Stopgaps",
-        "A stopgap is a fix that only raises a limit or timeout, adds a retry or rerun, or skips or quarantines a test. " +
-        "It hides the failure and leaves the cause where it was. A plan may use one only alongside a filed issue for the cause, " +
+        "A stopgap is a fix that leaves the cause free to break the build again. There are two kinds:",
+        "- It only raises a limit or timeout, adds a retry or rerun, or skips or quarantines a test.\n" +
+        "- It fixes one more case of a cause seen before, and adds nothing that keeps the cause out.",
+        "A plan may use one only alongside a filed issue for what is left to do, the cause or what keeps it out, " +
         "at the same priority as this one.",
         "A plan that uses a stopgap then runs " +
         "`hatch stopgap <this key> \"why\" --cause <cause key>`, " +
-        "after which a person approves it.",
+        "after which a person approves it. If the board refuses the link because the priorities differ, " +
+        "run it without `--cause` and name the issue in the reason.",
     ]);
 }
 
