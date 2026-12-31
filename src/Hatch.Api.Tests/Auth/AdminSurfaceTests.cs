@@ -1,8 +1,12 @@
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using System.Reflection;
 
 namespace Hatch.Api.Tests.Auth;
@@ -649,8 +653,11 @@ public class AdminSurfaceTests
         // A person's decision on an epic that serves nothing: shelve it or keep it.
         // A person's only - see IssueChangeDecisionController and PersonOnly.
         "IssueChangeDecisionController.PostDecision",
-        "IssueSplitWriteController.PostSplit",
         "IssueSplitSeenController.PostSeen",
+
+        // Splitting an epic: open to a key across the line of a claim it already holds - see
+        // IssueSplitWriteController and AcceptsKey.
+        "IssueSplitWriteController.PostSplit",
 
         // Shelving a tree into a dream. Key-accepting like the module around
         // it - see IssueRemandController.
@@ -1192,7 +1199,6 @@ public class AdminSurfaceTests
         "IssueWaitingPullRequestController.DeleteWaitingPullRequest",
         "IssueBudgetController.PatchIssueBudget",
         "IssueChangeDecisionController.PostDecision",
-        "IssueSplitWriteController.PostSplit",
         "IssueSplitSeenController.PostSeen",
         "RunnersController.PatchRunner",
         "RunnersController.PostRunnerOrder",
@@ -1554,6 +1560,8 @@ public class AdminSurfaceTests
         "IssueScreeningController.GetScreening",
         "IssueShapingController.GetShaping",
         "IssueSplitController.GetSplit",
+        // Open to a key across the line of a claim it already holds - see IssueSplitWriteController.
+        "IssueSplitWriteController.PostSplit",
         "IssueServesController.GetServes",
         "IssueServesController.PutServes",
         "IssueMessagesController.Deliver",
@@ -1827,6 +1835,43 @@ public class AdminSurfaceTests
         {
             Assert.Fail($"{name} is in the audited list of routes that accept a key, and does not");
         }
+    }
+
+    /// <summary>
+    /// Splitting an epic is open to a key across the line of a claim it already holds - see
+    /// IssueSplitWriteController. Every other route that sets or lifts a priority stays a person's, raising
+    /// nothing a key could set: the gate refuses a key on each, named here one at a time so a route moved into
+    /// <see cref="AcceptsKey"/> later has to pass this test to leave the list below.
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(IssueExpediteController), nameof(IssueExpediteController.PutIssuePriority), "PUT", "/api/issues/AER-1/priority")]
+    [InlineData(typeof(IssueExpediteController), nameof(IssueExpediteController.PutIssueExpedite), "PUT", "/api/issues/AER-1/expedite")]
+    [InlineData(typeof(ProjectsController), nameof(ProjectsController.PutPriority), "PUT", "/api/projects/1/priority")]
+    [InlineData(typeof(IssuePreApprovalController), nameof(IssuePreApprovalController.PutIssuePreApproval), "PUT", "/api/issues/AER-1/pre-approval")]
+    [InlineData(typeof(IssuePreApprovalController), nameof(IssuePreApprovalController.PutIssueExpress), "PUT", "/api/issues/AER-1/express")]
+    [InlineData(typeof(IssueSplitSeenController), nameof(IssueSplitSeenController.PostSeen), "POST", "/api/issues/AER-1/split/seen")]
+    [InlineData(typeof(IssueChangeDecisionController), nameof(IssueChangeDecisionController.PostDecision), "POST", "/api/issues/AER-1/changes/outcomes/1/decision")]
+    public async Task AKey_IsRefusedOnEveryOtherPriorityOrPreApprovalRoute(Type controller, string methodName, string httpMethod, string path)
+    {
+        var method = controller.GetMethod(methodName)!;
+        var attribute = method.GetCustomAttribute<RequireRoleAttribute>() ?? controller.GetCustomAttribute<RequireRoleAttribute>()!;
+        Assert.False(attribute.AcceptKey);
+
+        var apiKey = new EfApiKey
+        {
+            Id = Guid.NewGuid(), Name = "Claude", Prefix = "hatch_ak_abc", Hash = AuthTokens.Hash("hatch_ak_secret"), CreatedAt = DateTimeOffset.UtcNow,
+        };
+        var context = new DefaultHttpContext();
+        context.SetApiKey(apiKey);
+        var options = Options.Create(new AuthOptions { Enabled = true });
+        var caller = new CallerIdentity(
+            new HttpContextAccessor { HttpContext = context }, new StubAuthService(null), options, new StubSiteSettings());
+        var gate = new RoleGate(caller, options, NullLogger<RoleGate>.Instance);
+
+        var verdict = await gate.EvaluateAsync(httpMethod, path, null, attribute.Minimum, attribute.AcceptKey, default);
+
+        Assert.False(verdict.IsAllowed);
+        Assert.Equal(RoleDecision.KeyNotAccepted, verdict.Reason);
     }
 
     /// <summary>
