@@ -2530,7 +2530,10 @@ carry them. Nothing acts on the flag yet.
 
 #### Stopgap
 
-**A plan that only buys time, and the issue that fixes the cause.**
+**A plan that leaves the cause free to break the build again, and the issue for
+what is left to do.** Such a plan only hides the failure, or fixes one more case
+of a repeated cause and adds nothing that keeps the cause out. The linked
+"cause" issue is for the cause, or for what keeps it out.
 `Stopgap` is a nullable text column on the issue - null is "not marked", and
 there is no separate boolean - and `StopgapCauseId` is a nullable self foreign
 key beside it, `ON DELETE SET NULL`, so a deleted cause leaves the stopgap
@@ -7298,12 +7301,18 @@ beside the other trunk-failure settings.
 
 **What the bug asks for.** After the failing-build lines (remote, sha, check
 links) the Specification carries `TrunkBugBrief.Ask`: find the cause, show the
-evidence (a log line, a before-and-after timing, or a profile), and fix that
-cause. It defines a stopgap — a fix that only raises a limit or timeout, adds a
-retry or rerun, or skips or quarantines a test — and says a plan may use one
-only alongside a filed issue for the cause at the same priority, and then runs
-`hatch stopgap <this key> "why" --cause <cause key>`, after which a person
-approves it ([stopgap](#stopgap)). The text names no installation.
+evidence (a log line, a before-and-after timing, or a profile), fix that
+cause, and say whether the same mistake was seen before. Where it was, the fix
+also adds what keeps it out: a default or helper that makes it impossible, else
+a check that fails on it, else a written rule. A first-time cause needs nothing
+more. It defines two kinds of stopgap — a fix that only raises a limit or
+timeout, adds a retry or rerun, or skips or quarantines a test, and a fix for one
+more case of a repeated cause with nothing that keeps it out — and says a plan
+may use one only alongside a filed issue for what is left to do, at the same
+priority, and then runs `hatch stopgap <this key> "why" --cause <cause key>`,
+after which a person approves it ([stopgap](#stopgap)). Where the board refuses
+the link because the priorities differ, it says to run it without `--cause` and
+name the issue in the reason. The text names no installation.
 
 **What a dispatch runs on while the issue is the named fix.** The two values
 above are copied onto a filed bug once, but an issue elected or ticked to the fix

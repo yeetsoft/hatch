@@ -546,7 +546,15 @@ public class TrunkBuildBugControllerTests
         Assert.Contains("a log line, a before-and-after timing, or a profile", specification);
         Assert.Contains("**A fix for that cause.**", specification);
         Assert.Contains("raises a limit or timeout, adds a retry or rerun, or skips or quarantines a test", specification);
-        Assert.Contains("only alongside a filed issue for the cause, at the same priority as this one", specification);
+        Assert.Contains("delivers all five", specification);
+        Assert.Contains("**Whether it was seen before.**", specification);
+        Assert.Contains("**What keeps it out.**", specification);
+        Assert.Contains("If this is the first time, say so. Nothing more is needed.", specification);
+        Assert.Contains("It fixes one more case of a cause seen before, and adds nothing that keeps the cause out.", specification);
+        Assert.Contains(
+            "only alongside a filed issue for what is left to do, the cause or what keeps it out, at the same priority as this one",
+            specification);
+        Assert.Contains("run it without `--cause` and name the issue in the reason", specification);
         Assert.Contains("`hatch stopgap <this key> \"why\" --cause <cause key>`", specification);
         Assert.Contains("a person approves it", specification);
     }

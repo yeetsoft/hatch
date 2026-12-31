@@ -290,8 +290,9 @@ On a dispatch for the ticket the board names as the fix for a failing trunk - on
 filed from the failure, or one elected or ticked to it. For each such trunk: the
 trunk and its repository, the sha it fails at, since when, and each failing check
 with its link. Then the same ask a filed trunk bug carries in its Specification:
-find the cause, show the evidence, and fix that cause rather than hide it. A
-failing trunk some other ticket fixes is not here.
+find the cause, show the evidence, fix that cause rather than hide it, say
+whether it was seen before and, where it was, add what keeps it out. A first-time
+cause needs nothing more. A failing trunk some other ticket fixes is not here.
 
 The section is built from `trunkOutages` on the `GET /work/{key}` answer, so it
 stays current as the trunk moves to a new sha. While the ticket is the named fix,
