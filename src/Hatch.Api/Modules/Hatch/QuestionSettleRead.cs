@@ -1,3 +1,4 @@
+using Hatch.Api.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -14,9 +15,10 @@ public sealed record QuestionSettleRead(
     /// <summary>
     /// The question read afresh against <paramref name="now"/>, or null where there is no such question.
     /// Untracked, so it can be called again under a row lock and see what was written meanwhile.
+    /// <paramref name="actors"/> is read only for a parked level set across a project line.
     /// </summary>
     public static async Task<QuestionSettleRead?> ReadAsync(
-        HatchContext db, DateTimeOffset now, long id, CancellationToken ct)
+        HatchContext db, DateTimeOffset now, long id, CancellationToken ct, IActorDirectory? actors = null)
     {
         var q = await db.Comments.AsNoTracking()
             .Where(c => c.Id == id && c.Kind == EfHatchComment.Question)
@@ -43,6 +45,7 @@ public sealed record QuestionSettleRead(
                 AwayEasy = c.Issue.Project.QuestionClockAwayEasyMinutes,
                 AwayHard = c.Issue.Project.QuestionClockAwayHardMinutes,
                 ClockLevel = c.Issue.Project.QuestionClockLevel,
+                ProjectPriority = c.Issue.Project.Priority,
             })
             .FirstOrDefaultAsync(ct);
         if (q is null) return null;
@@ -53,11 +56,20 @@ public sealed record QuestionSettleRead(
         var ownersAway = (q.AwayEasy is not null || q.AwayHard is not null)
             && (await QuestionOwnersAway.ProjectsAsync(db, [q.ProjectId], now, ct)).Contains(q.ProjectId);
 
+        var facts = new QuestionSettling.Facts(
+            q.Level, q.Undo, q.Options, q.CreatedAt, q.Answered, q.SettledAt, q.Terminal, q.Deferred, dangerous,
+            q.ClockStoppedAt is not null, q.PersonLevelAt);
+        var clock = QuestionSettling.ClockFor(q.Easy, q.Hard, q.AwayEasy, q.AwayHard, q.ClockLevel, ownersAway);
+
+        // The pause is read only for a question that would otherwise settle: any other is decided without it.
+        if (QuestionSettling.Forecast(facts, clock) is { Why: null })
+        {
+            var parking = (await QuestionParking.ReadAsync(
+                db, actors, [new QuestionParking.Asked(id, q.IssueId, q.CreatedAt, q.ProjectPriority)], now, ct))[id];
+            facts = facts with { Parked = parking.Parked, Paused = parking.Paused };
+        }
+
         return new QuestionSettleRead(
-            q.IssueId, q.ProjectId, q.ProjectKey, q.Number, q.IssueTitle, q.Body, q.Options,
-            new QuestionSettling.Facts(
-                q.Level, q.Undo, q.Options, q.CreatedAt, q.Answered, q.SettledAt, q.Terminal, q.Deferred, dangerous,
-                q.ClockStoppedAt is not null, q.PersonLevelAt),
-            QuestionSettling.ClockFor(q.Easy, q.Hard, q.AwayEasy, q.AwayHard, q.ClockLevel, ownersAway));
+            q.IssueId, q.ProjectId, q.ProjectKey, q.Number, q.IssueTitle, q.Body, q.Options, facts, clock);
     }
 }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Chat;
 using Hatch.Api.Tests.Chat;
+using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -405,6 +406,145 @@ public class QuestionSettleJobTests
         Assert.Null(read.Settle.At);
     }
 
+    // ---- Parked: the clock does not run while the ticket is paused ----
+
+    public enum ParkedBy { Itself, AnAncestor, ItsProject }
+
+    [Theory]
+    [InlineData(ParkedBy.Itself)]
+    [InlineData(ParkedBy.AnAncestor)]
+    [InlineData(ParkedBy.ItsProject)]
+    public async Task AParkedQuestion_DoesNotSettle_AndSettlesFortyMinutesAfterTheTicketComesBack(ParkedBy by)
+    {
+        var (w, job, time) = await NewAsync(easy: 60);
+        var epic = await w.IssueAsync("epic");
+        var issue = await w.IssueAsync(parentId: epic.Id);
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now);
+        Task ParkAsync(bool parked) => by switch
+        {
+            ParkedBy.Itself => w.SetPriorityAsync(issue, parked ? PriorityLevels.Paused : null, time.GetUtcNow()),
+            ParkedBy.AnAncestor => w.SetPriorityAsync(epic, parked ? PriorityLevels.Paused : null, time.GetUtcNow()),
+            _ => w.SetProjectPriorityAsync(parked ? ProjectPriorities.Paused : ProjectPriorities.Normal, time.GetUtcNow()),
+        };
+        async Task<QuestionSettleDto> ReadSettleAsync() =>
+            Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default, time)).Settle!;
+
+        time.Advance(TimeSpan.FromMinutes(20));
+        await ParkAsync(true);
+        time.Advance(TimeSpan.FromDays(3));
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, question)).SettledAt);
+        var parkedRead = await ReadSettleAsync();
+        Assert.Equal(QuestionSettling.WhyCodes.Parked, parkedRead.Why);
+        Assert.Null(parkedRead.At);
+
+        await ParkAsync(false);
+        var back = time.GetUtcNow();
+        var returned = await ReadSettleAsync();
+        Assert.Null(returned.Why);
+        Assert.Equal(back.AddMinutes(40), returned.At);
+
+        time.Advance(TimeSpan.FromMinutes(39));
+        await job.RunAsync(default);
+        Assert.Null((await ReadAsync(w, question)).SettledAt);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await job.RunAsync(default);
+        Assert.Equal(back.AddMinutes(40), (await ReadAsync(w, question)).SettledAt);
+    }
+
+    [Fact]
+    public async Task TimeParkedBeforeTheQuestionWasAsked_ChangesNothing()
+    {
+        var (w, job, time) = await NewAsync(easy: 60);
+        var issue = await w.IssueAsync();
+        await w.SetPriorityAsync(issue, PriorityLevels.Paused, Now.AddHours(-5));
+        await w.SetPriorityAsync(issue, null, Now.AddHours(-2));
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now.AddMinutes(-59));
+
+        var read = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default, time));
+        Assert.Equal(Now.AddMinutes(1), read.Settle!.At);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await job.RunAsync(default);
+
+        Assert.NotNull((await ReadAsync(w, question)).SettledAt);
+    }
+
+    [Fact]
+    public async Task AClockAPersonStopped_StaysStopped_WhenTheTicketComesBack()
+    {
+        var (w, job, time) = await NewAsync(easy: 60);
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now);
+        await QuestionClockStop.StopAsync(w.Db, issue.Id, question.Id, "person", Now, null, null, default);
+
+        await w.SetPriorityAsync(issue, PriorityLevels.Paused, Now);
+        var parked = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default, time));
+        Assert.Equal(QuestionSettling.WhyCodes.Stopped, parked.Settle!.Why);
+
+        time.Advance(TimeSpan.FromHours(2));
+        await w.SetPriorityAsync(issue, null, time.GetUtcNow());
+        time.Advance(TimeSpan.FromHours(2));
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, question)).SettledAt);
+        var back = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default, time));
+        Assert.Equal(QuestionSettling.WhyCodes.Stopped, back.Settle!.Why);
+    }
+
+    [Fact]
+    public async Task ParkingAndReturning_EachPutTheQuestionsChatMessageRight_AndAQuietMinuteEditsNothing()
+    {
+        var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var time = new FakeTimeProvider(Now);
+        var seed = new ChatOutboxSeed(db, Now);
+        var projectId = await seed.ProjectAsync("HA");
+        var workspace = await seed.WorkspaceAsync("TACME", projectId);
+        await seed.RoomAsync(workspace, "C1", questions: true);
+        var world = await QuestionSettleWorld.SeedAsync(db, Now, 60, 1440, QuestionLevels.BuildName, projectId);
+        var links = new ChatLinks(Options.Create(new HatchOptions()));
+        var outbox = new ChatOutbox(db, time);
+        var job = new QuestionSettleJob(db, time, NullLogger<QuestionSettleJob>.Instance, outbox, links);
+
+        var issue = await world.IssueAsync();
+        var question = await world.AskAsync(issue, QuestionUndo.Easy, Now);
+        await outbox.QueueAsync(
+            ChatMessageKind.Question, $"comment:{question.Id}", projectId,
+            QuestionChatContent.Build(
+                links, question.Id, $"HA-{issue.Number}", issue.Title, question.Body, Questions.ReadOptions(question.Options),
+                QuestionLevels.HoldName, settle: await QuestionSettleNotes.ReadAsync(db, Now, question.Id, default)),
+            default);
+        await db.SaveChangesAsync();
+
+        async Task<(int Revision, string Text, string Content)> RunAsync()
+        {
+            await job.RunAsync(default);
+            var row = await db.ChatMessages.AsNoTracking().SingleAsync();
+            return (row.Revision, SlackChatProvider.Format(ChatMessageContent.Read(row.Content)!), row.Content);
+        }
+
+        time.Advance(TimeSpan.FromMinutes(20));
+        Assert.Equal(1, (await RunAsync()).Revision);
+
+        await world.SetPriorityAsync(issue, PriorityLevels.Paused, time.GetUtcNow());
+        var parked = await RunAsync();
+        Assert.Equal(2, parked.Revision);
+        Assert.Contains("The clock is stopped because the ticket is parked.", parked.Text);
+        Assert.DoesNotContain("Goes ahead on", parked.Text);
+        Assert.DoesNotContain("Stop the clock", parked.Content);
+
+        time.Advance(TimeSpan.FromHours(1));
+        Assert.Equal(2, (await RunAsync()).Revision);
+
+        await world.SetPriorityAsync(issue, null, time.GetUtcNow());
+        var back = await RunAsync();
+        Assert.Equal(3, back.Revision);
+        Assert.Contains("Goes ahead on \"per-node\" at 14:00 UTC.", back.Text);
+        Assert.Contains("Stop the clock", back.Content);
+    }
+
     // ---- Away: while every owner is away, the project's second pair applies ----
 
     [Fact]
@@ -569,6 +709,34 @@ internal sealed class QuestionSettleWorld
         await db.SaveChangesAsync();
 
         return new QuestionSettleWorld { Db = db, ProjectId = project.Id, Open = open.Id, Done = done.Id, Deferred = deferred.Id };
+    }
+
+    /// <summary>An issue's own priority, set on the row and in the trail at <paramref name="at"/>; null is inherit.</summary>
+    public async Task SetPriorityAsync(EfHatchIssue issue, int? priority, DateTimeOffset at)
+    {
+        Db.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = issue.Id, Actor = "person", Kind = EfHatchIssueEvent.PriorityChanged, At = at,
+            Payload = JsonSerializer.Serialize(new { from = PriorityLevels.OwnName(issue.Priority), to = PriorityLevels.OwnName(priority) }),
+        });
+        var row = await Db.Issues.SingleAsync(i => i.Id == issue.Id);
+        row.Priority = priority;
+        issue.Priority = priority;
+        await Db.SaveChangesAsync();
+    }
+
+    /// <summary>The project's level, set on the row and in its trail at <paramref name="at"/>, as the level route records it.</summary>
+    public async Task SetProjectPriorityAsync(string level, DateTimeOffset at)
+    {
+        var project = await Db.Projects.SingleAsync(p => p.Id == ProjectId);
+        Db.ProjectEvents.Add(new EfHatchProjectEvent
+        {
+            ProjectId = ProjectId, Actor = "person", Kind = EfHatchProjectEvent.PriorityChanged, At = at,
+            Payload = JsonSerializer.Serialize(new { from = project.Priority, to = level, since = project.PriorityAt }),
+        });
+        project.Priority = level;
+        project.PriorityAt = at;
+        await Db.SaveChangesAsync();
     }
 
     /// <summary>Sets the project's away waits, which apply while every owner is away.</summary>

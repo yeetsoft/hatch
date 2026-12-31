@@ -1058,4 +1058,36 @@ public class BoardHealthControllerTests
         h.Time.Advance(TimeSpan.FromMinutes(5));
         Assert.Equal(Now.AddDays(-2), Value(await h.Health.GetBoardHealth(null, null, default)).LastWaitedAt);
     }
+
+    [Fact]
+    public async Task AQuestionAnsweredWhileParked_IsNotWaitingThen_AndTheLastWaitDatesFromTheParking()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync(h.Doing);
+        var question = await h.AskAsync(issue, At(8, 0));
+        await h.SetPriorityAsync(issue, PriorityLevels.Paused, At(9, 0));
+        await h.AnswerAsync(issue, question, At(10, 0));
+
+        var answer = Value(await h.Health.GetBoardHealth(null, null, default));
+
+        Assert.Equal(1, answer.Bars[12].WaitingQuestions);   // read 08:40
+        Assert.Equal(0, answer.Bars[13].WaitingQuestions);   // read 09:00, parked from then
+        Assert.Equal(At(9, 0), answer.LastWaitedAt);
+    }
+
+    [Fact]
+    public async Task TheKeptRead_DatesAWaitThatParkingEndedFromTheParking()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync(h.Doing, Now.AddDays(-9));
+        var question = await h.AskAsync(issue, Now.AddDays(-3).AddHours(-2));
+        await h.SetPriorityAsync(issue, PriorityLevels.Paused, Now.AddDays(-3).AddHours(-1));
+        await h.AnswerAsync(issue, question, Now.AddDays(-3));
+
+        var answer = Value(await h.Health.GetBoardHealth(null, null, default));
+
+        Assert.Equal(Now.AddDays(-3).AddHours(-1), answer.LastWaitedAt);
+        Assert.False(answer.LastWaitedIsFloor);
+    }
+
 }

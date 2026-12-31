@@ -77,7 +77,7 @@ public static class TrunkFixElection
 
     private static bool Passes(PriorityTree tree, EfHatchIssue issue) =>
         tree.EffectivePreApproval(issue.Id).Level >= PreApprovalLevels.PreApproved
-        && tree.Effective(issue.Id).Level != PriorityLevels.Paused
+        && !tree.IsPaused(issue.Id)
         && !tree.EffectiveHumanWork(issue.Id).Human
         && tree.EffectiveDangerous(issue.Id).Reason is null
         && tree.EffectiveQuestion(issue.Id) is null

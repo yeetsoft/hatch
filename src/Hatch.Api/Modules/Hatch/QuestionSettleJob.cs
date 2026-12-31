@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Hatch.Api.Jobs;
+using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
@@ -11,7 +12,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// project's question-clock level, stamps <see cref="EfHatchComment.SettledAt"/> and <see cref="EfHatchComment.SettledOn"/>, writes one
 /// <see cref="EfHatchIssueEvent.QuestionLevelChanged"/> event with the board as the actor, and queues the
 /// question's chat message again at its new level. What counts as settling is
-/// <see cref="QuestionSettling.Decide"/>; this reads the facts, and writes.
+/// <see cref="QuestionSettling.Decide"/>; this reads the facts, and writes. It then puts right the chat message
+/// of each open question whose clock no longer says what the message does, as when its ticket was parked
+/// or came back.
 /// </summary>
 /// <remarks>
 /// <para>A job has no request, so it reads every project's questions and no list is left out of what it
@@ -31,7 +34,7 @@ namespace Hatch.Api.Modules.Hatch;
 [DisallowConcurrentExecution]
 public class QuestionSettleJob(
     HatchContext db, TimeProvider time, ILogger<QuestionSettleJob> logger,
-    ChatOutbox? chatOutbox = null, ChatLinks? links = null) : IAppJob
+    ChatOutbox? chatOutbox = null, ChatLinks? links = null, IActorDirectory? actors = null) : IAppJob
 {
     public string Name => "QuestionSettle";
 
@@ -43,22 +46,39 @@ public class QuestionSettleJob(
 
     public async Task RunAsync(CancellationToken ct)
     {
+        Dictionary<int, int> shortest = [];
+        await GuardAsync("Reading the question clocks", async () => shortest = await ShortestWaitsAsync(ct), ct);
+
+        // No project has a clock: nothing settles, and no message names a time.
+        if (shortest.Count == 0) return;
+
+        // Apart, so a failure to settle never stops a message being put right, nor the other way round.
+        await GuardAsync("Settling the waiting questions", () => SweepAsync(shortest, ct), ct);
+        await GuardAsync("Keeping the question messages current", () => KeepCurrentAsync(shortest.Keys.ToList(), ct), ct);
+    }
+
+    private async Task GuardAsync(string what, Func<Task> run, CancellationToken ct)
+    {
         try
         {
-            await SweepAsync(ct);
+            await run();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
         catch (Exception e)
         {
-            logger.LogWarning(e, "Settling the waiting questions failed - the next sweep tries again");
+            logger.LogWarning(e, "{What} failed - the next sweep tries again", what);
+            db.ChangeTracker.Clear();
         }
     }
 
-    private async Task SweepAsync(CancellationToken ct)
+    /// <summary>
+    /// The projects that have a clock, each with the smallest of its waits: the earliest a question of theirs
+    /// can settle. A parked ticket only ever lengthens a wait.
+    /// </summary>
+    private async Task<Dictionary<int, int>> ShortestWaitsAsync(CancellationToken ct)
     {
-        // Projects that have a clock. The smallest wait of each is the earliest a question of theirs can settle.
         var clocks = await db.Projects.AsNoTracking()
             .Where(p => p.QuestionClockLevel != null)
             .Select(p => new
@@ -70,7 +90,7 @@ public class QuestionSettleJob(
 
         // The least of all four waits, so a question waiting on the away pair is not filtered out early:
         // each candidate is checked whole, against the pair in force, by ReadAsync.
-        var shortest = clocks
+        return clocks
             .Select(c => (c.Id, Wait: new[]
             {
                 c.QuestionClockEasyMinutes, c.QuestionClockHardMinutes,
@@ -78,8 +98,10 @@ public class QuestionSettleJob(
             }.Where(m => m is not null).Min()))
             .Where(c => c.Wait is not null)
             .ToDictionary(c => c.Id, c => c.Wait!.Value);
-        if (shortest.Count == 0) return;
+    }
 
+    private async Task SweepAsync(Dictionary<int, int> shortest, CancellationToken ct)
+    {
         var now = time.GetUtcNow();
         var projectIds = shortest.Keys.ToList();
         var earliest = now - TimeSpan.FromMinutes(shortest.Values.Min());
@@ -108,7 +130,7 @@ public class QuestionSettleJob(
 
             try
             {
-                if (await QuestionSettleRead.ReadAsync(db, now, candidate.Id, ct) is { } read
+                if (await QuestionSettleRead.ReadAsync(db, now, candidate.Id, ct, actors) is { } read
                     && QuestionSettling.Decide(read.Facts, read.Clock, now) is not null)
                 {
                     await SettleAsync(candidate.Id, ct);
@@ -132,17 +154,10 @@ public class QuestionSettleJob(
         db.ChangeTracker.Clear();
 
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-
-        if (db.Database.IsNpgsql())
-        {
-            // Held to the end of the transaction. An answer's insert, a level change and another sweep's
-            // lock on this row each wait here, then read what this wrote.
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM hatch.\"Comments\" WHERE \"Id\" = {id} FOR UPDATE", ct);
-        }
+        await LockAsync(id, ct);
 
         var now = time.GetUtcNow();
-        if (await QuestionSettleRead.ReadAsync(db, now, id, ct) is not { } read) return;
+        if (await QuestionSettleRead.ReadAsync(db, now, id, ct, actors) is not { } read) return;
         if (QuestionSettling.Decide(read.Facts, read.Clock, now) is not { } settling) return;
 
         var row = await db.Comments.FirstAsync(c => c.Id == id, ct);
@@ -183,5 +198,92 @@ public class QuestionSettleJob(
         if (transaction is not null) await transaction.CommitAsync(ct);
 
         db.ChangeTracker.Clear();
+    }
+
+    /// <summary>
+    /// Held to the end of the transaction. An answer's insert, a level change and another sweep's lock on
+    /// this row each wait here, then read what this wrote.
+    /// </summary>
+    private async Task LockAsync(long id, CancellationToken ct)
+    {
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM hatch.\"Comments\" WHERE \"Id\" = {id} FOR UPDATE", ct);
+        }
+    }
+
+    /// <summary>
+    /// Queues again the message of each open question whose clock could be running, as it reads now. Parking a
+    /// ticket or bringing it back writes nothing on a question, so this is what notices. The outbox leaves a
+    /// message that reads the same alone.
+    /// </summary>
+    private async Task KeepCurrentAsync(List<int> projectIds, CancellationToken ct)
+    {
+        if (chatOutbox is null || links is null) return;
+
+        var open = await db.Comments.AsNoTracking()
+            .Where(c => c.Kind == EfHatchComment.Question
+                && c.SettledAt == null
+                && c.ClockStoppedAt == null
+                && c.PersonLevelAt == null
+                && c.Undo != null
+                && (c.Level == null || c.Level == QuestionLevels.HoldName)
+                && projectIds.Contains(c.Issue!.ProjectId)
+                && !c.Issue.Status!.IsTerminal && !c.Issue.Status.IsDeferred
+                && !db.Comments.Any(a => a.AnswersId == c.Id))
+            .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+            .Select(c => c.Id)
+            .ToListAsync(ct);
+        if (open.Count == 0) return;
+
+        var kind = ChatOutbox.KindName(ChatMessageKind.Question);
+        var subjects = open.Select(id => $"comment:{id}").ToList();
+        var said = (await db.ChatMessages.AsNoTracking()
+            .Where(m => m.Kind == kind && subjects.Contains(m.Subject) && m.DroppedAt == null)
+            .Select(m => m.Subject)
+            .ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var id in open.Where(id => said.Contains($"comment:{id}")))
+        {
+            ct.ThrowIfCancellationRequested();
+
+            try
+            {
+                await RequeueAsync(id, chatOutbox, links, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "Keeping the message about question {QuestionId} current failed", id);
+            }
+
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>One open question's message, under its row lock so an answer written meanwhile is not undone.</summary>
+    private async Task RequeueAsync(long id, ChatOutbox outbox, ChatLinks chatLinks, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        await LockAsync(id, ct);
+
+        if (await QuestionSettleRead.ReadAsync(db, time.GetUtcNow(), id, ct, actors) is not { } read) return;
+        if (QuestionSettling.Forecast(read.Facts, read.Clock) is not { } forecast) return;
+
+        var content = QuestionChatContent.Build(
+            chatLinks, id, IssueKey.Format(read.ProjectKey, read.Number), read.IssueTitle, read.Body,
+            Questions.ReadOptions(read.Options), QuestionLevels.HoldName,
+            // Worded as of the asking, as the first message was, so midnight alone never rewrites a time.
+            settle: QuestionSettleNotes.Open(forecast, read.Facts.CreatedAt));
+        await outbox.QueueAsync(ChatMessageKind.Question, $"comment:{id}", read.ProjectId, content, ct);
+
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
     }
 }

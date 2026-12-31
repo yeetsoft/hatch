@@ -286,6 +286,7 @@ public class QuestionChatContentTests
     [InlineData(QuestionSettling.WhyCodes.NeedsPerson, "The recommendation needs a person, so it waits for you.")]
     [InlineData(QuestionSettling.WhyCodes.Dangerous, "The ticket is flagged dangerous, so it waits for you.")]
     [InlineData(QuestionSettling.WhyCodes.NoGrade, "Nobody said how hard it is to undo, so it waits for you.")]
+    [InlineData(QuestionSettling.WhyCodes.Parked, "The clock is stopped because the ticket is parked.")]
     public void AQuestionThatNeverSettles_SaysWhy_AndOffersNoStop(string why, string line)
     {
         var note = QuestionSettleNotes.Open(Forecast(null, why: why), Written);

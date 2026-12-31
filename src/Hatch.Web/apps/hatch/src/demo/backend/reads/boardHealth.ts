@@ -96,7 +96,7 @@ export function chainOf(state: DemoState, issue: Issue): Issue[] {
 }
 
 /** Whether the level in force on the first issue of `chain` was paused at `at`: the first own level set, walking up. */
-function pausedAt(state: DemoState, chain: Issue[], at: number): boolean {
+export function pausedAt(state: DemoState, chain: Issue[], at: number): boolean {
   for (const link of chain) {
     const level = ownLevelAt(state, link, at);
     if (level !== 'inherit') return level === 'paused';
@@ -124,7 +124,7 @@ export function pausedStretches(state: DemoState, chain: Issue[], from: number, 
 }
 
 /** How many milliseconds of `from` to `to` the issue was paused, once however many links paused it. */
-function pausedBetween(state: DemoState, chain: Issue[], from: number, to: number): number {
+export function pausedBetween(state: DemoState, chain: Issue[], from: number, to: number): number {
   return pausedStretches(state, chain, from, to).reduce((sum, s) => sum + (s.to - s.from), 0);
 }
 
@@ -217,13 +217,20 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
       const stay = stayAt(issue, read);
       return stay !== undefined && terminal.has(stay.statusId);
     }).length;
-    const reviewing = review === undefined ? [] : scope.filter((issue) => stayAt(issue, read)?.statusId === review.id);
-    const asking = state.questions.filter((question) => {
+    // A paused issue's question or pull request does not wait at the read, and the time it was paused
+    // is left out of the wait.
+    const reviewing = (review === undefined ? [] : scope.filter((issue) => stayAt(issue, read)?.statusId === review.id)).filter(
+      (issue) => !pausedAt(state, chainOf(state, issue), read),
+    );
+    const asking = state.questions.flatMap((question) => {
       const issue = scope.find((candidate) => candidate.key === question.issueKey);
-      if (issue === undefined || Date.parse(question.askedAt) > read) return false;
+      if (issue === undefined || Date.parse(question.askedAt) > read) return [];
       const answered = answeredAt(state, question.issueKey, question.id);
-      return answered === null || answered > read;
+      if ((answered !== null && answered <= read) || pausedAt(state, chainOf(state, issue), read)) return [];
+      return [{ issue, since: Date.parse(question.askedAt) }];
     });
+    const waited = (issue: Issue, since: number): number =>
+      seconds(since + pausedBetween(state, chainOf(state, issue), since, read), read);
 
     // Only the issues in play are aged: a leaf that was paused at the read is left out, and the time
     // one was paused in its column is left out of its age. The count in flight above keeps it.
@@ -233,8 +240,8 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
     const ages: BoardHealthAges = { healthy: 0, aging: 0, pastNormal: 0, noNormal: 0 };
     for (const { stay, age } of counted) ages[bandOf(age, normals.get(stay.statusId) ?? null)] += 1;
     const waits = [
-      ...reviewing.map((issue) => seconds(stayAt(issue, read)?.from ?? read, read)),
-      ...asking.map((question) => seconds(Date.parse(question.askedAt), read)),
+      ...reviewing.map((issue) => waited(issue, stayAt(issue, read)?.from ?? read)),
+      ...asking.map(({ issue, since }) => waited(issue, since)),
     ];
     return {
       start: iso(start),

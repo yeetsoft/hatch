@@ -5,9 +5,9 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// The rows a few issues inherit through - each issue and every ancestor above
-/// it, and nothing else - and the two questions the merge-train poll asks of
-/// them: is this task waiting on its story's pull request, and what priority
-/// and pre-approval are live on this row.
+/// it, and nothing else - and the questions the merge-train poll asks of
+/// them: is this task waiting on its story's pull request, what priority and
+/// pre-approval are live on this row, and has a person parked it.
 /// </summary>
 /// <remarks>
 /// <para>Both questions are answers about a row and its ancestors alone. They
@@ -34,11 +34,20 @@ internal sealed class AncestorChains
 
     private AncestorChains(PriorityTree tree) => _tree = tree;
 
+    /// <summary>The tree of these rows alone, for a walk this class does not name - <see cref="PauseTrail.ForAsync"/>'s.</summary>
+    internal PriorityTree Tree => _tree;
+
     /// <summary>The story or bug whose pull request this task is waiting on, or null - see <see cref="PriorityTree.WaitingOn"/>.</summary>
     public string? WaitingOn(long issueId, List<EfHatchStatus> statuses) => _tree.WaitingOn(issueId, statuses);
 
     /// <summary>The priority live on this issue - see <see cref="PriorityTree.Effective"/>.</summary>
     public (int Level, string? FromKey) Effective(long issueId) => _tree.Effective(issueId);
+
+    /// <summary>The level of this issue's project - see <see cref="PriorityTree.ProjectLevel"/>.</summary>
+    public string ProjectLevel(long issueId) => _tree.ProjectLevel(issueId);
+
+    /// <summary>Whether a person has parked this issue - see <see cref="PriorityTree.IsParked"/>.</summary>
+    public bool IsParked(long issueId) => _tree.IsParked(issueId);
 
     /// <summary>The pre-approval live on this issue - see <see cref="PriorityTree.EffectivePreApproval"/>.</summary>
     public (int Level, string? FromKey) EffectivePreApproval(long issueId) => _tree.EffectivePreApproval(issueId);
@@ -47,9 +56,10 @@ internal sealed class AncestorChains
     /// Reads <paramref name="ids"/> and then their parents, and theirs, a level
     /// at a time until no parent is new. Past every query filter: a level that
     /// comes from an ancestor in a project the caller cannot see still applies.
+    /// With no <paramref name="actors"/>, nothing is honoured across a project line.
     /// </summary>
     public static async Task<AncestorChains> ForAsync(
-        HatchContext db, IActorDirectory actors, IEnumerable<long> ids, List<EfHatchStatus> statuses, CancellationToken ct)
+        HatchContext db, IActorDirectory? actors, IEnumerable<long> ids, List<EfHatchStatus> statuses, CancellationToken ct)
     {
         var terminal = statuses.Where(s => s.IsTerminal).Select(s => s.Id).ToHashSet();
         var loaded = new Dictionary<long, Row>();
@@ -68,7 +78,7 @@ internal sealed class AncestorChains
                     i.Id, i.ParentId, i.Priority, i.PreApproval, ProjectKey = i.Project!.Key, i.Number,
                     i.Type, i.OnePullRequest, ProjectOnePr = i.Project!.OnePullRequest,
                     i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""),
-                    i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy,
+                    i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, ProjectPriority = i.Project!.Priority,
                 })
                 .ToListAsync(ct);
 
@@ -76,7 +86,7 @@ internal sealed class AncestorChains
                 loaded[r.Id] = new Row(
                     r.Id, r.ParentId, r.Priority, r.PreApproval, IssueKey.Format(r.ProjectKey, r.Number),
                     r.Type, r.OnePullRequest, r.ProjectOnePr, r.StatusId, r.HasPr, terminal.Contains(r.StatusId),
-                    r.ProjectId, r.PreApprovalSetBy, r.PrioritySetBy);
+                    r.ProjectId, r.PreApprovalSetBy, r.PrioritySetBy, r.ProjectPriority);
 
             wanted = read
                 .Where(r => r.ParentId is { } parent && !loaded.ContainsKey(parent))
@@ -87,7 +97,7 @@ internal sealed class AncestorChains
 
         // Who may set a level across a project line is only asked when the
         // chains cross one, so a poll that stays in one project reads no more.
-        var authority = loaded.Values.Select(r => r.ProjectId).Distinct().Count() > 1
+        var authority = actors is not null && loaded.Values.Select(r => r.ProjectId).Distinct().Count() > 1
             ? await SetterAuthority.ReadAsync(db, actors, statuses, ct)
             : SetterAuthority.Nobody;
 
@@ -97,7 +107,8 @@ internal sealed class AncestorChains
             projects: loaded.ToDictionary(r => r.Key, r => r.Value.ProjectId),
             setters: loaded.ToDictionary(r => r.Key, r => (r.Value.PreApprovalSetBy, r.Value.PrioritySetBy)),
             authority: authority,
-            statuses: statuses);
+            statuses: statuses,
+            projectLevels: loaded.ToDictionary(r => r.Key, r => r.Value.ProjectPriority));
 
         return new AncestorChains(tree);
     }
@@ -105,5 +116,5 @@ internal sealed class AncestorChains
     private sealed record Row(
         long Id, long? ParentId, int? Priority, int? PreApproval, string Display,
         string Type, bool? OnePr, bool ProjectOnePr, int StatusId, bool HasPr, bool Terminal,
-        int ProjectId, Guid? PreApprovalSetBy, Guid? PrioritySetBy);
+        int ProjectId, Guid? PreApprovalSetBy, Guid? PrioritySetBy, string ProjectPriority);
 }

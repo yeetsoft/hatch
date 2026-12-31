@@ -337,4 +337,28 @@ public class ReportsControllerDecisionsTests
         Assert.Empty(asked.Projects);
         Assert.Equal(0, asked.Board.Window.Asked);
     }
+
+    [Fact]
+    public async Task TimeAnIssueWasPaused_IsReadFromItsTrail_AndLeftOut()
+    {
+        var h = await NewAsync();
+        var issue = await AddIssueAsync(h, h.ProjectId);
+        await AskAsync(h, issue, Now.AddDays(-3));
+        foreach (var (at, from, to) in new[] { (Now.AddDays(-2), "inherit", "paused"), (Now.AddDays(-1), "paused", "inherit") })
+        {
+            h.Db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = issue.Id, Actor = "ann", Kind = EfHatchIssueEvent.PriorityChanged, At = at,
+                Payload = $"{{\"from\":\"{from}\",\"to\":\"{to}\"}}",
+            });
+        }
+        await h.Db.SaveChangesAsync();
+
+        var steps = Value(await h.Reports.GetDecisions(null, null, null, default)).Board.Steps;
+
+        // Read two days ago, a day ago and now.
+        Assert.Equal([0, 1, 1], steps.TakeLast(3).Select(s => s.Questions));
+        Assert.Equal([null, 86400L, 2 * 86400L], steps.TakeLast(3).Select(s => s.OldestWaitSeconds));
+    }
+
 }

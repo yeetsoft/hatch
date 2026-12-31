@@ -17,7 +17,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// <remarks>
 /// <para><b>Per project, and the caller's own.</b> The read runs on the context it
 /// is handed and never ignores its query filters, so a project a caller cannot see
-/// is never read for them and never asked about. Answers are kept per project key
+/// is never read for them and never asked about. The one exception is the pause
+/// trail (<see cref="PauseTrail"/>): a parent in a hidden project still pauses a
+/// card the caller sees, and only the instant worked out from it leaves. Answers are kept per project key
 /// so a scope picks from them; a caller can only pick keys it can see.</para>
 /// <para><b>Why a kept answer and the window always overlap.</b> Five minutes is far
 /// under the shortest window (the 2h one starts at least 1h55 before now), so any wait that ended after a kept answer was made
@@ -38,14 +40,15 @@ public sealed class WaitHistory
     /// or whose columns changed, is read again; concurrent callers wait for one
     /// read. Nothing is kept if the read throws or is cancelled.
     /// </summary>
+    /// <param name="tree">The priority tree over every project, for the chains a pause reaches a card by. Only a fresh read uses it.</param>
     /// <param name="issues">
     /// The caller's own rows when it already holds them (a health poll takes them off its
     /// priority tree, see <see cref="BoardHealthTrail.IssuesFrom"/>); read here when null.
     /// Only a fresh read uses them.
     /// </param>
     public async Task<DateTimeOffset?> ForAsync(
-        HatchContext db, List<EfHatchStatus> statuses, HashSet<string>? scope, DateTimeOffset now, CancellationToken ct,
-        List<BoardHealthReport.Issue>? issues = null)
+        HatchContext db, PriorityTree tree, List<EfHatchStatus> statuses, HashSet<string>? scope, DateTimeOffset now,
+        CancellationToken ct, List<BoardHealthReport.Issue>? issues = null)
     {
         var visible = await db.Projects.AsNoTracking().Select(p => p.Key).ToListAsync(ct);
         var wanted = scope is null ? visible : visible.Where(scope.Contains).ToList();
@@ -74,12 +77,14 @@ public sealed class WaitHistory
                 var records = await BoardHealthTrail.RecordsAsync(db, since, stale, ct);
                 var levels = await BoardHealthTrail.LevelsAsync(db, since, ct);
                 var questions = await QuestionTrail.ReadAsync(db, since, now, ct);
+                var pauses = await PauseTrail.ForNeedsAsync(
+                    db, tree, BoardHealthReport.WaitNeeds(issues, moves, records, questions, statuses, since, now, stale), ct);
 
                 var fresh = new Dictionary<string, DateTimeOffset?>(StringComparer.Ordinal);
                 foreach (var key in stale)
                 {
                     fresh[key] = BoardHealthReport.LastWaited(
-                        issues, moves, records, levels, questions, statuses, since, now, new HashSet<string> { key });
+                        issues, moves, records, levels, questions, statuses, since, now, new HashSet<string> { key }, pauses);
                 }
 
                 foreach (var (key, at) in fresh) _kept[key] = (at, now);

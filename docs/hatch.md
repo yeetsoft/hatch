@@ -2342,9 +2342,9 @@ there is still carried, and its stories still count against the
 [WIP section](#wip). A **paused** project is set aside whole:
 every row in it is folded for `work/next`, `work/queue`, `work/{key}` and every
 hop with *project HA is paused - a person set it aside, and nothing in it picks
-up until they set it back*, kind `person`, an emergency issue included. The
-merge column's own judgement still comes first, so a merge-column row in a
-paused project keeps the merge judge's sentence. A paused project's rows also
+up until they set it back*, kind `person`, an emergency issue included. A
+merge-column row says the same, and is not in the merge train's line (see [the
+merge train](#the-merge-train)). A paused project's rows also
 stop counting against the [WIP section](#wip), the way a paused issue's do.
 A paused project's issues also stop aging, as a paused issue's do (see *A paused
 card does not age*), and each change of the level writes a `priority_changed`
@@ -11053,6 +11053,22 @@ runner live: only its own beats do - see [Runners on the
 board](#runners-on-the-board) for what moves a runner's last-seen time and what
 does not.
 
+**A parked row is left alone.** A ticket is parked when it is paused (its own
+priority, an ancestor's or its project's, `PriorityTree.IsPaused`) in a column
+that is not done. A parked row in the merge column is not in the line: the scan
+and the train walk leave it out before `Train` orders the rows, so it is never
+the head and takes no position, and the train read lists it apart
+(`TrainDto.Parked`, state `parked`). Every act a tick makes is answered off in
+`GET /api/work/review`, so a runner on an older `hatch` obeys too: `mergeWork`
+is a `hold` with the pause's sentence and `isHead` false (a row with no slot
+reads as the head, so it says so outright), `landingWork` is a `hold`,
+`approveHop` and `bringCurrent` are false and `waitingPullRequest` is null.
+`pushback` and `landed` answer `409`, as `hop` and `emptied` do; `merged` and
+`closed` still record what a person did on the forge. Reading its branch, build
+and pull request goes on. A parked ticket named as a trunk's fix holds nothing:
+`TrunkOutages` answers as though no fix were named, keeping the name on the row,
+and the trunk-fix election passes over a paused ticket or project.
+
 **What a tick reads, and who shares it.** A running loop's merge train reads
 `GET /api/work/review` on every tick (5 seconds by default, and at least 30 while
 the board has told it it drives no project) and its poll reads it
@@ -12746,8 +12762,8 @@ sentence saying which one it failed is what `work/queue` reports:
    with the ancestor when the level is inherited. A paused *project* folds
    every row in it, an emergency issue's included, with *project HA is paused -
    a person set it aside, and nothing in it picks up until they set it back*,
-   kind `person`; it is asked after the merge column's judgement, the claim
-   and the stall, so a merge-column row keeps the judge's sentence. A fact about the issue like
+   kind `person`; it is asked after the claim and the stall, and ahead of the
+   merge column's judgement, so a merge-column row says the pause. A fact about the issue like
    the claim before it, so `work/{key}` asks it too — unlike the ready date,
    [economy's and low's own gates](#expedite) and the assignee after them,
    which are the loop's own policy and are not.
