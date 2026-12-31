@@ -21,7 +21,8 @@ A planning session leaves the plan **on the ticket**, not in a chat log:
   description is the person's own words and stays as written; a session never
   edits it.
 - `POST /api/issues` with `parentKey: "AER-12"` for each story or task the
-  work breaks into. An epic takes stories; a story takes tasks.
+  work breaks into. An epic takes stories; a story takes tasks. A filing that
+  names no `type` is a work ticket.
   A story only a person can do is filed with `humanWork: "human"` on that same
   call, so pre-approval cannot close it as finished with no code. A key may send
   `human` or `local` and nothing else: `agent` and `inherit` are refused, since a key can
