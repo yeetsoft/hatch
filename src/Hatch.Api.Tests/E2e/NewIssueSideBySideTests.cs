@@ -508,13 +508,15 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             (n) => {
               const panel = document.querySelectorAll('.hatch-modal__panel')[n];
               const form = panel.querySelector('.hatch-newissue-form');
-              const pair = [...panel.querySelectorAll('.hatch-field-pair > *')].map((el) => el.getBoundingClientRect());
+              // Every pair stacks, Type with Category as Priority with Pre-approval does.
+              const pairs = [...panel.querySelectorAll('.hatch-field-pair')];
+              const pair = pairs.map((p) => [...p.children].map((el) => el.getBoundingClientRect()));
               const presses = [...panel.querySelectorAll('.hatch-newissue-actions__buttons button')].map((el) => el.getBoundingClientRect());
               const p = panel.getBoundingClientRect();
               const overflows = [...panel.querySelectorAll('button, input')].some((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > p.right + 1 || r.left < p.left - 1); });
               return {
                 width: form.getBoundingClientRect().width,
-                pairStacked: pair.length === 2 && pair[1].top >= pair[0].bottom - 1,
+                pairStacked: pair.length === 2 && pair.every((p) => p.length === 2 && p[1].top >= p[0].bottom - 1),
                 pressesStacked: presses.length > 1 && presses[2].top >= presses[1].bottom - 1,
                 overflows,
               };

@@ -108,7 +108,7 @@ public class HumanWorkTests(ITestOutputHelper output)
                 "() => [...document.querySelectorAll('.hatch-card-humanwork')].map((el) => el.title)");
             output.WriteLine(string.Join("\n", marks));
             Assert.Equal(1, marks.Length);
-            Assert.Contains("Human work - a person does this one, and no runner picks it up", marks[0]);
+            Assert.Contains("Human work, ready - a person does this one now, and no runner picks it up", marks[0]);
             await harness.ScreenshotAsync(deadline, $"{name}-5-board");
 
             harness.AssertNoPageErrors();

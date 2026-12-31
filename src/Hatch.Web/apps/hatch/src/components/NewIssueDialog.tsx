@@ -31,10 +31,12 @@ import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
 import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { ProjectChooser } from './ProjectChooser';
 import { StatusSteps } from './StatusSteps';
+import { CategoryControl } from './CategoryControl';
 import { TitleLevelControl } from './TitleLevelControl';
+import { categoryAtFiling } from '../lib/category';
 import { TypeControl } from './TypeControl';
 import { LEGAL_PARENT_TYPES } from '../types';
-import type { AssigneeDirectory, HumanWork, Issue, IssueCard, IssueType, Project, Status, TitleLevel } from '../types';
+import type { AssigneeDirectory, HumanWork, Issue, IssueCard, IssueType, Project, Status, TitleLevel, Category } from '../types';
 
 /** The three ways to file: stay where you are (**File it**), go to the new
     issue in this tab (**File and open**), or open it in a second tab and stay
@@ -200,6 +202,8 @@ export function NewIssueDialog({
   const [priority, setPriority] = useState<PriorityOwn>('inherit');
   const [preApproval, setPreApproval] = useState<PreApprovalOwn>('inherit');
   const [titleLevel, setTitleLevel] = useState<TitleLevel>('tidy');
+  // Null until the pill is pressed: the server's own rule files it then.
+  const [category, setCategory] = useState<Category | null>(null);
   const [humanWork, setHumanWork] = useState<HumanWork>('inherit');
   const [design, setDesign] = useState(false);
   const [parentPick, setParentPick] = useState<PickedRow | null>(null);
@@ -234,6 +238,10 @@ export function NewIssueDialog({
   const parents = projectKey ? parentCandidates(candidates, projectKey, type) : [];
   const picked = parentInForce(parentPick, projectKey, type);
   const parent = picked?.key ?? null;
+  // What the ticket will be filed with, said until the pill is pressed - the
+  // server's rule: Bug for a bug, else the parent's, else None.
+  const parentsCategory = parent ? candidates.find((c) => c.key === parent)?.category ?? 'none' : null;
+  const shownCategory = categoryAtFiling(category, type, parentsCategory);
   const project = projects.find((p) => p.id === chosen);
   const keyPreview = probableKey(project);
   const canApprove = project?.canApprove ?? false;
@@ -295,6 +303,7 @@ export function NewIssueDialog({
         priority: omitDefault(priority, 'inherit'),
         preApproval: omitDefault(clampedPreApproval, 'inherit'),
         titleLevel: omitDefault(titleLevel, 'tidy'),
+        category: category ?? undefined,
         humanWork: omitDefault(humanWork, 'inherit'),
         design: design || undefined,
         statusId: statusIdToFile(starts, startId),
@@ -312,6 +321,7 @@ export function NewIssueDialog({
       setPriority('inherit');
       setPreApproval('inherit');
       setTitleLevel('tidy');
+      setCategory(null);
       setHumanWork('inherit');
       setDesign(false);
       setTitle('');
@@ -388,18 +398,30 @@ export function NewIssueDialog({
             <EmptyState message="No projects yet. Make one on the Projects page first." />
           ) : (
             <>
-              <Field label="Type" as="div">
-                <TypeControl
-                  issueKey=""
-                  type={type}
-                  busy={saving}
-                  size="lg"
-                  onChange={(next) => {
-                    setType(next);
-                    setOnePr('inherit');
-                  }}
-                />
-              </Field>
+              <div className="hatch-field-pair">
+                <Field label="Type" as="div">
+                  <TypeControl
+                    issueKey=""
+                    type={type}
+                    busy={saving}
+                    size="lg"
+                    onChange={(next) => {
+                      setType(next);
+                      setOnePr('inherit');
+                    }}
+                  />
+                </Field>
+                <Field label="Category" as="div">
+                  <CategoryControl
+                    issueKey=""
+                    category={shownCategory}
+                    busy={saving}
+                    size="lg"
+                    label="Set the new issue's category"
+                    onChange={setCategory}
+                  />
+                </Field>
+              </div>
 
               <div className="hatch-newissue-title-row">
                 <Field label="Title">

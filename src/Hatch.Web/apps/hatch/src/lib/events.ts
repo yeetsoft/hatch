@@ -1,3 +1,4 @@
+import { categoryWord } from './category';
 import { titleLevelStep, titleLevelWord } from './titleLevel';
 import { overrideLine } from './wipOverride';
 import type { IssueEvent } from '../types';
@@ -232,6 +233,13 @@ export function describe(event: IssueEvent): string {
     return `${titleLevelWord(from)} → ${titleLevelWord(to)}${allows}`;
   }
 
+  /* A category change carries { from, to }, each the category's name. Said as
+     the two words, `None → Bug`. */
+  if (event.kind === 'category_changed') {
+    if (from === undefined && to === undefined) return '';
+    return `${categoryWord(from)} → ${categoryWord(to)}`;
+  }
+
   /* The upgrade that split old tickets carries { from, to }, each side the pair
      { description, specification }. Said in words, since an arrow between two
      texts would say nothing a person could read: what became the
@@ -345,4 +353,7 @@ export function short(value: unknown): string {
     spaces, except where that would read as a sentence about nothing - a title
     level change is badged `title level`, since the row says what changed. */
 export function kindBadge(kind: string): string {
-  return kind === 'title_level_changed' ? 'title level' : kind.replaceAll('_', ' ');}
+  if (kind === 'title_level_changed') return 'title level';
+  if (kind === 'category_changed') return 'category';
+  return kind.replaceAll('_', ' ');
+}
