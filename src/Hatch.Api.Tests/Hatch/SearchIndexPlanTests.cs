@@ -32,8 +32,8 @@ public class SearchIndexPlanTests
 
     /// <summary>
     /// The board, seeded once for the class. Every case only reads it, and
-    /// seeding three thousand rows then <c>VACUUM (ANALYZE)</c> took longer than
-    /// all seven plans together when each case did it again (HA-3595).
+    /// seeding three thousand rows then settling the database's statistics took
+    /// longer than all seven plans together when each case did it again (HA-3595).
     /// </summary>
     private static readonly Lazy<Task<Seeded>> Board = new(SeedCoreAsync);
 
@@ -42,7 +42,7 @@ public class SearchIndexPlanTests
     /// <summary>
     /// A board of thousands of issues, comments and work-log entries that hold
     /// none of the word, and two of each that do, on six different issues; then
-    /// <c>VACUUM (ANALYZE)</c>, so the planner has the statistics it would have
+    /// settles its statistics, so the planner has the statistics it would have
     /// on a real one.
     /// </summary>
     private static async Task<Seeded> SeedCoreAsync()
@@ -91,10 +91,7 @@ public class SearchIndexPlanTests
 
         await db.SaveChangesAsync();
 
-        await db.Database.OpenConnectionAsync();
-        await using var vacuum = db.Database.GetDbConnection().CreateCommand();
-        vacuum.CommandText = "VACUUM (ANALYZE)";
-        await vacuum.ExecuteNonQueryAsync();
+        await SettledStatistics.SettleAsync(db);
 
         return new Seeded(
             connectionString,

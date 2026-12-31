@@ -24,8 +24,8 @@ public class ReportRangeIndexPlanTests
     /// <summary>
     /// A board with thousands of rows that match none of the reads and a few
     /// that match each - events of many kinds over 120 days, sessions over the
-    /// same, a few failed, questions with and without answers - then
-    /// <c>VACUUM (ANALYZE)</c>, so the planner has the statistics it would have
+    /// same, a few failed, questions with and without answers - then settles
+    /// its statistics, so the planner has the statistics it would have
     /// on a real one.
     /// </summary>
     private static async Task<string> SeedAsync()
@@ -100,10 +100,7 @@ public class ReportRangeIndexPlanTests
         db.Comments.AddRange(answers);
         await db.SaveChangesAsync();
 
-        await db.Database.OpenConnectionAsync();
-        await using var vacuum = db.Database.GetDbConnection().CreateCommand();
-        vacuum.CommandText = "VACUUM (ANALYZE)";
-        await vacuum.ExecuteNonQueryAsync();
+        await SettledStatistics.SettleAsync(db);
 
         return connectionString;
     }
