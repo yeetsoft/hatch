@@ -223,7 +223,7 @@ public static class Wip
     public const string WhyNoRunner = "no live runner can take it";
 
     /// <summary>Why a parked issue is parked: it has open children, and every one of them is parked.</summary>
-    public const string WhyChildren = "every open child is parked";
+    public const string WhyChildren = "every open child is exempt";
 
     /// <summary>
     /// What the live fleet declares, read once for a load: the runners that

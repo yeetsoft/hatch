@@ -23,7 +23,7 @@ const FLAGS = {
   isTerminal: { label: 'Done column' },
   isDeferred: {
     label: 'Deferred',
-    title: 'Parked work. Not drawn on the board and not dragged into - the issue page is the only way in.',
+    title: 'Shelved work. Not drawn on the board and not dragged into - the issue page is the only way in.',
   },
   isWip: { label: 'WIP', title: 'Whether a story, bug or epic here counts towards its limit above.' },
   expressSkips: {

@@ -844,7 +844,7 @@ There are nine, and a column carries whichever of them it needs.
   Ticking it also closes a [list's](lists-and-todos) todo standing in the column,
   and unticking it reopens that todo, whoever may see the list. Nothing is
   announced or filed for the todo: a list's work is not news.
-- **Deferred** — parked work. A Deferred column is not drawn on the board and
+- **Deferred** — shelved work. A Deferred column is not drawn on the board and
   has no drop target of its own, and the board's read sends none of its cards,
   since none is drawn; the issue page's status bar and the peek's
   status picker are the way in, and the one drag that reaches it is the dream

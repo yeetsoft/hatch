@@ -162,8 +162,8 @@ public sealed class BoardCommands(Cli cli)
     /// multiple of runners was reached and how much of the count is only claimed
     /// and not yet in, then which columns, then whether it is full or over. A
     /// slice with no limit prints nothing, and a board where no slice has a
-    /// limit prints no WIP line at all. Where work is parked, the line ends in
-    /// the count (" · 8 parked") and the issues follow it, one indented line
+    /// limit prints no WIP line at all. Where work is exempt, the line ends in
+    /// the count (" · 8 exempt") and the issues follow it, one indented line
     /// each with its key and why; the list can be shorter than the count. After them, one line per project at or
     /// over its decisions limit, naming what it owes; a project under its limit
     /// prints nothing.
@@ -188,7 +188,7 @@ public sealed class BoardCommands(Cli cli)
                     asides.Add($"{slice.ClaimedInbound} claimed on the way in");
                 var claimed = asides.Count > 0 ? $" ({string.Join(", ", asides)})" : "";
                 var state = slice.Load > limit ? " - over the limit" : slice.Load == limit ? " - full" : "";
-                var parked = slice.Parked > 0 ? $" · {slice.Parked} parked" : "";
+                var parked = slice.Parked > 0 ? $" · {slice.Parked} exempt" : "";
                 var line = $"WIP: {slice.Load} of {limit} {TypeWords.Plural(slice.Types)}{claimed} across {names}{state}{parked}";
                 return (slice.ParkedIssues ?? []).Select(p => $"  {p.Key}  {p.Why}").Prepend(line);
             })

@@ -525,10 +525,10 @@ only on the way in, a parenthetical follows the types, multiple first -
 `WIP: 24 of 30 stories and bugs (3 × 10 runners, 2 claimed on the way in) across ...`
 - and a plain number prints exactly as before. ` - full` or ` - over the limit` comes
 after the columns where that is so. Once any work is
-parked, the line ends in ` · <n> parked`, and one indented line follows for each
-parked issue, with its key and why it is parked. The list can be shorter than the
+exempt, the line ends in ` · <n> exempt`, and one indented line follows for each
+exempt issue, with its key and why it is exempt. The list can be shorter than the
 count, where a project is out of the key's sight. A slice with no limit prints
-nothing, parked or not.
+nothing, exempt or not.
 
 A project at or over its decisions limit gets one more line after the WIP lines,
 `DECISIONS: <KEY> owes <owed> of <limit> - answer <issue keys>; approve <issue keys>`:

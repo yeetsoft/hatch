@@ -259,7 +259,7 @@ public class WipControllerTests
 
         var result = await h.Wip.PutWip(new WipSectionRequest(StatusIds: [h.Shelved]), default);
 
-        Assert.Equal("\"shelved\" is deferred - parked work is never in progress", BadRequestValue(result.Result));
+        Assert.Equal("\"shelved\" is deferred - shelved work is never in progress", BadRequestValue(result.Result));
         Assert.Empty((await h.GetAsync()).StatusIds);
     }
 

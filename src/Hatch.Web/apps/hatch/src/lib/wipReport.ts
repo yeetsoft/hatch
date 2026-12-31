@@ -178,7 +178,7 @@ export function hoverLines(step: WipReportSliceStep, idleRunners: number): strin
       ? 'Limit: none'
       : `Limit: ${step.limit}${aside ? ` (${aside})` : ''}${step.atLimit ? ' - at the limit' : ''}`;
 
-  return [`Load: ${step.load}`, `Parked: ${step.parked}`, limit, `Idle runners: ${idleRunners}`];
+  return [`Load: ${step.load}`, `Exempt: ${step.parked}`, limit, `Idle runners: ${idleRunners}`];
 }
 
 /** Whether there is anything to draw: no slices, or no steps. */

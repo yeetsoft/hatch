@@ -46,20 +46,20 @@ high a multiple lets work pile up half done; too low leaves runners waiting on
 a slot. Watch how often the band reads *full*, and move it a step at a time.
 With no runner counted the limit is the multiple itself, so work can still come in.
 
-Parked work frees its slot too. An issue is parked when it is waiting on a person,
-or on a runner nobody has, so it cannot move however free the section is. A parked
+Exempt work frees its slot too. An issue is exempt when it is waiting on a person,
+or on a runner nobody has, so it cannot move however free the section is. An exempt
 issue is not counted in the load. Hatch checks five reasons in this order and names
 the first that applies: "it is human work", "held for a person", "an open question
-holds it", "no live runner can take it", and "every open child is parked".
-`hatch board` prints the count after the slice's line, with each parked issue and
+holds it", "no live runner can take it", and "every open child is exempt".
+`hatch board` prints the count after the slice's line, with each exempt issue and
 its reason beneath. Work a runner holds, or that has a runner anywhere under it,
-always keeps its place in the count. When an issue stops being parked, it counts
+always keeps its place in the count. When an issue stops being exempt, it counts
 again and may leave a slice over its limit. Nothing is moved back.
 
 The browser board's own band carries the same count, beside "on the way" in a
-limited slice's parenthetical - `(1 on the way, 8 parked)`. Once a slice has
-anything parked, hovering or focusing that parenthetical opens the same list
-as text: each parked issue as a link, its title and why, ending in a count of
+limited slice's parenthetical - `(1 on the way, 8 exempt)`. Once a slice has
+anything exempt, hovering or focusing that parenthetical opens the same list
+as text: each exempt issue as a link, its title and why, ending in a count of
 however many sit past what the reader may see.
 
 An epic also carries a limit of its own, over its direct stories and bugs — how
@@ -320,6 +320,6 @@ lies outside the scope is ignored, not rewritten. A scope of one project draws
 no control at all, since there is nothing to choose between.
 
 The **WIP** report draws this page's own meter over time instead: a block
-per slice, its load and what was parked beside the limit, and how many
+per slice, its load and what was exempt beside the limit, and how many
 runners sat idle, stepped across a window. It is house-wide and ignores a
 scope, unlike the reports above.
