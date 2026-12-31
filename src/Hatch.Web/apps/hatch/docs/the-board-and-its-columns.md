@@ -58,8 +58,8 @@ priority tier (see [Rank and ordering](issues#rank-and-ordering) and
 [Priority](issues#priority)) — and, before that, by the level of the project
 it sits in: an expedited project's cards float above every other project's in
 each column, a low project's sink below every normal project's, and a paused
-project's sink below those. On a desktop window a paused card leaves its column
-altogether, for [the Parking Lot](#the-parking-lot) under it. Inside its own priority
+project's sink below those. A paused card leaves its column altogether, for
+[the Parking Lot](#the-parking-lot) under the board. Inside its own priority
 the card of the issue that fixes a failing trunk goes first, ahead of rank;
 an expedited card still goes before it, and its priority is not changed or
 shown differently. Once the trunk passes, rank decides again.
@@ -309,8 +309,13 @@ or pressing **Show it on the board** for one in the work queue or the merge
 trains, opens the lot and rings the card. Moving a parent to a done or deferred
 column lists its parked children with the rest, whether the lot is open or not.
 
-A phone's stacked board has no Parking Lot: a parked card stays in its column,
-faded, with a `⏸`.
+A phone's stacked board draws the lot as one more section after the last
+column, not as a strip. Its head reads **Parking Lot** and how many are parked,
+and it is closed until it is pressed. Open, the cards are grouped under the dot,
+name and count of each column that has any, and a tap on a card opens the issue.
+A group with more cards than the page loads has **Show all**. It stays open
+through **Back** and follows the filters and the console as the strip does. The
+**Full board** on a phone draws the strip and cells.
 
 ## Narrowing the board
 
