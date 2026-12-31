@@ -283,7 +283,9 @@ An issue that a [climb](readiness#climbs) filed has a *Filed for* line naming
 its area and level, with the area's name linking to that area on Portfolio.
 
 **Plan** draws its own meter from this same rollup, one row per epic in the
-house. An epic under an epic of another project is drawn inside it, with its
+house, per ambition, and per work ticket that has children. A work ticket with
+no children has no row. It counts in the total of what it is under, or in
+**Under no epic**. An epic under an epic of another project is drawn inside it, with its
 project key beside its own. Narrowed to one project, an epic whose parent is
 elsewhere is drawn as a root of its own, with a line saying what it is part
 of, or only that it is part of work outside your scope. Where a reader's

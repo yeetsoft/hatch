@@ -1949,7 +1949,7 @@ the `blocks:` line of `hatch show` read as they did before.
 | GET | `/search` | Full-text search across title, previous titles, description, comments and work log, paged; `q` is words or, where it is one, an [HQL](hql) query, which can name `assignee` and `creator`, and `me` for the caller, and ask `contribution is empty`, `contribution is not empty`, `question is empty` or `question is not empty` |
 | GET | `/search.csv` | The same search as `/search`, every match rather than a page, as `issues-<yyyy-MM-dd>.csv` for the UTC day: UTF-8 with a byte-order mark, a header row, CRLF line ends, RFC 4180 quoting, typed `text/csv; charset=utf-8`. Takes what `/search` takes, less `limit` and `offset`, which are not read: one that is given, even a bad one, changes nothing. Rows in `/search`'s own order, no cap. Columns: `key, type, title, status, project, created, closed, matched, parentKey, assignee, priority, ready, due, updated`; `status` is the column's name, dates are instants like `2026-12-17T09:30:00Z` (empty for `closed`, `ready` and `due` where the issue has none), `matched` is the hit's flags joined by a space and empty without words, `assignee` is the name the card shows and `priority` the level it shows; a `title` or `assignee` beginning `=`, `+`, `-` or `@` gets a leading `'`. Open to a key |
 | GET | `/go-to` | The first issues a typed number, key, whole key or title words name, quickly at any size of board |
-| GET | `/plan` | Every epic's and ambition's rollup, the Plan page's one request; a tree may cross projects |
+| GET | `/plan` | The rollup of every epic, ambition and work ticket with children, the Plan page's one request; a tree may cross projects |
 | GET | `/plan/{key}` | One issue's rollup and its children's, a child in another project included |
 | GET | `/ambitions` | Every ambition with its stage, its capabilities counted four ways, the epics open under it, a summary of its description, the hold questions waiting under it and its budget, grouped by stage; takes a repeatable `projectId`, or narrows to one ambition's `key` |
 | GET | `/ambitions/changes` | What changed under the caller's ambitions since an instant: capabilities that now hold, epics carved, decisions made without a person, hold questions still open; takes `since` and a repeatable `projectId` |
@@ -1993,8 +1993,11 @@ optional, repeatable `projectId`; with none, an epic under an epic of another
 project is nested under it, and with one, an epic whose parent is outside the
 answer is a root, its card carrying `parentKey` or `parentBeyondScope`, and
 `childBeyondScope` where its tree goes on past the reader's scope. `/plan`
-roots on parentless epics and ambitions; an ambition comes back among the
-roots with its epics as entries beneath it, and never under `loose`.
+lists epics, ambitions and `work` tickets that have children, each as an entry
+beneath the nearest listed one above it; an ambition comes back among the
+roots with its epics as entries beneath it, and never under `loose`. A `work`
+ticket with no children is never an entry. Each leaf counts in one root's
+rollup or in `loose`, never both.
 `/assignees` takes nothing, and answers an
 `AssigneeDirectoryDto(Me?, Assignees)`. `docs/hatch-planning.md` has the
 plan's arithmetic in full.

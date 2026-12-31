@@ -16032,6 +16032,11 @@ The board shows every card, which is the one thing it cannot do: say which of
 the running projects is nearest the line. `GET /api/plan` and
 `/api/plan/{key}` answer that, and the **Plan** page draws it.
 
+The plan lists epics, ambitions and `work` tickets that have children, each
+drawn inside the nearest listed ticket above it. A `work` ticket with no
+children is never listed: it counts in the total of what it is under, or in
+**Under no epic**.
+
 **The unit is the leaf, and every leaf weighs the same.** A subtree's total is
 the histogram of its leaf descendants by status; an issue with no children
 counts as itself, one leaf in its own column. The alternative on the table was

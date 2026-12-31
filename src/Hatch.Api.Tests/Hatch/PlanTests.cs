@@ -190,6 +190,111 @@ public class PlanTests
         Assert.Null(nested.Issue.PriorityFrom);
     }
 
+    // ---- Work tickets ----
+
+    [Fact]
+    public async Task AWorkTree_IsDrawnOnceAtEachLevel()
+    {
+        var h = await NewAsync();
+        var outer = await h.FileAsync("work", "the programme", h.Todo);
+        var middle = await h.FileAsync("work", "one phase of it", h.Todo, parentId: outer.Id);
+        var inner = await h.FileAsync("work", "one part of the phase", h.Todo, parentId: middle.Id);
+        await h.FileAsync("work", "the work itself", h.Done, parentId: inner.Id);
+
+        var plan = Value(await h.Plan.GetPlan(null, default));
+
+        var top = Assert.Single(plan.Epics);
+        Assert.Equal(h.Key(outer), top.Issue.Key);
+        Assert.Equal("work", top.Issue.Type);
+        Assert.False(top.IsLeaf);
+        var second = Assert.Single(top.Children);
+        Assert.Equal(h.Key(middle), second.Issue.Key);
+        Assert.Equal(h.Key(outer), second.Issue.ParentKey);
+        var third = Assert.Single(second.Children);
+        Assert.Equal(h.Key(inner), third.Issue.Key);
+        Assert.Empty(third.Children);
+        Assert.Equal(1, top.Rollup.Leaves);
+        Assert.Equal(1, third.Rollup.Done);
+        Assert.Equal(0, plan.Loose.Leaves);
+    }
+
+    [Fact]
+    public async Task AWorkTreeUnderAnEpic_IsDrawnInsideItAndNotAtTheTop()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic", h.Todo);
+        var story = await h.FileAsync("story", "between them", h.Todo, parentId: epic.Id);
+        var work = await h.FileAsync("work", "broken down", h.Todo, parentId: story.Id);
+        await h.FileAsync("task", "a", h.Todo, parentId: work.Id);
+
+        var top = Assert.Single(Value(await h.Plan.GetPlan(null, default)).Epics);
+
+        Assert.Equal(h.Key(epic), top.Issue.Key);
+        Assert.Equal(h.Key(work), Assert.Single(top.Children).Issue.Key);
+    }
+
+    [Fact]
+    public async Task AChildlessWorkTicket_IsNeverARow_AndCountsWhereItHangs()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic", h.Todo);
+        await h.FileAsync("work", "under the epic", h.Done, parentId: epic.Id);
+        await h.FileAsync("work", "on its own", h.Review);
+
+        var plan = Value(await h.Plan.GetPlan(null, default));
+
+        var top = Assert.Single(plan.Epics);
+        Assert.Equal(h.Key(epic), top.Issue.Key);
+        Assert.Empty(top.Children);
+        Assert.Equal(1, top.Rollup.Leaves);
+        Assert.Equal(1, top.Rollup.Done);
+        Assert.Equal(1, plan.Loose.Leaves);
+        Assert.Equal(new Dictionary<int, int> { [h.Review] = 1 }, Counts(plan.Loose));
+    }
+
+    [Fact]
+    public async Task EveryLeaf_IsCountedOnceAcrossTheRowsAndLoose()
+    {
+        var h = await NewAsync();
+
+        var epic = await h.FileAsync("epic", "the epic", h.Todo);
+        var inside = await h.FileAsync("work", "a tree inside it", h.Todo, parentId: epic.Id);
+        await h.FileAsync("task", "a", h.Todo, parentId: inside.Id);
+
+        var work = await h.FileAsync("work", "a tree of its own", h.Todo);
+        await h.FileAsync("work", "b", h.Todo, parentId: work.Id);
+
+        var orphan = await h.FileAsync("story", "nobody parented it", h.Todo);
+        var buried = await h.FileAsync("work", "a tree under the orphan", h.Todo, parentId: orphan.Id);
+        await h.FileAsync("task", "c", h.Todo, parentId: buried.Id);
+        await h.FileAsync("work", "d, on its own", h.Todo);
+
+        var plan = Value(await h.Plan.GetPlan(null, default));
+
+        // Two roots, and the tree under the parentless story is not a third.
+        Assert.Equal([h.Key(epic), h.Key(work)], plan.Epics.Select(e => e.Issue.Key));
+        Assert.Equal(1, plan.Epics[0].Rollup.Leaves);
+        Assert.Equal(1, plan.Epics[1].Rollup.Leaves);
+        Assert.Equal(2, plan.Loose.Leaves);
+        Assert.Equal(4, plan.Epics.Sum(e => e.Rollup.Leaves) + plan.Loose.Leaves);
+    }
+
+    [Fact]
+    public async Task AReaderWhoCannotSeeTheChildsProject_StillGetsTheWorkTicketAsARow()
+    {
+        var h = await NewAsync();
+        var work = await h.FileAsync("work", "goes on elsewhere", h.Todo);
+        await h.FileAsync("task", "in OPS", h.Todo, parentId: work.Id, project: h.Other);
+
+        var plan = Value(await h.PlanFor(h.ProjectId).GetPlan(null, default));
+
+        var top = Assert.Single(plan.Epics);
+        Assert.Equal(h.Key(work), top.Issue.Key);
+        Assert.True(top.Issue.ChildBeyondScope);
+        Assert.Empty(top.Children);
+        Assert.Equal(0, plan.Loose.Leaves);
+    }
+
     // ---- What hangs under no epic ----
 
     [Fact]
