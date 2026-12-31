@@ -280,8 +280,7 @@ build reads until a later pull request, after the old build is gone, removes it.
 
 ### Notes
 
-- The job's Postgres is the `api` job's: `postgres:18`, pulled anonymously, so
-  the Docker Hub rate limit (known failure #30) can fail it before any check
-  runs. Re-run the job.
+- The job's Postgres is the `api` job's: the same pinned `mirror.gcr.io`
+  digest.
 - It adds nothing to `.hatch/dependencies.json`: the script is a single-file C#
   app, and Npgsql is a package the build already restores.

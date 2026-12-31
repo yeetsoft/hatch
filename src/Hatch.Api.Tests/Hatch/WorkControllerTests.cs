@@ -1461,6 +1461,119 @@ public class WorkControllerTests
         Assert.Null(work.ChatOrigin);
     }
 
+    // ---- What a split took away ----
+
+    private static Task SplitAwayAsync(
+        Harness h, EfHatchIssue issue, string[] moved, string[]? shared = null, string epic = "AER-40",
+        string question = "which processor?", string role = "original", DateTimeOffset? at = null) =>
+        h.LogEventAsync(
+            issue, EfHatchIssueEvent.SplitOff,
+            new { role, from = Key(issue), to = epic, question, epic, moved, shared = shared ?? [] },
+            at ?? Now.AddHours(-1));
+
+    [Fact]
+    public async Task Work_SplitOff_SaysWhatEachSplitTookAway_OldestFirst()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "payments", h.InProgress);
+        await h.FileAsync("story", "done", h.Done, parentId: epic.Id);
+        await SplitAwayAsync(h, epic, ["AER-9"], epic: "AER-50", question: "which bank?", at: Now.AddHours(-1));
+        await SplitAwayAsync(h, epic, ["AER-7", "AER-8"], ["AER-7"], at: Now.AddDays(-1));
+
+        var work = Value(await h.Work.GetWork(Key(epic), null, default));
+
+        Assert.Collection(
+            work.SplitOff!,
+            first =>
+            {
+                Assert.Equal((Now.AddDays(-1), "which processor?", "AER-40", 0), (first.On, first.Question, first.NewKey, first.Hidden));
+                Assert.Equal(["AER-7", "AER-8"], first.Moved);
+                Assert.Equal(["AER-7"], first.Shared);
+            },
+            second =>
+            {
+                Assert.Equal((Now.AddHours(-1), "which bank?", "AER-50"), (second.On, second.Question, second.NewKey));
+                Assert.Equal(["AER-9"], second.Moved);
+                Assert.Empty(second.Shared);
+            });
+    }
+
+    /// <summary>A breakdown sent back: the ticket stands left of where code is written.</summary>
+    [Fact]
+    public async Task Work_SplitOff_ATicketLeftOfImplementation_IsToldToo()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.Todo);
+        await SplitAwayAsync(h, story, ["AER-7"], role: "cut");
+
+        Assert.Equal(["AER-7"], Assert.Single(Value(await h.Work.GetWork(Key(story), null, default)).SplitOff!).Moved);
+    }
+
+    /// <summary>The roles that took nothing off the ticket: the new epic, a second story, a ticket that moved, a whole park.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("new")]
+    [InlineData("second")]
+    [InlineData("moved")]
+    [InlineData("original")]
+    public async Task Work_SplitOff_ATicketNothingLeft_CarriesNone(string? role)
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        if (role is not null)
+            await h.LogEventAsync(story, EfHatchIssueEvent.SplitOff, new { role, from = "AER-1", to = "AER-40" }, Now);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(story), null, default)).SplitOff);
+    }
+
+    [Fact]
+    public async Task Work_SplitOff_AHop_CarriesNone()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        var task = await h.FileAsync("task", "planned by its story", h.Todo, parentId: story.Id);
+        await SplitAwayAsync(h, task, ["AER-7"], role: "cut");
+        await h.TickParentPullsAsync(h.Todo);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.True(work.Hop);
+        Assert.Null(work.SplitOff);
+    }
+
+    [Fact]
+    public async Task Work_SplitOff_ATicketThatMovedBack_IsDropped_AndASplitWithNothingLeftGoes()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "payments", h.InProgress);
+        var back = await h.FileAsync("story", "came back", h.Done, parentId: epic.Id);
+        await SplitAwayAsync(h, epic, [Key(back), "AER-8"], [Key(back)]);
+        await SplitAwayAsync(h, epic, [Key(back)], at: Now);
+
+        var split = Assert.Single(Value(await h.Work.GetWork(Key(epic), null, default)).SplitOff!);
+
+        Assert.Equal(["AER-8"], split.Moved);
+        Assert.Empty(split.Shared);
+        Assert.Equal(0, split.Hidden);
+    }
+
+    [Fact]
+    public async Task Work_SplitOff_ATicketTheCallerCannotSee_IsOnlyCounted()
+    {
+        var scope = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext()));
+        var h = await NewAsync(scope: scope);
+        await h.AddProjectAsync("BBB");
+        var epic = await h.FileAsync("epic", "payments", h.InProgress);
+        await SplitAwayAsync(h, epic, ["AER-7", "BBB-8", "BBB-9"], ["BBB-8"]);
+        scope.Current = new VisibleProjects(false, new HashSet<int> { h.ProjectId });
+
+        var split = Assert.Single(Value(await h.Work.GetWork(Key(epic), null, default)).SplitOff!);
+
+        Assert.Equal(["AER-7"], split.Moved);
+        Assert.Empty(split.Shared);
+        Assert.Equal(2, split.Hidden);
+    }
+
     // ---- The area and level a climb filed a ticket for ----
 
     [Fact]
@@ -22596,10 +22709,11 @@ public class WorkControllerTests
     /// three playbook rows these tests reason about - a type-specific one, a
     /// catch-all beside it, and one for the column further right.
     /// </summary>
-    private static async Task<Harness> NewAsync(string publicBaseUrl = "", IssueClaims? claims = null, ISiteSettingsService? siteSettings = null)
+    private static async Task<Harness> NewAsync(
+        string publicBaseUrl = "", IssueClaims? claims = null, ISiteSettingsService? siteSettings = null, RequestScope? scope = null)
     {
         var db = new HatchContext(
-            new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+            new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options, scope);
 
         var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
         var inbox = new EfHatchStatus { Name = "inbox", SortOrder = 10 };

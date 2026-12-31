@@ -2439,7 +2439,13 @@ public class WorkController(
             : hopKind == HopKinds.SendBack && issue.Type == "ambition" ? idleShaping
             : to;
         var letGo = await LetGo.ForIssueAsync(db, issue.Id, ct);
-        var sentBack = await SentBack.ForIssueAsync(db, issue.Id, ct);
+        // The trail, read once for the send-back and for what a split took away.
+        var trail = await db.IssueEvents.AsNoTracking()
+            .Where(e => e.IssueId == issue.Id)
+            .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
+            .Select(e => new { e.Kind, e.Payload, e.At })
+            .ToListAsync(ct);
+        var sentBack = SentBack.From(trail.Select(e => (e.Kind, e.Payload)));
         var requirement = has.Judged ? await _dispatch.DependencyRequirementAsync(issue.Project!, ct) : null;
         var drivers = keys is not null
             ? await runners.ProjectDriversAsync(db, keys, claimed.Now, ct)
@@ -2588,7 +2594,11 @@ public class WorkController(
                 ? new WorkChatOriginDto(chatProvider, issue.ChatChannelName)
                 : null,
             issue.Project!.KeysPickModels,
-            climb);
+            climb,
+            // What left this ticket in a split. Not on a hop: no session is spawned for one.
+            hopped ? null : await SplitOffRead.ForAsync(
+                db, trail.Select(e => (e.Kind, e.Payload, e.At)),
+                childCards.Select(c => c.Key).ToHashSet(StringComparer.Ordinal), ct));
     }
 
     /// <summary>

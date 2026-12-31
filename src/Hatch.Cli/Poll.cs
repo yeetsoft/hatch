@@ -41,7 +41,9 @@ namespace Hatch.Cli;
 /// <c>none</c> is asked again every interval for <see cref="NoneWindow"/> after
 /// the board first heard about the sha, because a push's checks take a few
 /// seconds to appear and a <c>none</c> straight after one is usually premature;
-/// past it a review row stops costing two <c>gh</c> calls an interval. A row in
+/// past it a review row is read again only once per <see cref="ConcludedNoneInterval"/>,
+/// counted from the board's own <c>CheckedAt</c> so that runners share it, because
+/// a build can start late and a <c>none</c> kept for good would hide it. A row in
 /// the merges column is held to a stricter rule, because a build can start at any
 /// time and a held row waits on it: it counts that window from when the pull
 /// request reached the sha (the later of that and the board first hearing of it),
@@ -78,8 +80,11 @@ namespace Hatch.Cli;
 /// </remarks>
 public sealed class Poll
 {
-    /// <summary>How long a sha that reads <c>none</c> is asked about again, counted from when the board first heard about it.</summary>
+    /// <summary>How long a sha that reads <c>none</c> is asked about at every poll, counted from when the board first heard about it. Past it, <see cref="ConcludedNoneInterval"/> applies.</summary>
     public static readonly TimeSpan NoneWindow = TimeSpan.FromMinutes(10);
+
+    /// <summary>How often a review row's, or the trunk's, <c>none</c> is read again once it is past <see cref="NoneWindow"/>, counted from when the board last took a reading, so runners share it and a restarted one does not ask at once.</summary>
+    public static readonly TimeSpan ConcludedNoneInterval = TimeSpan.FromMinutes(15);
 
     /// <summary>How often a merging row's <c>none</c> is read again once it is past <see cref="NoneWindow"/>, because a build can start at any time.</summary>
     public static readonly TimeSpan HeldNoneInterval = TimeSpan.FromMinutes(5);
@@ -104,6 +109,7 @@ public sealed class Poll
     private readonly Dictionary<(string Path, string Key), string> _seenLanding = [];
     private readonly Dictionary<string, string> _seenTrunk = [];
     private readonly Dictionary<string, (string Sha, DateTimeOffset At)> _failedAt = [];
+    private readonly Dictionary<string, (string Sha, DateTimeOffset At)> _noneTrunkAt = [];
     private readonly Dictionary<string, string> _seenPlaybookFile = [];
     private readonly Dictionary<string, string> _seenDependencyFile = [];
     private readonly Dictionary<string, string> _seenChangelogFile = [];
@@ -449,13 +455,16 @@ public sealed class Poll
                 var memory = (path, target.Key);
                 if (_seenBuild.TryGetValue(memory, out var seen) && seen == sha) continue;
 
-                // A none past its window: final for a review row, but a row
-                // that is merging is read again once per interval, and at once
-                // if the pull request names another head.
+                // A none past its window: a review row reads it again once per
+                // ConcludedNoneInterval; a row that is merging, once per
+                // HeldNoneInterval, and at once if the pull request names another head.
                 if (_noneAt.TryGetValue(memory, out var none) && none.Sha == sha)
                 {
-                    if (!target.Merging) continue;
-                    if (now - none.At < HeldNoneInterval && !HeadDiffers(target, sha)) continue;
+                    if (!target.Merging)
+                    {
+                        if (now - none.At < ConcludedNoneInterval) continue;
+                    }
+                    else if (now - none.At < HeldNoneInterval && !HeadDiffers(target, sha)) continue;
                 }
 
                 if (target.StoredBuild is { } storedBuild && storedBuild.Sha == sha)
@@ -466,11 +475,14 @@ public sealed class Poll
                         continue;
                     }
 
-                    // A stored none vouches only for a review row; for a merging
-                    // row it is read once, and then held to the interval.
-                    if (!target.Merging && Concluded(storedBuild, target, sha))
+                    // A stored none vouches for a review row only while the board's
+                    // own reading is younger than the interval, so a second or a
+                    // restarted runner does not ask inside it; for a merging row
+                    // it is read once, and then held to its interval.
+                    if (!target.Merging && Concluded(storedBuild, target, sha)
+                        && now - storedBuild.CheckedAt < ConcludedNoneInterval)
                     {
-                        _noneAt[memory] = (sha, now);
+                        _noneAt[memory] = (sha, storedBuild.CheckedAt);
                         continue;
                     }
                 }
@@ -600,11 +612,20 @@ public sealed class Poll
                 if (_failedAt.TryGetValue(checkout.Path, out var failedRead) && failedRead.Sha == sha
                     && now - failedRead.At < FailedTrunkInterval) continue;
 
+                // A none past its window is read again once per interval.
+                if (_noneTrunkAt.TryGetValue(checkout.Path, out var noneRead) && noneRead.Sha == sha
+                    && now - noneRead.At < ConcludedNoneInterval) continue;
+
                 var matched = stored.FirstOrDefault(t => t.Remote == checkout.Remote && t.Trunk == heads.Trunk);
 
-                if (VouchesTrunk(matched, sha))
+                if (VouchesTrunk(matched, sha, now))
                 {
-                    _seenTrunk[checkout.Path] = sha;
+                    if (matched!.Verdict == BuildVerdicts.Passed)
+                    {
+                        _seenTrunk[checkout.Path] = sha;
+                        _noneTrunkAt.Remove(checkout.Path);
+                    }
+                    else _noneTrunkAt[checkout.Path] = (sha, matched.CheckedAt);
                     continue;
                 }
 
@@ -669,12 +690,27 @@ public sealed class Poll
                 var concluded = kept is not null
                     ? ConcludedTrunk(kept)
                     : read.Verdict is BuildVerdicts.Passed or BuildVerdicts.Failed;
-                if (!concluded) _failedAt.Remove(checkout.Path);
-                else if ((kept?.Verdict ?? read.Verdict) == BuildVerdicts.Failed) _failedAt[checkout.Path] = (sha, now);
+                var verdict = kept?.Verdict ?? read.Verdict;
+                if (!concluded)
+                {
+                    _failedAt.Remove(checkout.Path);
+                    _noneTrunkAt.Remove(checkout.Path);
+                }
+                else if (verdict == BuildVerdicts.Failed)
+                {
+                    _failedAt[checkout.Path] = (sha, now);
+                    _noneTrunkAt.Remove(checkout.Path);
+                }
+                else if (verdict == BuildVerdicts.None)
+                {
+                    _noneTrunkAt[checkout.Path] = (sha, now);
+                    _failedAt.Remove(checkout.Path);
+                }
                 else
                 {
                     _seenTrunk[checkout.Path] = sha;
                     _failedAt.Remove(checkout.Path);
+                    _noneTrunkAt.Remove(checkout.Path);
                 }
 
                 if (reran)
@@ -1044,9 +1080,11 @@ public sealed class Poll
     /// <summary>The first 7 characters of a sha, for a terminal line - unchanged where it is shorter.</summary>
     private static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
 
-    /// <summary>The trunk equivalent of the build half's vouching: <c>passed</c>, and <c>none</c> past its window. A stored <c>failed</c> vouches for nothing, because it is read again every <see cref="FailedTrunkInterval"/>.</summary>
-    private static bool VouchesTrunk(TrunkBuildDto? stored, string sha) =>
-        stored is not null && stored.Sha == sha && stored.Verdict != BuildVerdicts.Failed && ConcludedTrunk(stored);
+    /// <summary>The trunk equivalent of the build half's vouching: <c>passed</c>, and <c>none</c> past its window while the board's reading is younger than <see cref="ConcludedNoneInterval"/>. A stored <c>failed</c> vouches for nothing, because it is read again every <see cref="FailedTrunkInterval"/>.</summary>
+    private static bool VouchesTrunk(TrunkBuildDto? stored, string sha, DateTimeOffset now) =>
+        stored is not null && stored.Sha == sha && ConcludedTrunk(stored)
+        && (stored.Verdict == BuildVerdicts.Passed
+            || (stored.Verdict == BuildVerdicts.None && now - stored.CheckedAt < ConcludedNoneInterval));
 
     /// <summary>The trunk equivalent of <see cref="Concluded"/>.</summary>
     private static bool ConcludedTrunk(TrunkBuildDto check) => check.Verdict switch

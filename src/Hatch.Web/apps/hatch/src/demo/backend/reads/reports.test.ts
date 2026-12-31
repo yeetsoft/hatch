@@ -677,6 +677,38 @@ describe('GET /api/reports/decisions', () => {
     ]);
   });
 
+  it('counts the asked questions by reason, five reasons then none, adding up to asked', async () => {
+    const state = {
+      ...decisionsState,
+      questions: [
+        { ...questionOf(1, 'D-1', 3 * DAY), reason: 'money' },
+        { ...questionOf(2, 'D-1', 2 * DAY), reason: 'money' },
+        { ...questionOf(3, 'D-1', 1 * DAY), reason: 'person-only' },
+        questionOf(4, 'D-1', 1 * DAY),
+        { ...questionOf(5, 'D-1', 30 * DAY), reason: 'user-sees' },
+      ],
+    } as unknown as DemoState;
+
+    const { body } = await readFrom<DecisionsOwed>(state, '/api/reports/decisions');
+
+    for (const row of [body.board, body.projects[0]]) {
+      expect(row.window.reasons.map((r) => r.reason)).toEqual(['user-sees', 'money', 'privacy-law', 'hard-to-undo', 'person-only', null]);
+      expect(row.window.reasons.map((r) => r.count)).toEqual([0, 2, 0, 0, 1, 1]);
+      expect(row.window.reasons.reduce((sum, r) => sum + r.count, 0)).toBe(row.window.asked);
+    }
+  });
+
+  it('counts the sample\u2019s questions by reason, with at least one that gave none', async () => {
+    const { body } = await readFrom<DecisionsOwed>(createDemoState(NOW), '/api/reports/decisions');
+    const { asked, reasons } = body.board.window;
+
+    expect(reasons).toHaveLength(6);
+    expect(reasons.reduce((sum, r) => sum + r.count, 0)).toBe(asked);
+    expect(asked).toBeGreaterThan(0);
+    expect(reasons[5]).toEqual({ reason: null, count: expect.any(Number) });
+    expect(reasons[5].count).toBeGreaterThanOrEqual(1);
+  });
+
   it('counts what was settled in the window, and how many of those were overturned', async () => {
     const settled = (id: number, settledAgo: number, overturnedAgo: number | null) => ({
       ...questionOf(id, 'D-1', settledAgo + HOUR),

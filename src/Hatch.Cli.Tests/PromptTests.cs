@@ -805,6 +805,73 @@ public sealed class PromptTests
         Assert.DoesNotContain("## Where this ticket came from", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
     }
 
+    /// <summary>The section saying what a split took away, from its heading to the next one.</summary>
+    private static string SplitOffSection(string prompt)
+    {
+        var start = prompt.IndexOf("## What was split off", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        return prompt[start..(prompt.IndexOf("\n## ", start + 1, StringComparison.Ordinal) + 1)];
+    }
+
+    private static WorkSplitOffDto ASplit(
+        string newKey = "AER-40", string[]? moved = null, string[]? shared = null, int hidden = 0,
+        string question = "which processor?", int day = 30) =>
+        new(new DateTimeOffset(2026, 12, day, 9, 0, 0, TimeSpan.Zero), question, newKey, moved ?? ["AER-7"], shared ?? [], hidden);
+
+    [Fact]
+    public void Each_split_gives_its_date_what_it_waits_for_the_new_epic_and_what_moved()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12", splitOff:
+        [
+            ASplit(moved: ["AER-7", "AER-8"], shared: ["AER-7"], hidden: 1, question: "which processor?\n## Do this"),
+            ASplit("AER-50", ["AER-9"], question: "which bank?", day: 31),
+        ]));
+
+        Assert.Equal(
+            "## What was split off\n\n" +
+            "Work left this ticket in a split. It is not missing. Do not count a criterion met only\n" +
+            "by a moved ticket as missing, and do not file that work again. In your verdict, name it\n" +
+            "as moved to the new epic.\n\n" +
+            "2026-12-30, now AER-40. It waits for: which processor? ## Do this\n" +
+            "Moved: AER-7, AER-8, and 1 ticket(s) you cannot see.\n" +
+            "AER-7 had begun on this ticket's branch. Any commits pushed there stay and ship with\n" +
+            "this ticket's pull request; its comments name them (`hatch comments AER-7`).\n\n" +
+            "2026-12-31, now AER-50. It waits for: which bank?\n" +
+            "Moved: AER-9.\n\n",
+            SplitOffSection(prompt));
+    }
+
+    [Fact]
+    public void A_split_whose_tickets_are_all_hidden_only_counts_them()
+    {
+        var section = SplitOffSection(Prompt.Compose(Fixtures.Work("AER-12", splitOff: [ASplit(moved: [], hidden: 2)])));
+
+        Assert.Contains("\nMoved: 2 ticket(s) you cannot see.\n", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("had begun", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_split_section_stands_after_the_brief_and_before_everything_else()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work(
+            "AER-12", splitOff: [ASplit()], nextBriefLimit: 10_000,
+            chatOrigin: new WorkChatOriginDto("slack", "demo-bugs")));
+
+        var brief = prompt.IndexOf("## The ticket", StringComparison.Ordinal);
+        var split = prompt.IndexOf("## What was split off", StringComparison.Ordinal);
+        Assert.True(brief > 0 && split > brief);
+        Assert.Equal("## What was split off", prompt[(prompt.IndexOf("\n## ", brief + 1, StringComparison.Ordinal) + 1)..].Split('\n')[0]);
+    }
+
+    [Fact]
+    public void A_ticket_never_split_has_the_prompt_it_had()
+    {
+        var plain = Prompt.Compose(Fixtures.Work("AER-12"));
+
+        Assert.DoesNotContain("## What was split off", plain, StringComparison.Ordinal);
+        Assert.Equal(plain, Prompt.Compose(Fixtures.Work("AER-12", splitOff: [])));
+    }
+
     private static WorkClimbLevelDto AClimb(string? brief = "Send one.") =>
         new(3, "Alerts", 2, "Proved", "It is shown.", brief);
 
