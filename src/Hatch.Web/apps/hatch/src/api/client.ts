@@ -1748,6 +1748,8 @@ export interface CumulativeFlowQuery {
   /** Narrows the read to these projects' issues; every project when null,
       undefined or empty. */
   project?: string[] | null;
+  /** Counts only tickets of this category: `feature`, `bug` or `none`. */
+  category?: string | null;
 }
 
 /** How much work came back, per project and for the board, over a window and
@@ -1843,6 +1845,8 @@ export interface TimeSplitQuery {
   projectId?: number[] | null;
   /** Counts only tickets of this board type. */
   type?: string | null;
+  /** Counts only tickets of this category: `feature`, `bug` or `none`. */
+  category?: string | null;
 }
 
 /** The board's health over a window, from `GET /api/board/health`. `window` and

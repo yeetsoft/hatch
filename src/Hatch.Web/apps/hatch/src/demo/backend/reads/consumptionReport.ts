@@ -5,6 +5,7 @@ import type { ConsumptionReport, ConsumptionRow, ConsumptionSort, Issue, IssueTy
 import { ISSUE_TYPES } from '../../../types';
 import { countOf, numbersOf } from '../filters';
 import { get, json, type Route, type RouteContext } from '../router';
+import { categoryAsked, inCategory } from './categoryFilter';
 import { childIndexOf, subtreeOf } from './rollup';
 import { historyOf } from './workLog';
 import { allSessions, inRange, rangeOf, spanOf, totalsOf, type LoggedSession } from './workLogRange';
@@ -43,10 +44,13 @@ function reportOf(ctx: RouteContext): ConsumptionReport {
   const sort = sortOf(query.get('sort'));
   const statusIds = numbersOf(query, 'statusId');
   const projectIds = numbersOf(query, 'projectId');
+  const category = categoryAsked(query);
   const limit = Math.min(MOST_ROWS, Math.max(1, countOf(query, 'limit', DEFAULT_LIMIT)));
 
   const index = childIndexOf(state);
-  const sessions = allSessions(state).filter((session) => inRange(session, range));
+  const sessions = allSessions(state).filter(
+    (session) => inRange(session, range) && inCategory(session.issue, category),
+  );
   const sessionsBelow = (issue: Issue): LoggedSession[] => {
     const keys = new Set(subtreeOf(index, issue).map((below) => below.key));
     return sessions.filter((session) => keys.has(session.issue.key));

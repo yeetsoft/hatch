@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { CumulativeFlowBody } from './CumulativeFlowPage';
 import { ProjectsFacet } from '../components/ProjectsFacet';
 import type { ColourBy } from '../lib/cumulativeFlow';
+import { resolveCategory, withCategory } from '../lib/reportCategory';
 import { reportProjects } from '../lib/timeline';
 import type { CumulativeFlow, Project, Status } from '../types';
 
@@ -39,6 +40,17 @@ const render = (data: CumulativeFlow | null, by: ColourBy = 'column'): string =>
       onFrame={() => {}}
     />,
   );
+
+describe('the category in the address', () => {
+  it('is kept beside the other choices, and Any writes nothing', () => {
+    const chosen = withCategory(new URLSearchParams('by=project&project=HA'), 'feature');
+
+    expect(chosen.get('category')).toBe('feature');
+    expect(chosen.getAll('project')).toEqual(['HA']);
+    expect(resolveCategory(chosen)).toBe('feature');
+    expect(withCategory(chosen, null).has('category')).toBe(false);
+  });
+});
 
 describe('CumulativeFlowBody', () => {
   it('draws the chart when there is work on the board, with no footnote at zero', () => {

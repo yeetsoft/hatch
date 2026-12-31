@@ -6,6 +6,7 @@ import { numbersOf } from '../filters';
 import { get, json, type Route } from '../router';
 import type { DemoState } from '../state';
 import { columnsOf } from './columns';
+import { categoryAsked, inCategory } from './categoryFilter';
 import { childIndexOf, type ChildIndex } from './rollup';
 import { activeColumns, allStaysOf, holds, numberOfKey, type Stay } from './stays';
 
@@ -149,7 +150,8 @@ function cumulativeFlowOf(state: DemoState, query: URLSearchParams): CumulativeF
     .filter((status) => !status.isDeferred)
     .map((status) => status.id);
 
-  const scoped = state.issues.filter((issue) => projects.includes(issue.projectKey));
+  const category = categoryAsked(query);
+  const scoped = state.issues.filter((issue) => projects.includes(issue.projectKey) && inCategory(issue, category));
   const empty: CumulativeFlow = { from: iso(asked), to: iso(end), stepMinutes: LADDER[0], columns, projects, points: [], unresolved: 0 };
   if (scoped.length === 0) return empty;
 
