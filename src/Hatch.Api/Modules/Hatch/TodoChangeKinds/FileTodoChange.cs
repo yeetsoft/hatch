@@ -7,8 +7,8 @@ namespace Hatch.Api.Modules.Hatch.TodoChangeKinds;
 
 /// <summary>
 /// <c>file</c>: files a board ticket from a todo, through <see cref="IssuesController.CreateIssueAsync"/>, as <c>POST /api/issues</c>
-/// files one. It carries <c>todo</c>, <c>project</c> (a board's key) and <c>type</c>, and may carry a <c>title</c> and a
-/// <c>description</c> of the ticket's own. The ticket is filed from the todo, and the todo then waits on it and no longer needs a
+/// files one. It carries <c>todo</c>, <c>project</c> (a board's key) and may carry a <c>type</c> (a work ticket where
+/// it names none), a <c>title</c> and a <c>description</c> of the ticket's own. The ticket is filed from the todo, and the todo then waits on it and no longer needs a
 /// ticket. The answer is the ticket's key.
 /// </summary>
 /// <remarks>
@@ -35,7 +35,6 @@ public sealed class FileTodoChange : ITodoChangeKind
         if (!change.TryText("project", out var projectKey, out var problem)) return TodoChangeOutcome.Refuse(problem!);
         if (string.IsNullOrWhiteSpace(projectKey)) return TodoChangeOutcome.Refuse("a ticket is filed into a project: name a board's key in project");
         if (!change.TryText("type", out var type, out problem)) return TodoChangeOutcome.Refuse(problem!);
-        if (string.IsNullOrWhiteSpace(type)) return TodoChangeOutcome.Refuse("a ticket has a type: name it in type");
         if (!change.TryText("title", out var title, out problem)) return TodoChangeOutcome.Refuse(problem!);
         if (!change.TryText("description", out var description, out problem)) return TodoChangeOutcome.Refuse(problem!);
 
@@ -57,7 +56,7 @@ public sealed class FileTodoChange : ITodoChangeKind
 
         var needsTicket = todo.NeedsTicket;
         var todoId = todo.Id;
-        var request = Ticket(todo, project.Id, type.Trim(), title, description);
+        var request = Ticket(todo, project.Id, string.IsNullOrWhiteSpace(type) ? "work" : type.Trim(), title, description);
         var answer = await run.Controller<IssuesController>().CreateIssueAsync(request, null, ct, filedFromTodoId: todoId);
 
         // The key is the one the route gave the new ticket.
