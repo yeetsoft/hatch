@@ -30,12 +30,40 @@ public class QuestionSettlingTests
     public void ClockFor_UsesTheAwayWaitsOnlyWhileOwnersAreAway_AndOnlyWhereSet()
     {
         var level = QuestionLevels.BuildName;
+        var hard = QuestionLevels.MergeName;
 
-        Assert.Equal(new QuestionSettling.Clock(1440, 2880, level), QuestionSettling.ClockFor(1440, 2880, 60, 120, level, ownersAway: false));
-        Assert.Equal(new QuestionSettling.Clock(60, 120, level), QuestionSettling.ClockFor(1440, 2880, 60, 120, level, ownersAway: true));
-        Assert.Equal(new QuestionSettling.Clock(60, 2880, level), QuestionSettling.ClockFor(1440, 2880, 60, null, level, ownersAway: true));
-        Assert.Equal(new QuestionSettling.Clock(1440, 2880, level), QuestionSettling.ClockFor(1440, 2880, null, null, level, ownersAway: true));
-        Assert.Equal(new QuestionSettling.Clock(60, null, level), QuestionSettling.ClockFor(null, null, 60, null, level, ownersAway: true));
+        QuestionSettling.Clock For(int? easy, int? slow, int? awayEasy, int? awayHard, bool away) =>
+            QuestionSettling.ClockFor(easy, slow, awayEasy, awayHard, level, hard, away);
+
+        Assert.Equal(new QuestionSettling.Clock(1440, 2880, level, hard), For(1440, 2880, 60, 120, away: false));
+        Assert.Equal(new QuestionSettling.Clock(60, 120, level, hard), For(1440, 2880, 60, 120, away: true));
+        Assert.Equal(new QuestionSettling.Clock(60, 2880, level, hard), For(1440, 2880, 60, null, away: true));
+        Assert.Equal(new QuestionSettling.Clock(1440, 2880, level, hard), For(1440, 2880, null, null, away: true));
+        Assert.Equal(new QuestionSettling.Clock(60, null, level, hard), For(null, null, 60, null, away: true));
+    }
+
+    [Theory]
+    [InlineData(QuestionUndo.Easy, QuestionLevels.MergeName)]
+    [InlineData(QuestionUndo.Hard, QuestionLevels.BuildName)]
+    public void EachGradeSettlesToItsOwnLevel(string undo, string expected)
+    {
+        var clock = Clock with { Level = QuestionLevels.MergeName, HardLevel = QuestionLevels.BuildName };
+
+        var settling = QuestionSettling.Decide(Facts(undo: undo, age: TimeSpan.FromDays(2)), clock, Now);
+
+        Assert.Equal(expected, settling!.Level);
+    }
+
+    [Theory]
+    [InlineData(QuestionUndo.Easy)]
+    [InlineData(QuestionUndo.Hard)]
+    public void WithNoHardLevel_BothGradesSettleToTheOne(string undo)
+    {
+        var clock = Clock with { Level = QuestionLevels.MergeName, HardLevel = null };
+
+        var settling = QuestionSettling.Decide(Facts(undo: undo, age: TimeSpan.FromDays(2)), clock, Now);
+
+        Assert.Equal(QuestionLevels.MergeName, settling!.Level);
     }
 
     [Fact]

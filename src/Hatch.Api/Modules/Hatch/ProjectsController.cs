@@ -1486,15 +1486,16 @@ public class ProjectsController(
 
     /// <summary>
     /// Sets or clears the project's question clock: how many minutes an easy and a
-    /// hard question wait before the board settles them, and the level they settle
-    /// to. Each wait is null or within <see cref="QuestionClock.MinMinutes"/> and
-    /// <see cref="QuestionClock.MaxMinutes"/>; the level is <c>build</c> or
-    /// <c>merge</c>, and null only where every wait is. The away waits, which apply while
-    /// every owner is away, take the same bounds and count as waits. All five null clears it.
-    /// The request is the whole setting: leaving the away waits out clears them.
-    /// Only an owner may call this, and never a key. Writing what the project
-    /// already holds changes nothing, the audit columns included. Nothing acts on
-    /// the setting yet.
+    /// hard question wait before the board settles them, and the level each grade
+    /// settles to. Each wait is null or within <see cref="QuestionClock.MinMinutes"/> and
+    /// <see cref="QuestionClock.MaxMinutes"/>. Each level is <c>build</c> or
+    /// <c>merge</c>: <c>level</c> for easy, and for hard too where <c>hardLevel</c> is
+    /// left out. A grade with a wait needs its level, and with no wait both are null.
+    /// The away waits, which apply while every owner is away, take the same bounds and
+    /// count as waits. Everything null clears it. The request is the whole setting:
+    /// leaving the away waits out clears them. Only an owner may call this, and never
+    /// a key. Writing what the project already holds changes nothing, the audit
+    /// columns included.
     /// </summary>
     [HttpPut("{id:int}/question-clock")]
     [RequireRole(PersonRole.User)]
@@ -1518,24 +1519,30 @@ public class ProjectsController(
                 return BadRequest($"{name} is between {QuestionClock.MinMinutes} and {QuestionClock.MaxMinutes} minutes, or null for a grade that never settles");
         }
 
-        var anyWait = request.EasyMinutes is not null || request.HardMinutes is not null
-            || request.AwayEasyMinutes is not null || request.AwayHardMinutes is not null;
-        if (request.Level is null)
+        var anyEasyWait = request.EasyMinutes is not null || request.AwayEasyMinutes is not null;
+        var anyHardWait = request.HardMinutes is not null || request.AwayHardMinutes is not null;
+        var easyLevel = request.Level;
+        var hardLevel = request.HardLevel ?? request.Level;
+
+        foreach (var level in new[] { request.Level, request.HardLevel })
         {
-            if (anyWait)
-                return BadRequest("a question clock with a wait needs a level, build or merge");
+            if (level is not (null or QuestionLevels.BuildName or QuestionLevels.MergeName))
+                return BadRequest($"a level is {QuestionLevels.BuildName} or {QuestionLevels.MergeName}; settling to {QuestionLevels.HoldName} settles nothing");
         }
-        else
-        {
-            if (request.Level is not (QuestionLevels.BuildName or QuestionLevels.MergeName))
-                return BadRequest($"level is {QuestionLevels.BuildName} or {QuestionLevels.MergeName}; settling to {QuestionLevels.HoldName} settles nothing");
-            if (!anyWait)
-                return BadRequest("a level needs at least one wait; to clear the question clock, send all five as null");
-        }
+
+        if ((anyEasyWait && easyLevel is null) || (anyHardWait && hardLevel is null))
+            return BadRequest("a question clock with a wait needs a level, build or merge");
+        if (!anyEasyWait && !anyHardWait && (easyLevel ?? hardLevel) is not null)
+            return BadRequest("a level needs at least one wait; to clear the question clock, send every field as null");
+
+        // The hard column holds only a difference, so the level column stays null only where there is no clock.
+        var storedLevel = request.Level ?? request.HardLevel;
+        var storedHardLevel = request.HardLevel == storedLevel ? null : request.HardLevel;
 
         if (request.EasyMinutes != project.QuestionClockEasyMinutes
             || request.HardMinutes != project.QuestionClockHardMinutes
-            || request.Level != project.QuestionClockLevel
+            || storedLevel != project.QuestionClockLevel
+            || storedHardLevel != project.QuestionClockHardLevel
             || request.AwayEasyMinutes != project.QuestionClockAwayEasyMinutes
             || request.AwayHardMinutes != project.QuestionClockAwayHardMinutes)
         {
@@ -1543,13 +1550,15 @@ public class ProjectsController(
             project.QuestionClockHardMinutes = request.HardMinutes;
             project.QuestionClockAwayEasyMinutes = request.AwayEasyMinutes;
             project.QuestionClockAwayHardMinutes = request.AwayHardMinutes;
-            project.QuestionClockLevel = request.Level;
+            project.QuestionClockLevel = storedLevel;
+            project.QuestionClockHardLevel = storedHardLevel;
             project.QuestionClockBy = await caller.ActorNameAsync(ct);
             project.QuestionClockAt = time.GetUtcNow();
             await db.SaveChangesAsync(ct);
-            logger.LogInformation("Project {ProjectKey} question clock set to easy {EasyMinutes}, hard {HardMinutes}, away easy {AwayEasyMinutes}, away hard {AwayHardMinutes}, level {Level} by {Actor}",
+            logger.LogInformation("Project {ProjectKey} question clock set to easy {EasyMinutes}, hard {HardMinutes}, away easy {AwayEasyMinutes}, away hard {AwayHardMinutes}, level {Level}, hard level {HardLevel} by {Actor}",
                 project.Key, project.QuestionClockEasyMinutes, project.QuestionClockHardMinutes,
-                project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes, project.QuestionClockLevel, project.QuestionClockBy);
+                project.QuestionClockAwayEasyMinutes, project.QuestionClockAwayHardMinutes, project.QuestionClockLevel,
+                project.QuestionClockHardLevel ?? project.QuestionClockLevel, project.QuestionClockBy);
         }
 
         var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
@@ -1840,7 +1849,8 @@ public class ProjectsController(
             project.ShapingDailyLimit,
             project.AreasClimbingAtOnce,
             project.AgentAllowancePerDay, allowance.SetBy, allowance.HoldsNothing,
-            project.FilesSecondTryTickets, project.FilesSecondTryTicketsBy, project.FilesSecondTryTicketsAt);
+            project.FilesSecondTryTickets, project.FilesSecondTryTicketsBy, project.FilesSecondTryTicketsAt,
+            QuestionClockHardLevel: project.QuestionClockHardLevel ?? project.QuestionClockLevel);
     }
 
     /// <summary>

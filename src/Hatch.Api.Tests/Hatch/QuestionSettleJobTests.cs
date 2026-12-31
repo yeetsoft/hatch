@@ -20,10 +20,11 @@ public class QuestionSettleJobTests
     private static readonly DateTimeOffset Now = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
 
     private static async Task<(QuestionSettleWorld World, QuestionSettleJob Job, FakeTimeProvider Time)> NewAsync(
-        int? easy = 60, int? hard = 1440, string? level = QuestionLevels.BuildName, ChatOutbox? outbox = null, ChatLinks? links = null)
+        int? easy = 60, int? hard = 1440, string? level = QuestionLevels.BuildName, ChatOutbox? outbox = null, ChatLinks? links = null,
+        string? hardLevel = null)
     {
         var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        var world = await QuestionSettleWorld.SeedAsync(db, Now, easy, hard, level);
+        var world = await QuestionSettleWorld.SeedAsync(db, Now, easy, hard, level, hardLevel: hardLevel);
         var time = new FakeTimeProvider(Now);
         return (world, new QuestionSettleJob(db, time, NullLogger<QuestionSettleJob>.Instance, outbox, links), time);
     }
@@ -545,6 +546,53 @@ public class QuestionSettleJobTests
         Assert.Contains("Stop the clock", back.Content);
     }
 
+    // ---- A level for each grade ----
+
+    /// <summary>One easy and one hard question, both asked <paramref name="ago"/>, swept once; the levels they read after.</summary>
+    private static async Task<(string? Easy, string? Hard)> SweepBothAsync(
+        QuestionSettleWorld w, QuestionSettleJob job, TimeSpan ago)
+    {
+        var issue = await w.IssueAsync();
+        var easy = await w.AskAsync(issue, QuestionUndo.Easy, Now - ago);
+        var hard = await w.AskAsync(issue, QuestionUndo.Hard, Now - ago);
+
+        await job.RunAsync(default);
+
+        return ((await ReadAsync(w, easy)).Level, (await ReadAsync(w, hard)).Level);
+    }
+
+    [Fact]
+    public async Task EasyAndHardQuestionsOnOneProject_SettleToTheirOwnLevels()
+    {
+        var (w, job, _) = await NewAsync(level: QuestionLevels.MergeName, hardLevel: QuestionLevels.BuildName);
+
+        var levels = await SweepBothAsync(w, job, TimeSpan.FromDays(2));
+
+        Assert.Equal((QuestionLevels.MergeName, QuestionLevels.BuildName), levels);
+    }
+
+    [Fact]
+    public async Task WithEveryOwnerAway_EachGradeStillSettlesToItsOwnLevel()
+    {
+        var (w, job, _) = await NewAsync(easy: 4320, hard: 5760, level: QuestionLevels.MergeName, hardLevel: QuestionLevels.BuildName);
+        await w.SetAwayWaitsAsync(60, 120);
+        await w.AddOwnerAsync(awayUntil: Now.AddDays(2));
+
+        var levels = await SweepBothAsync(w, job, TimeSpan.FromHours(3));
+
+        Assert.Equal((QuestionLevels.MergeName, QuestionLevels.BuildName), levels);
+    }
+
+    [Fact]
+    public async Task AProjectWithTheOneLevelFromBefore_SettlesBothGradesToIt()
+    {
+        var (w, job, _) = await NewAsync(level: QuestionLevels.MergeName);
+
+        var levels = await SweepBothAsync(w, job, TimeSpan.FromDays(2));
+
+        Assert.Equal((QuestionLevels.MergeName, QuestionLevels.MergeName), levels);
+    }
+
     // ---- Away: while every owner is away, the project's second pair applies ----
 
     [Fact]
@@ -837,7 +885,7 @@ internal sealed class QuestionSettleWorld
 
     /// <summary>A project (or <paramref name="existingProject"/>) with a question clock, and a live, a done and a deferred column.</summary>
     public static async Task<QuestionSettleWorld> SeedAsync(
-        HatchContext db, DateTimeOffset now, int? easy, int? hard, string? level, int? existingProject = null)
+        HatchContext db, DateTimeOffset now, int? easy, int? hard, string? level, int? existingProject = null, string? hardLevel = null)
     {
         EfHatchProject project;
         if (existingProject is { } id)
@@ -853,6 +901,7 @@ internal sealed class QuestionSettleWorld
         project.QuestionClockEasyMinutes = easy;
         project.QuestionClockHardMinutes = hard;
         project.QuestionClockLevel = level;
+        project.QuestionClockHardLevel = hardLevel;
 
         var open = new EfHatchStatus { Name = "in progress", SortOrder = 30 };
         var done = new EfHatchStatus { Name = "done", SortOrder = 40, IsTerminal = true };
