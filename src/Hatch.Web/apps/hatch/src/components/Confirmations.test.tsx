@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { Chicklet, ConfirmationStack } from './Confirmations';
-import { raise, raiseMove, settle } from '../lib/confirmations';
+import { raise, raiseMove, raisePark, settle } from '../lib/confirmations';
 import type { Confirmation } from '../lib/confirmations';
 import { ScopeProvider } from '../lib/useScope';
 import type { Project } from '../types';
@@ -160,5 +160,36 @@ describe('ConfirmationStack', () => {
       <ConfirmationStack stack={stack} onUndo={noop} onDismiss={noop} onDismissAll={noop} />,
     );
     expect(html).toMatch(/<ul class="hatch-confirmations-list">(<li class="hatch-confirmation">[\s\S]*?<\/li>){2}<\/ul>/);
+  });
+});
+
+describe('a parking', () => {
+  const park = raisePark([], { issueKey: 'AER-12', title: 'A parked one', restore: 'inherit' }, 3, 15_000);
+
+  it('reads the key and parked, with Undo, in the one frame', () => {
+    const [html] = li(park);
+
+    expect(html).toContain('<span>AER-12 parked</span>');
+    expect(html).toContain('class="hatch-confirmation-undo"');
+    expect(html).toMatch(/^<li class="hatch-confirmation">/);
+  });
+
+  it('says what happened once taken back, and offers no second Undo', () => {
+    const [html] = li(settle(park, 3, 'undone', 'no longer parked'));
+
+    expect(html).toContain('no longer parked');
+    expect(html).not.toContain('AER-12 parked');
+    expect(html).not.toContain('hatch-confirmation-undo');
+  });
+
+  it('keeps the Undo on one that failed, and drops it on one refused', () => {
+    expect(li(settle(park, 3, 'failed', 'no network'))[0]).toContain('hatch-confirmation-undo');
+    expect(li(settle(park, 3, 'refused', 'changed since'))[0]).not.toContain('hatch-confirmation-undo');
+  });
+
+  it('stacks with a move, newest first', () => {
+    const stack = raisePark(move, { issueKey: 'AER-12', title: 'A parked one', restore: 'low' }, 4, 15_000);
+
+    expect(li(stack).map((html) => /AER-\d+/.exec(html)![0])).toEqual(['AER-12', 'AER-2']);
   });
 });

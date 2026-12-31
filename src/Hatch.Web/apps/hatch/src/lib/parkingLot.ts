@@ -13,8 +13,10 @@ import { isFiltering } from './filter';
 import type { CardFilter } from './filter';
 import { lineage } from './lineage';
 import type { LineageCard } from './lineage';
+import { putBack } from './place';
+import type { PriorityOwn } from './priority';
 import { fullCount } from './terminalCounts';
-import type { IssueCard, Project, Status, TerminalCount } from '../types';
+import type { IssueCard, Parked, Project, Status, TerminalCount } from '../types';
 
 /** `parked=` on the board read: how many are parked, or the cards as well. */
 export type ParkedMode = 'counts' | 'cards';
@@ -84,6 +86,114 @@ export function applyMove(
 
   const inLot = new Set(board.parkedCards.map((card) => card.key));
   return { issues, parkedCards: placed.filter((card) => inLot.has(card.key) && !(card.key === key && settled)) };
+}
+
+/** What a level change repaints of the board. */
+export interface LevelPaint {
+  issues: IssueCard[];
+  parkedCards: IssueCard[] | undefined;
+  parkedCounts: TerminalCount[];
+  columnCounts: TerminalCount[] | undefined;
+  /** The card as the board now holds it. */
+  card: IssueCard;
+}
+
+/**
+ * The card as a new level of its own would leave it, or null where the page
+ * cannot say: an `inherit` under a parent it does not hold.
+ */
+function levelled(card: IssueCard, next: PriorityOwn, all: IssueCard[], settled: boolean, now: string): IssueCard | null {
+  const parent = card.parentKey === null ? undefined : all.find((c) => c.key === card.parentKey);
+  if (next === 'inherit' && card.parentKey !== null && !parent) return null;
+
+  const priority = next !== 'inherit' ? next : (parent?.priority ?? 'normal');
+  const from =
+    next !== 'inherit' || !parent || priority === 'normal'
+      ? null
+      : parent.priorityOwn === 'inherit'
+        ? parent.priorityFrom
+        : parent.key;
+
+  const byProject = card.projectPriority === 'paused';
+  let parked: Parked | null = null;
+  if (!settled && (byProject || priority === 'paused')) {
+    const pause = byProject ? 'project' : next === 'paused' ? 'own' : 'ancestor';
+    parked = { pause, from: pause === 'ancestor' ? from : null, since: now, by: null };
+  }
+
+  return {
+    ...card,
+    priority,
+    priorityOwn: next,
+    priorityFrom: from,
+    expedited: priority === 'expedited' || priority === 'emergency',
+    parked,
+  };
+}
+
+/** One column and project's count moved by `by`. An entry that is not there is
+    added by a rise, and left alone by a fall. */
+function bump(counts: TerminalCount[], card: IssueCard, by: number): TerminalCount[] {
+  const mine = (c: TerminalCount) => c.statusId === card.statusId && c.projectKey === card.projectKey;
+  if (!counts.some(mine)) {
+    return by > 0 ? [...counts, { statusId: card.statusId, projectKey: card.projectKey, count: by }] : counts;
+  }
+  return counts.flatMap((c) => {
+    if (!mine(c)) return [c];
+    return c.count + by > 0 ? [{ ...c, count: c.count + by }] : [];
+  });
+}
+
+/**
+ * The board after a card is given a level of its own, painted before the next
+ * read: into the lot where that parks it, and back to its column where it stops
+ * being parked. Null where the card stays where it is.
+ *
+ * @param card The card as the page holds it: in the columns, in the lot, or read by key.
+ * @param all Every card the page holds, for finding its parent.
+ * @param now When a parking painted here began, ISO 8601.
+ * @param dots The stories an epic draws as dots: they go where their epic goes,
+ *   and are never counted. Only those in the list the epic leaves go with it,
+ *   so one held past the done horizon is not drawn twice.
+ */
+export function applyLevel(
+  board: {
+    issues: IssueCard[];
+    parkedCards?: IssueCard[];
+    parkedCounts?: TerminalCount[];
+    columnCounts?: TerminalCount[];
+    statuses: Status[];
+  },
+  card: IssueCard,
+  next: PriorityOwn,
+  all: IssueCard[],
+  now: string,
+  dots: IssueCard[] = [],
+): LevelPaint | null {
+  // With no counts on the board there is nothing to move a card between.
+  if (board.parkedCounts === undefined) return null;
+
+  const settled = isSettled(board.statuses.find((s) => s.id === card.statusId));
+  const painted = levelled(card, next, all, settled, now);
+  if (!painted || !!painted.parked === !!card.parked) return null;
+
+  const parking = !!painted.parked;
+  const leaving = new Set((parking ? board.issues : (board.parkedCards ?? [])).map((c) => c.key));
+  const moving = [painted, ...dots.filter((c) => leaving.has(c.key))];
+  const keys = new Set(moving.map((c) => c.key));
+  const stay = (list: IssueCard[]) => list.filter((c) => !keys.has(c.key));
+  const join = (list: IssueCard[]) => moving.reduce(putBack, stay(list));
+
+  // A column with no count for any project is not a limited one, and gets none.
+  const limited = board.columnCounts?.some((c) => c.statusId === card.statusId) ?? false;
+
+  return {
+    issues: parking ? stay(board.issues) : join(board.issues),
+    parkedCards: board.parkedCards && (parking ? join(board.parkedCards) : stay(board.parkedCards)),
+    parkedCounts: bump(board.parkedCounts, card, parking ? 1 : -1),
+    columnCounts: limited ? bump(board.columnCounts!, card, parking ? -1 : 1) : board.columnCounts,
+    card: painted,
+  };
 }
 
 /** The columns the lot has a cell under: every drawn column but a done one. */

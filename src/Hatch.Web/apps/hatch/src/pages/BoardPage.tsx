@@ -13,7 +13,7 @@ import {
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Callout, EmptyState, type FlowRole } from '@hatch/ui';
-import { deleteIssue, getAssignees, getBoard, getBoardCards, moveIssue } from '../api/client';
+import { deleteIssue, getAssignees, getBoard, getBoardCards, moveIssue, setPriority } from '../api/client';
 import { BoardCard, CardPreview } from '../components/BoardCard';
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
 import { BoardFilters } from '../components/BoardFilters';
@@ -106,12 +106,13 @@ import { useMoveConfirmation } from '../lib/useMoveConfirmation';
 import { useWipOverride } from '../lib/useWipOverride';
 import { useBoardCards } from '../lib/useBoardCards';
 import { isSettled } from '../lib/columns';
-import { applyMove, everyCard, lotCards, parkedRead, parkingLot, readLotOpen, withLotOpen } from '../lib/parkingLot';
+import { applyLevel, applyMove, everyCard, lotCards, parkedRead, parkingLot, readLotOpen, withLotOpen } from '../lib/parkingLot';
 import { overridden, wipRefusal } from '../lib/wipOverride';
 import { meterText, preview, runs, tightest } from '../lib/wip';
 import type { Tightness } from '../lib/wip';
 import { WipBands } from '../components/WipBands';
-import type { AssigneeDirectory, Board, ColumnNormal, IssueCard, Project, Status, Wip } from '../types';
+import type { PriorityOwn } from '../lib/priority';
+import type { AssigneeDirectory, Board, ColumnNormal, Issue, IssueCard, Project, Status, Wip } from '../types';
 import { ScopeGate } from '../components/ScopeGate';
 
 /** The URL's whole vocabulary here: which project, by key - the same param
@@ -314,7 +315,7 @@ function BoardContent() {
 
   // The corner's chicklets: a drop raises one, and its Undo moves the card
   // back from wherever the operator is by then.
-  const { moved, remanded, cascaded, undoNewest, onUndone } = useIssueConfirmations();
+  const { moved, parked, remanded, cascaded, undoNewest, onUndone } = useIssueConfirmations();
 
   /* Where each descendant of a card offered a close stood before the drop,
      held by the card's key until the operator answers. By then the board has
@@ -399,6 +400,9 @@ function BoardContent() {
   /* The columns' own cards. What a column draws, counts, drops on or hides is
      worked out on these alone. */
   const cards = cardsInScope(board?.issues ?? [], scope.keys);
+  /* The card a level change has repainted and not yet had an answer for. */
+  const [levelling, setLevelling] = useState<string | null>(null);
+
   /* A peeked card the board no longer holds - paused from its own peek with the
      lot closed - is read by key, and again with every board, so the peek's
      status picker goes on moving it. */
@@ -409,7 +413,8 @@ function BoardContent() {
     !board.parkedCards?.some((i) => i.key === peeking.key)
       ? peeking.key
       : null;
-  const lostRead = useBoardCards(lostPeek ? [lostPeek] : [], board);
+  // Not while its level change is on its way: the answer would be the card before it.
+  const lostRead = useBoardCards(lostPeek && lostPeek !== levelling ? [lostPeek] : [], board);
   const extra = lostPeek ? (lostRead.byKey.get(lostPeek) ?? peeking) : null;
   /* Every card the page holds, the lot's among them: what anything that looks a
      card up, or walks ancestry, reads. Memoised, since the console keys on it. */
@@ -801,6 +806,51 @@ function BoardContent() {
     [board, all, commit, reload, askContribution],
   );
 
+  /** A new level of its own for a card, from the peek or the console. Where it
+      parks the card, or brings it back, the board is painted before the request,
+      as a move is, and a parking raises the chicklet with its Undo. */
+  const setLevel = useCallback(
+    async (key: string, next: PriorityOwn): Promise<Issue> => {
+      const card = all.find((i) => i.key === key);
+      // A story drawn as a dot stays where its epic is, whatever its own level.
+      const painted =
+        board && card && !carriedKeys.has(key)
+          ? applyLevel(board, card, next, all, new Date().toISOString(), storiesByEpic.get(key))
+          : null;
+      const repeek = (to: IssueCard) => setPeeking((open) => (open?.key === key ? to : open));
+
+      setMoving((n) => n + 1);
+      if (board && painted) {
+        const { card: levelled, ...lists } = painted;
+        setBoard({ ...board, ...lists });
+        repeek(levelled);
+        setLevelling(key);
+      }
+
+      try {
+        const issue = await setPriority(key, next);
+        // The server's answer says nothing is parked in a done column or a
+        // deferred one, and a ticket parked already is not news.
+        if (card && !card.parked && issue.parked) {
+          parked({ issueKey: key, title: card.title, restore: card.priorityOwn });
+        }
+        void reload();
+        return issue;
+      } catch (err) {
+        if (board && painted && card) {
+          setBoard(board);
+          repeek(card);
+        }
+        void reload();
+        throw err;
+      } finally {
+        setMoving((n) => n - 1);
+        setLevelling((was) => (was === key ? null : was));
+      }
+    },
+    [board, all, carriedKeys, storiesByEpic, setBoard, reload, parked],
+  );
+
   /** The peek's Delete, once it has been confirmed there. A refusal propagates
       to the dialog untouched, and nothing is reloaded because nothing changed. */
   const remove = useCallback(
@@ -891,7 +941,7 @@ function BoardContent() {
   };
   useConsoleMoves(
     board
-      ? { pageKey: null, peekedKey: peeking?.key ?? null, projectsByKey, send, reload, onClosed: closed }
+      ? { pageKey: null, peekedKey: peeking?.key ?? null, projectsByKey, send, setPriority: setLevel, reload, onClosed: closed }
       : null,
   );
   useConsoleHost(
@@ -1310,6 +1360,7 @@ function BoardContent() {
         project={peeked && showProjectMark ? (projectsByKey.get(peeked.projectKey) ?? null) : null}
         projectsByKey={projectsByKey}
         onExpedited={() => void reload()}
+        onPriority={setLevel}
         onMove={async (key, statusId) => {
           await send(key, statusId);
         }}

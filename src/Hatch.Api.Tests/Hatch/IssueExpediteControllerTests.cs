@@ -142,6 +142,52 @@ public class IssueExpediteControllerTests
             Assert.Contains(name, reason);
     }
 
+    // ---- From ----
+
+    [Fact]
+    public async Task AFromThatMatches_IsWritten()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.PriorityAsync(issue.Key, PriorityLevels.PausedName);
+
+        var back = Value(await h.Priority.PutIssuePriority(
+            issue.Key, new PriorityRequest(PriorityLevels.InheritName, PriorityLevels.PausedName), default));
+
+        Assert.Equal(PriorityLevels.InheritName, back.PriorityOwn);
+        Assert.Null((await h.RowAsync(issue.Key)).Priority);
+    }
+
+    [Fact]
+    public async Task AFromThatNoLongerMatches_IsRefused_AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.PriorityAsync(issue.Key, PriorityLevels.LowName);
+
+        var result = await h.Priority.PutIssuePriority(
+            issue.Key, new PriorityRequest(PriorityLevels.InheritName, PriorityLevels.PausedName), default);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal($"{issue.Key} has been set to low since, so nothing changed", Reason(result.Result));
+        Assert.Equal(PriorityLevels.Low, (await h.RowAsync(issue.Key)).Priority);
+        Assert.Single(await h.EventsAsync(issue.Key));
+    }
+
+    [Fact]
+    public async Task AnUnknownFrom_IsRefused()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        var result = await h.Priority.PutIssuePriority(
+            issue.Key, new PriorityRequest(PriorityLevels.LowName, "urgent"), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Contains("\"urgent\" is not a priority", Reason(result.Result));
+        Assert.Null((await h.RowAsync(issue.Key)).Priority);
+    }
+
     [Fact]
     public async Task AnIssueThatIsNotThere_IsNotFound()
     {

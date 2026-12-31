@@ -312,10 +312,17 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   };
 
   /* The write the screen's own control sends, then the page's own reload, so
-     the console and the mouse cannot disagree about what the issue is now. */
+     the console and the mouse cannot disagree about what the issue is now. A
+     page with its own priority path (the board) repaints and reloads itself. */
   const onSet = async (key: string, change: SetChange): Promise<void> => {
-    if (change.kind === 'priority') await setPriority(key, change.level);
-    else await setPreApproval(key, change.level);
+    if (change.kind === 'priority') {
+      const own = held.current?.setPriority;
+      if (own) {
+        await own(key, change.level);
+        return;
+      }
+      await setPriority(key, change.level);
+    } else await setPreApproval(key, change.level);
     await held.current?.reload();
   };
 
