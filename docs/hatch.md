@@ -7163,15 +7163,18 @@ answer worth having, and it is the one it gives most of the time.
 ```
 
 `humanWork` is every open issue whose effective [human
-work](#human-work) is `human` - a person does it, and no runner picks it up.
-Open means its column is neither terminal nor deferred. A `local` issue is
-worked outside the runners by someone who said so, and is left out, as is a
-child that inherits `local`. `from` is the key of the ancestor the value was
-inherited from, or null when it is the issue's own. The walk uses the whole
-tree, so an issue under an ancestor in a project the reader cannot see is still
-listed; only the name is withheld, and `from` reads null. Rows come in board
-order - column, then rank, then id - as `stalled` does. It is listed whatever
-the board's shape, and is counted towards no badge.
+work](#human-work) is `human` - a person does it, and no runner picks it up -
+and that is ready: not paused, its own start date not ahead, and nothing open
+it waits on. Open means its column is neither terminal nor deferred. A `local`
+issue is worked outside the runners by someone who said so, and is left out,
+as is a child that inherits `local`. A blocked issue is left out too, and
+joins the list on the next read once it is ready. `from` is the key of the
+ancestor the value was inherited from, or null when it is the issue's own. The
+walk uses the whole tree, so an issue under an ancestor in a project the
+reader cannot see is still listed; only the name is withheld, and `from` reads
+null. Rows come in board order - column, then rank, then id - as `stalled`
+does. It is listed whatever the board's shape, and is counted towards no
+badge.
 
 `approvedHeld` is every merge-column issue the judge called **hold** or
 **pushback** — nothing in that column is an agent's to fix, so a row
