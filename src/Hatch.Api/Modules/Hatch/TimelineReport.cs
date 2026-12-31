@@ -240,7 +240,9 @@ public static class TimelineReport
     /// <summary>
     /// The tree half: every issue's segments, folded under the top-level epics
     /// and the loose roots above them. A top-level epic is an epic with no epic
-    /// above it; a loose root is a parentless non-epic. Children ride with
+    /// above it; a loose root is a parentless non-epic. An epic is one by type,
+    /// or a <c>work</c> ticket with a child (<paramref name="hasChildren"/> names
+    /// children the rows do not show, such as ones a reader cannot see). Children ride with
     /// their root whatever the filters say - <paramref name="projectIds"/> and
     /// <paramref name="createdBy"/> narrow only the roots.
     /// </summary>
@@ -252,7 +254,8 @@ public static class TimelineReport
     /// </remarks>
     public static Result Fold(
         IReadOnlyList<Row> rows, IReadOnlyList<Change> changes, IReadOnlyList<EfHatchStatus> statuses,
-        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? createdBy)
+        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? createdBy,
+        Func<long, bool>? hasChildren = null)
     {
         var board = IndexOf(statuses);
         var byId = rows.ToDictionary(r => r.Id);
@@ -263,11 +266,17 @@ public static class TimelineReport
             .ToDictionary(g => g.Key, g => g.ToList());
         var changesByIssue = changes.ToLookup(c => c.IssueId);
 
+        // An epic by type, or a work ticket with a child: what the board runs as an epic.
+        // A row has a child when it is some row's parent here, or when the caller says
+        // so - a reader who cannot see the child still has a work tree.
+        bool IsEpic(Row r) =>
+            IssueTypeKinds.RunsAs(r.Type, children.ContainsKey(r.Id) || hasChildren?.Invoke(r.Id) == true) == EpicType;
+
         bool IsTopLevelEpic(Row r) =>
-            r.Type == EpicType && (r.ParentId is not { } p || !byId.TryGetValue(p, out var parent) || parent.Type != EpicType);
+            IsEpic(r) && (r.ParentId is not { } p || !byId.TryGetValue(p, out var parent) || !IsEpic(parent));
 
         var roots = rows
-            .Where(r => (IsTopLevelEpic(r) || (r.Type != EpicType && r.ParentId is null))
+            .Where(r => (IsTopLevelEpic(r) || (!IsEpic(r) && r.ParentId is null))
                 && (projectIds is null || projectIds.Count == 0 || projectIds.Contains(r.ProjectId)))
             .OrderBy(r => r.Rank).ThenBy(r => r.Id)
             .ToList();
@@ -285,7 +294,7 @@ public static class TimelineReport
                 foreach (var child in below)
                 {
                     // A top-level epic is drawn as an epic, once, never under what it sits in.
-                    if (child.Type == EpicType && row.Type != EpicType) continue;
+                    if (IsEpic(child) && !IsEpic(row)) continue;
                     if (!visited.Add(child.Id)) continue;
 
                     var (node, sub) = Walk(child);
@@ -303,7 +312,7 @@ public static class TimelineReport
         {
             visited.Add(root.Id);
             var (node, unresolved) = Walk(root);
-            var inAnswer = root.Type == EpicType ? node.Segments.Count > 0 : node.Segments.Count > 0 || node.Children.Count > 0;
+            var inAnswer = IsEpic(root) ? node.Segments.Count > 0 : node.Segments.Count > 0 || node.Children.Count > 0;
             built.Add(new Built(root, inAnswer ? node : null, unresolved));
         }
 
@@ -321,7 +330,7 @@ public static class TimelineReport
             : built.Where(b => string.Equals(b.Root.CreatedBy, wanted, StringComparison.Ordinal)).ToList();
 
         var epics = narrowed
-            .Where(b => b.Root.Type == EpicType && b.Node is not null)
+            .Where(b => IsEpic(b.Root) && b.Node is not null)
             .OrderBy(b => b.Node!.Segments[0].From)
             .ThenBy(b => b.Root.ProjectKey, StringComparer.Ordinal)
             .ThenBy(b => b.Root.Number)
@@ -329,7 +338,7 @@ public static class TimelineReport
             .ToList();
 
         var loose = narrowed
-            .Where(b => b.Root.Type != EpicType && b.Node is not null)
+            .Where(b => !IsEpic(b.Root) && b.Node is not null)
             .Select(b => b.Node!)
             .ToList();
 

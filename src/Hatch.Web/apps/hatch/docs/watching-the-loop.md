@@ -432,7 +432,7 @@ total the graph and the table show for the window.
 ## Reports
 
 **Reports** is a row of the **Track** menu in the nav bar, beside Plan and
-History, and opens on a card per report. **Timeline** answers when each top-level epic was in flight,
+History, and opens on a card per report. **Timeline** answers when each top-level epic (or work ticket with children) was in flight,
 and how long its work sat in each column, drawn in the board's own column
 colours; **Cumulative flow** shows how much work sat in each column over time,
 and where it is piling up; **Changelog** lists what landed, bucketed by the
@@ -488,9 +488,9 @@ date, and a stretch with nothing in it between two buckets is a line, "Quiet
 from" one date "to" another. **Level** picks what a bucket holds, and the page
 opens on story: each epic that had stories close in the bucket is a heading,
 marked **Completed** where the epic itself closed there, with its stories
-beneath; at epic, each epic closed is a card. **Loose** is off to begin with;
+beneath; at epic, each epic closed is a card. A work ticket counts as an epic where it has children, and as a story where it has none. **Loose** is off to begin with;
 on, an **Also landed** list under each bucket adds the bugs and the stories
-with no epic that closed, at either level, with an emergency-priority one
+with no epic that closed, at either level, and the work tickets with no children and no parent, with an emergency-priority one
 tinted. A window in which nothing landed says so. Every control writes itself
 to the address bar, leaving out what is still its default, so the address can
 be sent to somebody and opens on the same answer, and Back is not walked
@@ -509,10 +509,10 @@ said so on the button itself.
 
 **Consumption** lists what each epic consumed in a window - tokens, notional
 dollars and runner time, the epic's own and everything beneath it - one row to
-an epic. It opens on the last three months, with the same window controls -
+an epic, and to each work ticket with children. It opens on the last three months, with the same window controls -
 **Earlier**, **Today**, **Later** and a **Length**. **Projects** (drawn only
 where there is more than one) is the same checkbox per project, with **All** and
-**None**. **Type** picks what a row is, epic to begin with, or ambition, reflection, brainstorm, screening, shaping, work, story,
+**None**. **Type** picks what a row is, epic to begin with (work tickets with children are listed beside the epics), or ambition, reflection, brainstorm, screening, shaping, work, story,
 task, bug, or **All**; **Status** keeps the issues now standing in one column,
 **Any** to begin with; **Category**, after **Type**, counts only the sessions of
 tickets with that category - **Feature**, **Bug** or **None**, **Any** to begin

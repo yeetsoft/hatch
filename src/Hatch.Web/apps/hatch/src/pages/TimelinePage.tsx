@@ -178,7 +178,7 @@ function TimelineReader({ keys, isScoped }: { keys: string[]; isScoped: boolean 
     <div className="hatch-page">
       <PageHeader
         title="Timeline"
-        description="When each epic was in flight, and how long its work sat in each column."
+        description="When each epic, and each work ticket with children, was in flight, and how long its work sat in each column."
         className="hatch-timeline-header"
         /* The requested window, not the answer's, so the strip responds while a
            refetch is in flight. `now` is fresh rather than the memoised one so a

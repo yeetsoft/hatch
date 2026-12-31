@@ -13,7 +13,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// is the last time the issue entered a terminal column; a deferred column is not
 /// terminal here, so shelved work never counts. An increment is an issue with no
 /// children of its own at the time of the read. An epic is an issue of type
-/// <c>epic</c>, whatever its children, so an epic with none counts as both.</para>
+/// <c>epic</c>, whatever its children, so an epic with none counts as both; a
+/// <c>work</c> ticket is an epic with children and, with none, an increment alone
+/// (<see cref="IssueTypeKinds.RunsAs"/>).</para>
 /// <para>The periods are laid back from <c>to</c>: the last ends there, each one
 /// before it ends where the next begins, and the first starts at <c>from</c> and so
 /// may be shorter than a whole period. Every period is half-open, <c>[start, end)</c>.</para>
@@ -45,7 +47,7 @@ internal static class VelocityRead
             var i = n - (int)((behind + bucket.Ticks - 1) / bucket.Ticks);
 
             if (!s.HasChild) increments[i]++;
-            if (s.Type == "epic") epics[i]++;
+            if (IssueTypeKinds.RunsAs(s.Type, s.HasChild) == "epic") epics[i]++;
         }
 
         var buckets = new List<VelocityBucketDto>(n);

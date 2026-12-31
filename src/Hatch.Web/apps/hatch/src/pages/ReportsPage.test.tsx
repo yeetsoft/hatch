@@ -13,7 +13,7 @@ describe('ReportsPage', () => {
 
     expect(html).toContain('Reports');
     expect(html).toContain('Timeline');
-    expect(html).toContain('When each epic was in flight, and how long its work sat in each column.');
+    expect(html).toContain('When each epic, and each work ticket with children, was in flight, and how long its work sat in each column.');
     expect(html).toContain('href="/reports/timeline"');
   });
 
@@ -50,7 +50,7 @@ describe('ReportsPage', () => {
 
     expect(html).toContain('Consumption');
     expect(html).toContain(
-      'What each epic consumed - tokens, notional dollars and runner time - and how that is trending.',
+      'What each epic, and each work ticket with children, consumed - tokens, notional dollars and runner time - and how that is trending.',
     );
     expect(html).toContain('href="/reports/consumption"');
   });

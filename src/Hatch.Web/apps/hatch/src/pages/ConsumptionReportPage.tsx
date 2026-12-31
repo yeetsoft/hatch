@@ -226,7 +226,7 @@ interface ConsumptionReportView {
   projects: Project[];
 }
 
-const REPORT_ANSWERS = 'What each epic consumed - tokens, notional dollars and runner time - and how that is trending.';
+const REPORT_ANSWERS = 'What each epic, and each work ticket with children, consumed - tokens, notional dollars and runner time - and how that is trending.';
 
 const TYPE_OPTIONS: { value: ConsumptionType; text: string }[] = [
   { value: 'ambition', text: 'Ambition' },

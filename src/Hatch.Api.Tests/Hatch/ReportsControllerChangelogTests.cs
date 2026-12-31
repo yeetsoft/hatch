@@ -347,6 +347,73 @@ public class ReportsControllerChangelogTests
     }
 
     [Fact]
+    public async Task EpicLevel_ListsAClosedTopLevelWorkTicketWithChildren_AndNotOneWithNone_OrOneUnderAWorkTicket()
+    {
+        var h = await NewAsync();
+        var tree = await h.CloseAsync("work", "a work tree", Now - TimeSpan.FromMinutes(3));
+        await h.CloseAsync("task", "its task", Now - TimeSpan.FromMinutes(3), parentId: tree.Id);
+        var inner = await h.CloseAsync("work", "a work ticket inside it", Now - TimeSpan.FromMinutes(2), parentId: tree.Id);
+        await h.CloseAsync("task", "the inner task", Now - TimeSpan.FromMinutes(2), parentId: inner.Id);
+        await h.CloseAsync("work", "a childless work ticket", Now - TimeSpan.FromMinutes(1));
+
+        var result = Value(await h.Controller.GetChangelogReport(null, null, null, null, ct: default));
+
+        var group = Assert.Single(Assert.Single(result.Buckets).Groups);
+        Assert.Equal(IssueKey.Format("AER", tree.Number), group.Epic.Key);
+        Assert.Equal(3, group.DescendantCount);
+    }
+
+    [Fact]
+    public async Task StoryLevel_GroupsAStoryAndAChildlessWorkTicket_UnderTheNearestWorkTicketAbove()
+    {
+        var h = await NewAsync();
+        var root = await h.FileAsync("epic", "the root epic", h.InProgress);
+        var tree = await h.FileAsync("work", "a work tree", h.InProgress, parentId: root.Id);
+        var inner = await h.FileAsync("work", "an open inner work ticket", h.InProgress, parentId: tree.Id);
+        await h.CloseAsync("story", "a story", Now - TimeSpan.FromMinutes(2), parentId: tree.Id);
+        await h.CloseAsync("work", "a childless work ticket", Now - TimeSpan.FromMinutes(1), parentId: inner.Id);
+
+        var result = Value(await h.Controller.GetChangelogReport(
+            null, null, null, null, level: "story", ct: default));
+
+        var groups = Assert.Single(result.Buckets).Groups.Select(g => g.Epic.Key).Order().ToArray();
+        Assert.Equal(
+            new[] { IssueKey.Format("AER", tree.Number), IssueKey.Format("AER", inner.Number) }.Order().ToArray(),
+            groups);
+    }
+
+    [Fact]
+    public async Task StoryLevel_AClosedWorkTicketWithChildren_IsAGroupOfItsOwn_NotAStory()
+    {
+        var h = await NewAsync();
+        var tree = await h.CloseAsync("work", "a work tree", Now - TimeSpan.FromMinutes(2));
+        await h.FileAsync("task", "its open task", h.InProgress, parentId: tree.Id);
+
+        var result = Value(await h.Controller.GetChangelogReport(
+            null, null, null, null, level: "story", ct: default));
+
+        var group = Assert.Single(Assert.Single(result.Buckets).Groups);
+        Assert.Equal(IssueKey.Format("AER", tree.Number), group.Epic.Key);
+        Assert.True(group.ClosedHere);
+    }
+
+    [Fact]
+    public async Task Loose_ListsAParentlessWorkTicketWithNoChildren_AndNotOneWithChildren()
+    {
+        var h = await NewAsync();
+        var alone = await h.CloseAsync("work", "a childless work ticket", Now - TimeSpan.FromMinutes(2));
+        var tree = await h.CloseAsync("work", "a work tree", Now - TimeSpan.FromMinutes(2));
+        await h.CloseAsync("task", "its task", Now - TimeSpan.FromMinutes(2), parentId: tree.Id);
+
+        var result = Value(await h.Controller.GetChangelogReport(null, null, null, null, loose: "true", ct: default));
+
+        var bucket = Assert.Single(result.Buckets);
+        var entry = Assert.Single(bucket.Loose);
+        Assert.Equal(IssueKey.Format("AER", alone.Number), entry.Key);
+        Assert.Equal(IssueKey.Format("AER", tree.Number), Assert.Single(bucket.Groups).Epic.Key);
+    }
+
+    [Fact]
     public async Task TheEpicCard_CarriesItsOwnCreatedBy()
     {
         var h = await NewAsync();

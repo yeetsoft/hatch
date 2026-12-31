@@ -84,7 +84,11 @@ public class ReportsController(
 
         var changes = await LoadTrailAsync(start, end, null, ct);
 
-        var result = TimelineReport.Fold(rows, changes, statuses, start, end, projectIds, createdBy);
+        // Read before the fold: it says which work tickets have children, counting the
+        // ones the reader cannot see, and the cards below read the same tree.
+        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
+
+        var result = TimelineReport.Fold(rows, changes, statuses, start, end, projectIds, createdBy, priorities.HasChildren);
 
         // Cards for exactly the issues in the answer, and none of the rest of
         // the tracker.
@@ -96,8 +100,6 @@ public class ReportsController(
 
         if (ids.Count > 0)
         {
-            var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
-
             var issues = await db.Issues.AsNoTracking()
                 .Where(i => ids.Contains(i.Id))
                 .Select(i => new
@@ -598,26 +600,29 @@ public class ReportsController(
                 .ToDictionary(i => i.Id, i => (i.ParentId, i.Type));
 
             var closedStories = db.Issues.AsNoTracking()
-                .Where(i => i.Type == "story" && i.Status!.IsTerminal && i.ClosedAt != null
+                .Where(i => (i.Type == "story" || i.Type == "work") && i.Status!.IsTerminal && i.ClosedAt != null
                     && i.ClosedAt >= start && i.ClosedAt < end);
 
             if (ids.Count > 0) closedStories = closedStories.Where(i => ids.Contains(i.ProjectId));
 
+            // A work ticket with children is an epic, not a story: it anchors a group below.
             var storyRows = (await closedStories
-                    .Select(i => new { i.Id, ClosedAt = i.ClosedAt!.Value })
+                    .Select(i => new { i.Id, i.Type, ClosedAt = i.ClosedAt!.Value })
                     .ToListAsync(ct))
+                .Where(i => IssueTypeKinds.RunsAs(i.Type, priorities.HasChildren(i.Id)) == "story")
                 .Select(i => new ChangelogReport.StoryRow(i.Id, NearestEpicId(i.Id, byId), i.ClosedAt))
                 .ToList();
 
             var closedEpics = db.Issues.AsNoTracking()
-                .Where(i => i.Type == "epic" && i.Status!.IsTerminal && i.ClosedAt != null
+                .Where(i => (i.Type == "epic" || i.Type == "work") && i.Status!.IsTerminal && i.ClosedAt != null
                     && i.ClosedAt >= start && i.ClosedAt < end);
 
             if (ids.Count > 0) closedEpics = closedEpics.Where(i => ids.Contains(i.ProjectId));
 
             var epicCandidates = (await closedEpics
-                    .Select(i => new { i.Id, i.ClosedAt })
+                    .Select(i => new { i.Id, i.Type, i.ClosedAt })
                     .ToListAsync(ct))
+                .Where(i => IssueTypeKinds.RunsAs(i.Type, priorities.HasChildren(i.Id)) == "epic")
                 .Select(i => new ChangelogReport.EpicCandidate(i.Id, i.ClosedAt))
                 .ToList();
 
@@ -640,7 +645,7 @@ public class ReportsController(
         }
 
         var closed = db.Issues.AsNoTracking()
-            .Where(i => i.Type == "epic" && i.Status!.IsTerminal && i.ClosedAt != null
+            .Where(i => (i.Type == "epic" || i.Type == "work") && i.Status!.IsTerminal && i.ClosedAt != null
                 && i.ClosedAt >= start && i.ClosedAt < end);
 
         if (ids.Count > 0) closed = closed.Where(i => ids.Contains(i.ProjectId));
@@ -654,7 +659,7 @@ public class ReportsController(
                     ClosedAt = i.ClosedAt!.Value,
                 })
                 .ToListAsync(ct))
-            .Select(i => new ChangelogReport.Row(i.Id, i.ParentType, i.Type, i.ClosedAt))
+            .Select(i => new ChangelogReport.Row(i.Id, i.ParentType, i.Type, i.ClosedAt, priorities.HasChildren(i.Id)))
             .ToList();
 
         var buckets = ChangelogReport.Fold(rows, start, end, size, offsetMinutes);
@@ -665,13 +670,13 @@ public class ReportsController(
             var closedLoose = db.Issues.AsNoTracking()
                 .Where(i => i.Status!.IsTerminal && i.ClosedAt != null
                     && i.ClosedAt >= start && i.ClosedAt < end
-                    && (i.Type == "bug" || (i.Type == "story" && i.ParentId == null)));
+                    && (i.Type == "bug" || ((i.Type == "story" || i.Type == "work") && i.ParentId == null)));
             if (ids.Count > 0) closedLoose = closedLoose.Where(i => ids.Contains(i.ProjectId));
 
             var looseRows = (await closedLoose
                     .Select(i => new { i.Id, ParentType = i.Parent == null ? null : i.Parent.Type, i.Type, ClosedAt = i.ClosedAt!.Value })
                     .ToListAsync(ct))
-                .Select(i => new ChangelogReport.Row(i.Id, i.ParentType, i.Type, i.ClosedAt))
+                .Select(i => new ChangelogReport.Row(i.Id, i.ParentType, i.Type, i.ClosedAt, priorities.HasChildren(i.Id)))
                 .ToList();
             looseBuckets = ChangelogReport.FoldLoose(looseRows, start, end, size, offsetMinutes);
         }
@@ -1092,7 +1097,9 @@ public class ReportsController(
     {
         var candidateQuery = db.Issues.AsNoTracking().AsQueryable();
         if (projectIds.Count > 0) candidateQuery = candidateQuery.Where(i => projectIds.Contains(i.ProjectId));
-        if (resolvedType != "all") candidateQuery = candidateQuery.Where(i => i.Type == resolvedType);
+        // An epic is also a work ticket with children; the childless ones are dropped below, once every issue is read.
+        if (resolvedType == "epic") candidateQuery = candidateQuery.Where(i => i.Type == "epic" || i.Type == "work");
+        else if (resolvedType != "all") candidateQuery = candidateQuery.Where(i => i.Type == resolvedType);
         if (statusIds.Count > 0) candidateQuery = candidateQuery.Where(i => statusIds.Contains(i.StatusId));
 
         var candidates = (await candidateQuery
@@ -1109,6 +1116,12 @@ public class ReportsController(
             .Select(i => new { i.Id, i.ParentId, i.Category, i.Type })
             .ToListAsync(ct);
         var parentOf = everyIssue.ToDictionary(i => i.Id, i => i.ParentId);
+
+        if (resolvedType == "epic")
+        {
+            var parents = everyIssue.Where(i => i.ParentId != null).Select(i => i.ParentId!.Value).ToHashSet();
+            candidates = candidates.Where(c => c.Type != "work" || parents.Contains(c.Id)).ToList();
+        }
 
         var bucketSize = WorkLogRollup.ChooseBucketSize(start, end);
         var window = WorkLogRollup.Align(start, end, bucketSize, offsetMinutes);
@@ -1208,7 +1221,7 @@ public class ReportsController(
         while (ancestor is { } id && seen.Add(id))
         {
             if (!byId.TryGetValue(id, out var node)) return null;
-            if (node.Type == "epic") return id;
+            if (node.Type is "epic" or "work") return id;
             ancestor = node.ParentId;
         }
 

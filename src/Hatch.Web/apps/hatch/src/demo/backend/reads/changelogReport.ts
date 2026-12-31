@@ -2,7 +2,8 @@
    loose work that closed beside them. */
 
 import type { ChangelogReport, ChangelogReportBucket, ChangelogReportEntry, ChangelogReportGroup, Issue } from '../../../types';
-import { cardOf } from '../cards';
+import { runsAs } from '../../../lib/wip';
+import { cardOf, hasChildren } from '../cards';
 import { numbersOf } from '../filters';
 import { get, json, type Route } from '../router';
 import type { DemoState } from '../state';
@@ -79,11 +80,13 @@ function reportOf(state: DemoState, query: URLSearchParams): ChangelogReport {
     return at !== null && at >= from && at < to;
   };
   const parentOf = (issue: Issue): Issue | undefined => (issue.parentKey === null ? undefined : byKeyMap.get(issue.parentKey));
+  // What the board runs the issue as: a work ticket is an epic with children and a story with none.
+  const runs = (issue: Issue): string => runsAs(issue.type, hasChildren(state, issue));
   const epicAbove = (issue: Issue): Issue | null => {
     const seen = new Set<string>();
     let at = parentOf(issue);
     while (at !== undefined && !seen.has(at.key)) {
-      if (at.type === 'epic') return at;
+      if (at.type === 'epic' || at.type === 'work') return at;
       seen.add(at.key);
       at = parentOf(at);
     }
@@ -110,12 +113,12 @@ function reportOf(state: DemoState, query: URLSearchParams): ChangelogReport {
   };
 
   // Epics that closed: the ones with no epic above them.
-  for (const epic of state.issues.filter((issue) => issue.type === 'epic' && parentOf(issue)?.type !== 'epic' && inScope(issue) && closedIn(issue))) {
+  for (const epic of state.issues.filter((issue) => runs(issue) === 'epic' && parentOf(issue)?.type !== 'epic' && parentOf(issue)?.type !== 'work' && inScope(issue) && closedIn(issue))) {
     groupFor(closedAt(epic) ?? from, epic, true);
   }
 
   if (level === 'story') {
-    for (const story of state.issues.filter((issue) => issue.type === 'story' && inScope(issue) && closedIn(issue))) {
+    for (const story of state.issues.filter((issue) => runs(issue) === 'story' && inScope(issue) && closedIn(issue))) {
       const epic = epicAbove(story);
       const at = closedAt(story);
       if (epic === null || at === null) continue;
@@ -130,8 +133,8 @@ function reportOf(state: DemoState, query: URLSearchParams): ChangelogReport {
 
   if (loose && level === 'epic') {
     for (const issue of state.issues.filter((candidate) => inScope(candidate) && closedIn(candidate))) {
-      const looseBug = issue.type === 'bug' && epicAbove(issue) === null;
-      const looseStory = issue.type === 'story' && issue.parentKey === null;
+      const looseBug = issue.type === 'bug';
+      const looseStory = runs(issue) === 'story' && issue.parentKey === null;
       if (looseBug || looseStory) bucketFor(closedAt(issue) ?? from).loose.push(issue);
     }
   }

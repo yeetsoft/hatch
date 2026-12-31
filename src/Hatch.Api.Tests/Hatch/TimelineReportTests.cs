@@ -421,8 +421,8 @@ public class TimelineReportTests
     // first column is never active: most of the fold's tests need no changes at all.
     private static TimelineReport.Result Fold(
         TimelineReport.Row[] rows, TimelineReport.Change[]? changes = null, IReadOnlyList<int>? projectId = null,
-        string? createdBy = null) =>
-        TimelineReport.Fold(rows, changes ?? [], Board(), Day(-5), Day(5), projectId, createdBy);
+        string? createdBy = null, Func<long, bool>? hasChildren = null) =>
+        TimelineReport.Fold(rows, changes ?? [], Board(), Day(-5), Day(5), projectId, createdBy, hasChildren);
 
     private static long?[] Ids(IEnumerable<TimelineReport.Node> nodes) => nodes.Select(n => n.IssueId).ToArray();
 
@@ -676,6 +676,82 @@ public class TimelineReportTests
         var story = Assert.Single(other.Children);
         Assert.Equal(1, story.IssueId);
         Assert.Equal<long?[]>([2], Ids(story.Children));
+    }
+
+    [Fact]
+    public void Fold_AWorkTicketWithChildren_IsATopLevelEpic_NotOther()
+    {
+        var rows = new[]
+        {
+            Issue(1, "work", 3, Day(-1)),
+            Issue(2, "task", 3, Day(-1), parent: 1),
+        };
+
+        var result = Fold(rows);
+
+        var epic = Assert.Single(result.Epics);
+        Assert.Equal(1, epic.IssueId);
+        Assert.Equal<long?[]>([2], Ids(epic.Children));
+        Assert.Null(result.Other);
+    }
+
+    [Fact]
+    public void Fold_AWorkTicketWithNoChildrenAndNoParent_StaysUnderOther()
+    {
+        var result = Fold([Issue(1, "work", 3, Day(-1))]);
+
+        Assert.Empty(result.Epics);
+        var other = Assert.IsType<TimelineReport.Node>(result.Other);
+        Assert.Equal<long?[]>([1], Ids(other.Children));
+    }
+
+    [Fact]
+    public void Fold_AWorkTicketTheReaderSeesNoChildrenOf_IsStillAnEpic_WhenToldItHasSome()
+    {
+        var rows = new[] { Issue(1, "work", 3, Day(-1)) };
+
+        var epic = Assert.Single(Fold(rows, hasChildren: id => id == 1).Epics);
+
+        Assert.Equal(1, epic.IssueId);
+    }
+
+    [Fact]
+    public void Fold_AWorkTreeThreeDeep_AppearsOnceUnderItsTopLevelRow()
+    {
+        var rows = new[]
+        {
+            Issue(1, "work", 3, Day(-1)),
+            Issue(2, "work", 3, Day(-1), parent: 1),
+            Issue(3, "work", 3, Day(-1), parent: 2),
+            Issue(4, "task", 3, Day(-1), parent: 3),
+        };
+
+        var result = Fold(rows);
+
+        var top = Assert.Single(result.Epics);
+        Assert.Equal(1, top.IssueId);
+        var middle = Assert.Single(top.Children);
+        Assert.Equal(2, middle.IssueId);
+        var inner = Assert.Single(middle.Children);
+        Assert.Equal(3, inner.IssueId);
+        Assert.Equal<long?[]>([4], Ids(inner.Children));
+        Assert.Null(result.Other);
+    }
+
+    [Fact]
+    public void Fold_AWorkTicketWithChildren_UnderAnEpic_IsDrawnUnderItNotAsARow()
+    {
+        var rows = new[]
+        {
+            Issue(1, "epic", 3, Day(-1)),
+            Issue(2, "work", 3, Day(-1), parent: 1),
+            Issue(3, "task", 3, Day(-1), parent: 2),
+        };
+
+        var epic = Assert.Single(Fold(rows).Epics);
+
+        Assert.Equal(1, epic.IssueId);
+        Assert.Equal<long?[]>([2], Ids(epic.Children));
     }
 
     [Fact]
