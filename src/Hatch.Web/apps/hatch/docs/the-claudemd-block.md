@@ -222,8 +222,9 @@ its own. Prose (`ask` with no options) is for the answers that are genuinely
 open-ended: a name, a description, a direction.
 
 Then **stop**. An open question blocks the ticket from being dispatched at all,
-so nothing further is spawned at it until somebody answers, and anything built
-past the question is built on a guess.
+and the open tickets beneath it with it (a question on an ambition holds only
+what beneath it is flagged dangerous), so nothing further is spawned at them
+until somebody answers, and anything built past the question is built on a guess.
 
 The operator answers at a terminal (`hatch answer` walks the open ones one at
 a time, serially — a list of six printed at once gets answered in aggregate,
@@ -275,7 +276,8 @@ columns are which.
 **When a decision is not the implementer's** is what a session does at a choice
 that is not its to make: `hatch ask`, one call per question, with the choices
 named as options and one of them marked with `--recommend`, and then stop. An
-open question blocks the ticket from being dispatched at all, so nothing more is
-spawned at it until somebody answers. The answer comes back as a decision in
+open question blocks the ticket from being dispatched at all, and the open
+tickets beneath it with it (an ambition's question holds only what beneath it is
+flagged dangerous), so nothing more is spawned at them until somebody answers. The answer comes back as a decision in
 the next prompt, settled. The `ask` section of [CLI reference](cli-reference)
 has the flags.

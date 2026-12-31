@@ -661,8 +661,8 @@ Some things are not the session's to choose, and it is told not to
 guess. It asks with `hatch ask`, naming the choices: `--recommend` for the one
 it would take, `--option` for each alternative, one call for each question.
 Then it stops. An open question blocks the ticket from being dispatched at all,
-and every ticket beneath it (an ambition's question is the exception), so
-nothing more is spawned at it until someone answers ([questions and
+and the open tickets beneath it with it (an ambition's question holds only what
+beneath it is flagged dangerous), so nothing more is spawned at them until someone answers ([questions and
 decisions](questions-and-decisions)). What the repository can answer, the
 session answers by reading it.
 

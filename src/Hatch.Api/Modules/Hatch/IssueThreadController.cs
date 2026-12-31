@@ -264,7 +264,33 @@ public class IssueThreadController(
             comment.Id, comment.Author, comment.Body, comment.Kind, comment.AnswersId,
             Questions.ReadOptions(comment.Options), comment.CreatedAt,
             Level: kind == EfHatchComment.Question ? QuestionLevels.Normalise(comment.Level) : null,
-            AuthorKind: comment.AuthorKind);
+            AuthorKind: comment.AuthorKind,
+            AlsoHolds: kind == EfHatchComment.Question ? await HeldBeneathAsync(issueId, ct) : null);
+    }
+
+    /// <summary>
+    /// The keys of the open tickets beneath <paramref name="issueId"/> that a question on it holds, or null where there are none.
+    /// </summary>
+    /// <remarks>
+    /// The graph is read past the caller's scope, so the ids it gives are narrowed here by a read that keeps the issues query
+    /// filter: a ticket the caller may not see is neither named nor counted.
+    /// </remarks>
+    private async Task<IReadOnlyList<string>?> HeldBeneathAsync(long issueId, CancellationToken ct)
+    {
+        var beneath = (await WaitingGraph.LoadAsync(db, ct)).OpenBeneath(issueId, question: true);
+        if (beneath.Count == 0) return null;
+
+        var rows = await db.Issues.AsNoTracking()
+            .Where(i => beneath.Contains(i.Id))
+            .Select(i => new { ProjectKey = i.Project.Key, i.Number })
+            .ToListAsync(ct);
+
+        if (rows.Count == 0) return null;
+
+        return rows
+            .OrderBy(r => r.ProjectKey, StringComparer.Ordinal).ThenBy(r => r.Number)
+            .Select(r => $"{r.ProjectKey}-{r.Number}")
+            .ToList();
     }
 
     /// <summary>

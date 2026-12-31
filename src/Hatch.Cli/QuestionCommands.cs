@@ -28,7 +28,8 @@ public sealed class QuestionCommands(Cli cli)
         "  recommended one. Leave them out and the question reads as nothing said.",
         "",
         "  One question a call, so each can be answered on its own. Then stop: an",
-        "  open question blocks the ticket from being dispatched at all.",
+        "  open question blocks the ticket from being dispatched at all. It can hold",
+        "  the open tickets beneath it too, and a line after the level names them.",
     ];
 
     public static readonly string[] QuestionsUsage =
@@ -169,7 +170,22 @@ public sealed class QuestionCommands(Cli cli)
         cli.Say.Line(level == QuestionLevels.HoldName
             ? $"level: {level} - nothing is dispatched on {key} until a person answers"
             : $"level: {level}");
+
+        if (asked?.AlsoHolds is { Count: > 0 } holds)
+            cli.Say.Line(AlsoHoldsLine(key, holds));
         return 0;
+    }
+
+    /// <summary>The most keys the line after the level names before it says how many more.</summary>
+    private const int AlsoHoldsNamed = 10;
+
+    /// <summary>The line saying which other tickets a question holds, named up to <see cref="AlsoHoldsNamed"/> and counted past that.</summary>
+    private static string AlsoHoldsLine(string key, IReadOnlyList<string> holds)
+    {
+        var noun = holds.Count == 1 ? "ticket" : "tickets";
+        var named = string.Join(", ", holds.Take(AlsoHoldsNamed));
+        var more = holds.Count > AlsoHoldsNamed ? $", and {holds.Count - AlsoHoldsNamed} more" : "";
+        return $"it also holds {holds.Count} open {noun} beneath {key}: {named}{more}";
     }
 
     /// <summary>Which flag named the option a following <c>--picture</c> belongs to.</summary>

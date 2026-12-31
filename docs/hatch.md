@@ -16072,8 +16072,9 @@ its own. Prose (`ask` with no options) is for the answers that are genuinely
 open-ended: a name, a description, a direction.
 
 Then **stop**. An open question blocks the ticket from being dispatched at all,
-so nothing further is spawned at it until somebody answers, and anything built
-past the question is built on a guess.
+and the open tickets beneath it with it (a question on an ambition holds only
+what beneath it is flagged dangerous), so nothing further is spawned at them
+until somebody answers, and anything built past the question is built on a guess.
 
 The operator answers at a terminal (`hatch answer` walks the open ones one at
 a time, serially — a list of six printed at once gets answered in aggregate,

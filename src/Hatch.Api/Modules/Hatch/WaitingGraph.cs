@@ -118,9 +118,8 @@ internal sealed class WaitingGraph
         }
 
         if (self.Open) Add(ticketId);
-        foreach (var id in Beneath(ticketId))
-            if (_byId[id].Open && (!question || QuestionLevels.Reaches(self.Type, false, EffectivelyDangerous(id))))
-                Add(id);
+        foreach (var id in OpenBeneath(ticketId, question))
+            Add(id);
 
         // Followed to the end: a dependent is held with everything open beneath it, and so are its own
         // dependents. The held set is the visited set, so a ring ends where it closes.
@@ -140,6 +139,24 @@ internal sealed class WaitingGraph
         }
 
         return held;
+    }
+
+    /// <summary>
+    /// The open tickets beneath <paramref name="ticketId"/>, at any depth, that an item on it holds. Never the ticket itself,
+    /// and never a ticket that only waits on one of these by <c>depends</c> - those are held, but they are not beneath.
+    /// </summary>
+    /// <param name="ticketId">The ticket the item is about.</param>
+    /// <param name="question">Whether the item is a question: it reaches what <see cref="QuestionLevels.Reaches"/> says, and no more.</param>
+    public List<long> OpenBeneath(long ticketId, bool question)
+    {
+        var found = new List<long>();
+        if (!_byId.TryGetValue(ticketId, out var self)) return found;
+
+        foreach (var id in Beneath(ticketId))
+            if (_byId[id].Open && (!question || QuestionLevels.Reaches(self.Type, false, EffectivelyDangerous(id))))
+                found.Add(id);
+
+        return found;
     }
 
     /// <summary>Every issue under this one, at any depth. A cycle in the parents ends the walk.</summary>
