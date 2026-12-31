@@ -12,6 +12,7 @@ import { HumanWorkBelow } from './HumanWorkBelow';
 import { Waiting } from './OpenQuestions';
 import { PullRequestLink } from './PullRequestLink';
 import { StatusPicker } from './StatusPicker';
+import { ParkedLine } from './ParkedMark';
 import { StatusPill } from './StatusPill';
 import { TypeBadge } from './TypeBadge';
 import { TrunkFixMark } from './TrunkFixMark';
@@ -455,6 +456,7 @@ export function IssuePeek({
         </div>
 
         <p className="hatch-peek-title">{card.title}</p>
+        <ParkedLine card={card} />
 
         {/* The same control the issue page draws, so a card's level changes
             without leaving the board. The card's own value until the server has

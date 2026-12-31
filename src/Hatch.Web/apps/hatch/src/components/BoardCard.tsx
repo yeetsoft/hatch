@@ -7,6 +7,7 @@ import { ClaimBadge } from './ClaimBadge';
 import { FlowBand } from './FlowBand';
 import { MomentChip } from './MomentChip';
 import { ContributionBadge, ContributionMark } from './ContributionMark';
+import { ParkedMark } from './ParkedMark';
 import { TypeGlyph } from './TypeGlyph';
 import { TrunkFixMark } from './TrunkFixMark';
 import { statusVars } from '../lib/color';
@@ -89,11 +90,15 @@ interface BoardCardProps {
 }
 
 /** Owed an answer, and drawn as such wherever the card is drawn. */
-const askingClass = (card: IssueCard) => (card.openQuestions > 0 ? ' asking' : '');
+const askingClass = (card: IssueCard) => (card.openQuestions > 0 && !card.parked ? ' asking' : '');
 
 /** Sat in its column longer than is normal for it. A tint over the whole card, so it
-    is seen from across the board; the chip carries the words. */
+    is seen from across the board; the chip carries the words. A parked card is not
+    waiting its turn, so it is never aged: see `ageOf`. */
 const agedClass = (age?: CardAge | null) => (age ? ' aged' : '');
+
+/** The age a card wears: none while it is parked, whatever the board worked out. */
+const ageOf = (card: IssueCard, age?: CardAge | null) => (card.parked ? null : age);
 const humanClass = (card: IssueCard) => (isHumanWork(card.humanWork) ? ' human' : '');
 
 /** Open human work somewhere beneath it. A ring in the human-work colour, drawn
@@ -124,6 +129,7 @@ const APPROVAL_SENTENCE: Partial<Record<IssueCard['preApproval'], string>> = {
     and pre-approval, so neither is a mark. */
 const hasMarks = (card: IssueCard, age?: CardAge | null) =>
   !!age ||
+  !!card.parked ||
   card.priority === 'low' ||
   card.priority === 'paused' ||
   card.projectPriority === 'paused' ||
@@ -174,7 +180,7 @@ export function BoardCard({
   stories = [],
   trimmed = 0,
   statuses = [],
-  age = null,
+  age: boardAge = null,
   awaitsHuman = false,
   found = false,
   fixed = false,
@@ -186,6 +192,7 @@ export function BoardCard({
   collapsed = false,
   onToggle,
 }: CardProps & BoardCardProps) {
+  const age = ageOf(card, boardAge);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: card.key,
     disabled: fixed,
@@ -295,7 +302,9 @@ export function BoardCard({
  * understood the gesture. This is the same face, drawn in an overlay layer that
  * is positioned by the cursor rather than by the column it came from.
  */
-export function CardPreview({ card, waiting = false, terminal = false, project = null, stories = [], trimmed = 0, statuses = [], age = null, awaitsHuman = false }: CardProps) {
+export function CardPreview({ card: dragged, waiting = false, terminal = false, project = null, stories = [], trimmed = 0, statuses = [], age = null, awaitsHuman = false }: CardProps) {
+  // Drawn as a card in a done column is: the pause is a faint card and the bare glyph. The words belong to the lane.
+  const card = dragged.parked ? { ...dragged, parked: null } : dragged;
   return (
     <div className={`hatch-card hatch-card-preview${askingClass(card)}${agedClass(age)}${humanClass(card)}${awaitsClass(awaitsHuman)}${priorityClass(card)}`}>
       <CardFace card={card} waiting={waiting} terminal={terminal} project={project} stories={stories} trimmed={trimmed} statuses={statuses} age={age} />
@@ -357,11 +366,12 @@ function CardFace({
   // low project wears the low mark. A card with a level of its own says more, so
   // only a card at normal takes its project's.
   const lowByProject = card.priority === 'normal' && card.projectPriority === 'low';
+  // While the card is parked the parked mark carries the pause, so the bare glyph is not drawn twice.
   const priorityMark =
     card.priority === 'low' ||
-    card.priority === 'paused' ||
+    (card.priority === 'paused' && !card.parked) ||
     lowByProject ||
-    (card.priority === 'normal' && card.projectPriority === 'paused');
+    (card.priority === 'normal' && card.projectPriority === 'paused' && !card.parked);
   // The trail reaches left of the tile, so the contribution mark and the head's key make room for it.
   const trailed = tileMarks(card.preApproval, card.priority).trail !== '';
   return (
@@ -401,6 +411,8 @@ function CardFace({
       )}
       {hasMarks(card, age) && (
         <div className="hatch-card-marks">
+          {/* Why it is parked comes before everything: it is the reason the card is where it is. */}
+          <ParkedMark card={card} />
           {/* This one first - a fact about which card to read next. A card
               whose own priority is normal but whose project is paused wears
               the pause mark too, drawn as the project's own doing rather
@@ -544,7 +556,7 @@ function CardFace({
           {/* Only a waiting card shows its ready date. Once it has passed it has
               nothing left to say, and every card on the board would carry one. */}
           {waiting && <MomentChip kind="ready" value={card.readyAt} />}
-          <MomentChip kind="due" value={card.dueAt} muted={terminal} />
+          <MomentChip kind="due" value={card.dueAt} muted={terminal || !!card.parked} />
         </div>
       )}
     </>

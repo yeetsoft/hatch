@@ -297,6 +297,21 @@ lot is read and opened like any other, but it cannot be dragged, and nothing can
 be dropped there. Its status can still be set from its peek or its page. A story
 that its epic draws as a dot goes where the epic goes.
 
+A card in the lot says why it is parked. Its first mark is a `⏸` and a few
+words: the time it has been parked (`12d`) where the ticket was paused itself,
+`with AER-12` where a ticket above it was, and `with its project` where its
+project was. Where the ticket above is one you may not see, the mark reads
+`with a ticket above it` and shows no key. Hovering or focusing the mark gives
+the whole sentence, such as *Parked 12 days ago by Cass Nebula*, and leaves out
+*by* where nobody is recorded. The peek and the issue page say the
+same in one line under the title, and add what brings the ticket back: set its
+priority, resume the ticket above it, or ask an owner to resume the project.
+A ticket that is not parked has no such line.
+
+A parked card wears no age chip and no aged tint, and a due date on it is drawn
+as a date and never as late. Its `?` mark for an open question and the runner's
+mark for a claim stay as they are.
+
 Nothing in the lot is worked, counted or timed. No runner picks up a parked
 ticket, the column counts leave it out, its card wears no
 [age](#cards-show-their-age), the flow view draws no band or arrow for it, and
@@ -310,7 +325,9 @@ trains, opens the lot and rings the card. Moving a parent to a done or deferred
 column lists its parked children with the rest, whether the lot is open or not.
 
 A phone's stacked board has no Parking Lot: a parked card stays in its column,
-faded, with a `⏸`.
+faded, and wears the same `⏸` mark and words. A paused card in a done column is
+not parked, and the card under the cursor in a drag is drawn faded with the bare
+`⏸`.
 
 ## Narrowing the board
 
