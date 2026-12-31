@@ -83,8 +83,8 @@ function ownLevelAt(state: DemoState, issue: Issue, at: number): string {
   return typeof level === 'string' ? level : 'inherit';
 }
 
-/** The issue and the ancestors whose level can reach it, nearest first. */
-function chainOf(state: DemoState, issue: Issue): Issue[] {
+/** The issue and the ancestors whose level can reach it, nearest first. Projects are not read. */
+export function chainOf(state: DemoState, issue: Issue): Issue[] {
   const chain: Issue[] = [];
   let at: Issue | undefined = issue;
   while (at !== undefined && !chain.includes(at)) {
@@ -113,9 +113,9 @@ function pausedAt(state: DemoState, chain: Issue[], at: number): boolean {
   return false;
 }
 
-/** How many milliseconds of `from` to `to` the issue was paused, once however many links paused it. */
-function pausedBetween(state: DemoState, chain: Issue[], from: number, to: number): number {
-  if (to <= from) return 0;
+/** When, between `from` and `to`, the issue was paused: oldest first, never two that touch. */
+export function pausedStretches(state: DemoState, chain: Issue[], from: number, to: number): { from: number; to: number }[] {
+  if (to <= from) return [];
   const inside = chain
     .flatMap((link) => state.events[link.key] ?? [])
     .filter((event) => event.kind === 'priority_changed')
@@ -124,9 +124,19 @@ function pausedBetween(state: DemoState, chain: Issue[], from: number, to: numbe
   const project = projectPausedSince(state, chain[0]);
   if (project !== null && project > from && project < to) inside.push(project);
   const cuts = [...new Set([from, to, ...inside])].sort((a, b) => a - b);
-  let paused = 0;
-  for (let i = 1; i < cuts.length; i += 1) if (pausedAt(state, chain, cuts[i - 1])) paused += cuts[i] - cuts[i - 1];
+  const paused: { from: number; to: number }[] = [];
+  for (let i = 1; i < cuts.length; i += 1) {
+    if (!pausedAt(state, chain, cuts[i - 1])) continue;
+    const last = paused.at(-1);
+    if (last?.to === cuts[i - 1]) last.to = cuts[i];
+    else paused.push({ from: cuts[i - 1], to: cuts[i] });
+  }
   return paused;
+}
+
+/** How many milliseconds of `from` to `to` the issue was paused, once however many links paused it. */
+function pausedBetween(state: DemoState, chain: Issue[], from: number, to: number): number {
+  return pausedStretches(state, chain, from, to).reduce((sum, s) => sum + (s.to - s.from), 0);
 }
 
 /** Whether `issue` is parked: paused now, and in neither a done nor a deferred column. It waits on nobody. */

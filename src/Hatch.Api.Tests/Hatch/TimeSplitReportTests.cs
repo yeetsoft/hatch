@@ -71,6 +71,9 @@ public class TimeSplitReportTests
 
     private static readonly DecisionsReport.Project Ha = new(1, "HA", null);
 
+    private static (long Issue, TimeSplitReport.Pause Stretch) Paused(long issue, DateTimeOffset from, DateTimeOffset to) =>
+        (issue, new(from, to));
+
     private sealed class Case
     {
         public bool Merges { get; init; } = true;
@@ -93,27 +96,33 @@ public class TimeSplitReportTests
         public DateTimeOffset To { get; init; } = At(23);
         public int[]? ProjectIds { get; init; }
         public string? Type { get; init; }
+        public (long Issue, TimeSplitReport.Pause Stretch)[] Pauses { get; init; } = [];
 
         public TimeSplitReport.Result Fold() =>
             TimeSplitReport.Fold(
                 Rows, Board(Merges), Moves, HumanWork, Holds, LevelChanges, Questions, Dangerous, Claims, Dependencies,
-                Ready, Builds, Levels, Records, Wip, Projects, From, To, ProjectIds, Type);
+                Ready, Builds, Levels, Records, Wip, Projects, From, To, ProjectIds, Type,
+                Pauses.GroupBy(x => x.Issue).ToDictionary(
+                    g => g.Key, g => (IReadOnlyList<TimeSplitReport.Pause>)g.Select(x => x.Stretch).ToList()));
     }
 
-    /// <summary>Folds, checks every ticket's reasons add to its span, and returns ticket one's seconds by reason.</summary>
-    private static Dictionary<string, long> Split(Case c)
+    /// <summary>
+    /// Folds, checks every ticket's reasons add to its span less <paramref name="parked"/> seconds, and returns
+    /// ticket one's seconds by reason.
+    /// </summary>
+    private static Dictionary<string, long> Split(Case c, long parked = 0)
     {
         var result = c.Fold();
-        foreach (var t in result.Tickets) AssertSums(t);
+        foreach (var t in result.Tickets) AssertSums(t, parked);
 
         return result.Tickets.Single(t => t.IssueId == 1).Seconds.ToDictionary(p => p.Key, p => p.Value);
     }
 
-    private static void AssertSums(TimeSplitReport.Ticket t)
+    private static void AssertSums(TimeSplitReport.Ticket t, long parked)
     {
         Assert.Equal(TimeSplitReport.Reasons, t.Seconds.Keys.Order(Comparer<string>.Create((a, b) =>
             Array.IndexOf(TimeSplitReport.Reasons, a).CompareTo(Array.IndexOf(TimeSplitReport.Reasons, b)))));
-        Assert.Equal((long)(t.SpanEnd - t.SpanStart).TotalSeconds, t.Seconds.Values.Sum());
+        Assert.Equal((long)(t.SpanEnd - t.SpanStart).TotalSeconds - parked, t.Seconds.Values.Sum());
     }
 
     /// <summary>The seconds by reason, with the reasons not named at zero.</summary>
@@ -719,6 +728,85 @@ public class TimeSplitReportTests
         Assert.Equal([1L], byType.Tickets.Select(t => t.IssueId));
         Assert.Equal(1, byType.Board.Tickets);
         Assert.Equal(0, byType.Projects.Single(p => p.Key == "AB").Tickets);
+    }
+
+    // ---- parked time ----
+
+    [Fact]
+    public void Parked_TimeIsChargedToNoReason_AndARowsSharesStillAddToOne()
+    {
+        var c = new Case { Pauses = [Paused(1, At(10, 30), At(11))] };
+
+        Assert.Equal(Seconds(runner: 5400), Split(c, parked: 1800));
+
+        var row = c.Fold().Board;
+        Assert.Equal(5400, row.Totals.Sum(t => t.Seconds));
+        Assert.Equal(1d, row.Totals.Sum(t => t.Share), 9);
+        Assert.Equal(5400, row.Totals[6].MedianSeconds);
+    }
+
+    [Fact]
+    public void Parked_WhileARunnerStillHeldTheTicket_IsNotAnAgentWorking()
+    {
+        var split = Split(new Case { Claims = [Take(1, 1, At(9))], Pauses = [Paused(1, At(10, 30), At(11))] }, parked: 1800);
+
+        Assert.Equal(Seconds(agent: 5400), split);
+    }
+
+    [Fact]
+    public void Parked_FromStartToFinish_IsNeitherListedNorCounted()
+    {
+        var result = new Case { Pauses = [Paused(1, At(9), At(13))] }.Fold();
+
+        Assert.Empty(result.Tickets);
+        Assert.Equal(0, result.Board.Tickets);
+        Assert.Equal(0, Assert.Single(result.Projects).Tickets);
+        Assert.All(result.Board.Totals, t => Assert.Null(t.MedianSeconds));
+    }
+
+    [Fact]
+    public void Parked_OutsideTheSpan_ChangesNothing()
+    {
+        var split = Split(new Case { Pauses = [Paused(1, At(8), At(9, 30)), Paused(1, At(12), At(13))] });
+
+        Assert.Equal(Seconds(runner: 7200), split);
+    }
+
+    [Fact]
+    public void Parked_EdgesAreFlooredToTheWholeSecond_LikeEveryOtherInstant()
+    {
+        var split = Split(
+            new Case { Pauses = [Paused(1, At(10, 30).AddMilliseconds(900), At(11).AddMilliseconds(200))] }, parked: 1800);
+
+        Assert.Equal(Seconds(runner: 5400), split);
+    }
+
+    [Fact]
+    public void Parked_NotInADeferredColumn_WhichStillWaitsOnAPerson()
+    {
+        var moves = new[]
+        {
+            Move(1, 1, At(10), 2, 3), Move(1, 2, At(10, 30), 3, 7), Move(1, 3, At(11), 7, 3), Move(1, 4, At(12), 3, 6),
+        };
+
+        var split = Split(new Case { Moves = moves, Pauses = [Paused(1, At(10, 30), At(11))] });
+
+        Assert.Equal(Seconds(person: 1800, runner: 5400), split);
+    }
+
+    [Fact]
+    public void Parked_AnotherTicketsQuestion_DoesNotCountAgainstTheDecisionsLimit()
+    {
+        Case Under(params (long, TimeSplitReport.Pause)[] pauses) => new()
+        {
+            Rows = [Row(1, 6), Row(2, 2)], Moves = SentBack(), Questions = [Ask(2, 1, At(9), "hold", answeredAt: At(11))],
+            Projects = [new(1, "HA", 1)], Pauses = pauses,
+        };
+
+        Assert.Equal(Seconds(runner: 7200), Split(Under(Paused(2, At(9), At(13)))));
+
+        // Picked up again at quarter to eleven, the question is owed until it is answered.
+        Assert.Equal(Seconds(person: 900, runner: 6300), Split(Under(Paused(2, At(9), At(10, 45)))));
     }
 
     // ---- reading the trail ----

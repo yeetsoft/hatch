@@ -22,13 +22,19 @@ import {
   withType,
 } from './timeSplit';
 
-const ticket = (key: string, hours: number, seconds: Record<string, number> = {}): TimeSplitTicket => ({
-  key,
-  title: key,
-  spanStart: '2026-12-01T00:00:00Z',
-  spanEnd: new Date(Date.parse('2026-12-01T00:00:00Z') + hours * 3_600_000).toISOString(),
-  seconds,
-});
+/** A ticket that took `hours`. Its seconds add to them: what `seconds` leaves
+    over waited for a runner. */
+const ticket = (key: string, hours: number, seconds: Record<string, number> = {}): TimeSplitTicket => {
+  const named = Object.values(seconds).reduce((a, b) => a + b, 0);
+
+  return {
+    key,
+    title: key,
+    spanStart: '2026-12-01T00:00:00Z',
+    spanEnd: new Date(Date.parse('2026-12-01T00:00:00Z') + hours * 3_600_000).toISOString(),
+    seconds: { ...seconds, runner: (seconds.runner ?? 0) + hours * 3600 - named },
+  };
+};
 
 const row = (reasons: Partial<TimeSplitReason>[], tickets = 1): TimeSplitRow => ({
   projectId: null,

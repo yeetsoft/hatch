@@ -18,22 +18,26 @@ namespace Hatch.Api.Modules.Hatch;
 /// terminal column. A ticket that never stood in the section before finishing has
 /// no span and is left out, as is one whose span is under a second. A ticket is a
 /// leaf of a board type, done once, inside <c>[from, to)</c>: a reopened ticket
-/// does not count again. Every instant is floored to the whole second before the
-/// span is cut, so the seconds of the seven reasons add to the span's seconds
-/// exactly.</para>
+/// does not count again. Time parked - paused, by its own level, an ancestor's or
+/// its project's, in a column that is neither deferred nor terminal - is charged to
+/// no reason, and a ticket parked from start to finish is left out. Every instant is
+/// floored to the whole second before the span is cut, so the seconds of the seven
+/// reasons add to the span's seconds less the time parked exactly.</para>
 /// <para><b>The cut.</b> The span is cut at every instant an input changes: the
 /// ticket's own, its ancestors', its blockers' moves, the WIP report's step edges,
-/// a ready date coming, and - where its project has a decisions limit - every
-/// instant a project issue's question, move, pull request record or pre-approval
-/// changes, since the owed count moves then. Each segment is judged at its start,
-/// and the first reason below that holds takes the whole segment.</para>
+/// a ready date coming, a pause of it starting or ending, and - where its project
+/// has a decisions limit - every instant a project issue's question, move, pull
+/// request record, pre-approval or pause changes, since the owed count moves
+/// then. Each segment is judged at its start, and the first reason below that
+/// holds takes the whole segment.</para>
 /// <list type="number">
 /// <item><c>agent</c>: a claim on the ticket is open. Not capped by the runner's state, as the lanes cap it.</item>
 /// <item><c>person</c>: human work, a hold, or a parking question (<see cref="ParkingTrail"/>); an open
 /// <c>build</c> level question on the ticket or an ancestor while it stands awaiting review; a pull request
 /// waiting on a person (<see cref="BoardHealthReport.WaitersOf"/>); a deferred column, or a column that
 /// does not merge whose next column is terminal; or standing before the section while the project's
-/// decisions limit is met and the type is a story or bug.</item>
+/// decisions limit is met and the type is a story or bug. What a parked issue is
+/// owed does not count against that limit.</item>
 /// <item><c>dependency</c>: left of implementation with an unmet edge on the ticket or an ancestor, or with
 /// its parent also left of implementation; or a ready date not yet come, in any column.</item>
 /// <item><c>wip</c>: standing before the section, and the WIP step holding the instant has its type's slice
@@ -43,10 +47,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// <item><c>train</c>: standing in a column that merges its pull request.</item>
 /// <item><c>runner</c>: none of the above.</item>
 /// </list>
-/// <para><b>Known gaps.</b> Not in the trail, so not judged: a paused project or
-/// issue, a runner's declarations, past limits (the decisions and WIP limits are
-/// today's), an epic's own limit, sibling and shared-branch waits, and stall
-/// let-goes. A ready date is read at the instant: the board gates by the day in
+/// <para><b>Known gaps.</b> Not in the trail, so not judged: a runner's
+/// declarations, past limits (the decisions and WIP limits are today's), an
+/// epic's own limit, sibling and shared-branch waits, and stall let-goes. A ready date is read at the instant: the board gates by the day in
 /// the caller's zone, and the trail has no zone. A ready date an issue was born
 /// with, with no event, is not known.</para>
 /// <para><b>Inputs.</b> <paramref name="moves"/> hold every status change of every
@@ -63,6 +66,9 @@ public static class TimeSplitReport
     public const string Build = "build";
     public const string Train = "train";
     public const string Runner = "runner";
+
+    /// <summary>A stretch when a ticket was paused, by its own level, an ancestor's or its project's: <see cref="From"/> inside it, <see cref="To"/> outside.</summary>
+    public sealed record Pause(DateTimeOffset From, DateTimeOffset To);
 
     /// <summary>Every reason, in the order the first to hold wins.</summary>
     public static readonly string[] Reasons = [Agent, Person, Dependency, Wip, Build, Train, Runner];
@@ -99,6 +105,7 @@ public static class TimeSplitReport
     /// <param name="wip">The WIP report over the window; null reads as no WIP step at the limit, ever.</param>
     /// <param name="projects">The projects the answer has a row for, with today's decisions limit.</param>
     /// <param name="projectIds">The projects to keep, or none for all.</param>
+    /// <param name="pauses">When each issue was paused, by issue id. An issue not in it was never paused.</param>
     public static Result Fold(
         IReadOnlyList<BoardHealthReport.Issue> rows, IReadOnlyList<EfHatchStatus> statuses,
         IReadOnlyList<BoardHealthReport.Move> moves, IReadOnlyList<WipReport.HumanWorkChange> humanWork,
@@ -108,7 +115,8 @@ public static class TimeSplitReport
         IReadOnlyList<ReadyChange> readyChanges, IReadOnlyList<BuildChange> builds,
         IReadOnlyList<BoardHealthReport.PreApprovalChange> levels, IReadOnlyList<BoardHealthReport.PullRequestChange> prRecords,
         WipReport.Result? wip, IReadOnlyList<DecisionsReport.Project> projects,
-        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? type)
+        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? type,
+        IReadOnlyDictionary<long, IReadOnlyList<Pause>>? pauses = null)
     {
         var ordered = statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
         var board = Columns.Board(ordered);
@@ -158,6 +166,9 @@ public static class TimeSplitReport
         var levelList = levels.Select(c => c with { At = Floor(c.At) }).ToList();
         var recordList = prRecords.Select(c => c with { At = Floor(c.At) }).ToList();
         var steps = (wip?.Steps ?? []).Select(s => (Start: Floor(s.Start), End: Floor(s.End))).ToList();
+        var pausedByIssue = (pauses ?? new Dictionary<long, IReadOnlyList<Pause>>())
+            .SelectMany(p => p.Value.Select(s => (Id: p.Key, From: Floor(s.From), To: Floor(s.To))))
+            .ToLookup(s => s.Id);
 
         var parents = new Dictionary<long, long?>();
         foreach (var i in all) parents[i.Row.Id] = i.Row.ParentId;
@@ -241,6 +252,11 @@ public static class TimeSplitReport
             return null;
         }
 
+        // Parked: paused, and not on a shelf or finished. A paused ticket in a deferred column still waits on a person.
+        bool ParkedAt(long id, DateTimeOffset t) =>
+            pausedByIssue[id].Any(p => p.From <= t && t < p.To)
+            && !(ColumnAt(id, t) is { } column && (deferred.Contains(column) || terminal.Contains(column)));
+
         // Spans first: who finished, and when each entered the section.
         var spans = new List<(BoardHealthReport.Issue Issue, DateTimeOffset Start, DateTimeOffset End)>();
         foreach (var (id, doneAt) in done)
@@ -280,7 +296,8 @@ public static class TimeSplitReport
                              i, StretchesOnBoard(i.Row.Id), questionsByIssue[i.Row.Id].Select(q => q.Question),
                              recordsByIssue[i.Row.Id], levelsByIssue, everyone, review, board, slot, reads))
                 {
-                    counts[w.Read]++;
+                    // A parked issue asks nobody for anything until it is picked up again.
+                    if (!ParkedAt(i.Row.Id, reads[w.Read])) counts[w.Read]++;
                 }
             }
 
@@ -297,6 +314,12 @@ public static class TimeSplitReport
                 set.Add(q.Question.AskedAt);
                 if (q.Question.AnsweredAt is { } a) set.Add(a);
                 if (q.Question.LapsedAt is { } l) set.Add(l);
+            }
+
+            foreach (var p in pausedByIssue[id])
+            {
+                set.Add(p.From);
+                set.Add(p.To);
             }
         }
 
@@ -361,8 +384,15 @@ public static class TimeSplitReport
             {
                 var t = reads[k];
                 var next = k + 1 < reads.Count ? reads[k + 1] : spanEnd;
+
+                // Parked time is charged to no reason, whatever else was going on.
+                if (ParkedAt(id, t)) continue;
+
                 seconds[ReasonAt(issue, chain, t, waiting.Contains(k))] += (next - t).Ticks / TimeSpan.TicksPerSecond;
             }
+
+            // Parked from its start to its finish: it had no time to move in.
+            if (seconds.Values.Sum() == 0) continue;
 
             tickets.Add(new Ticket(
                 id, issue.Row.ProjectId, issue.Row.ProjectKey, issue.Row.Number, spanStart, spanEnd, seconds));
@@ -476,7 +506,8 @@ public static class TimeSplitReport
 
     private static Row RowOf(int? id, string? key, List<Ticket> tickets)
     {
-        var spanSeconds = tickets.Sum(t => (t.SpanEnd - t.SpanStart).Ticks / TimeSpan.TicksPerSecond);
+        // The span less the time parked, so the shares of a row add to one.
+        var spanSeconds = tickets.Sum(t => t.Seconds.Values.Sum());
 
         var totals = Reasons.Select(reason =>
         {

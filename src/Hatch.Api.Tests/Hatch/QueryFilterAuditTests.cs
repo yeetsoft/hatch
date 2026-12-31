@@ -247,12 +247,14 @@ public class QueryFilterAuditTests
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["PauseTrail.ReadAsync"] = (1, ListRule.LeftOut,
             "the priority changes of cards past normal on the board, of the issues in flight in the board health read, "
-            + "and of the stays a column's normal and the flow report's dwell are worked out from, and of all their "
+            + "and of the stays a column's normal and the flow report's dwell are worked out from, and of the tickets "
+            + "the time split counts (and of a project with a decisions limit, its every issue), and of all their "
             + "ancestors, read past the caller's scope because a hidden parent can pause a visible card; only "
             + "seconds worked out from them, and whether a card was paused, leave"
             + " List: the read is narrowed to boards, so a list's event never leaves it."),
         ["PauseTrail.ProjectSpansAsync"] = (2, ListRule.LeftOut,
-            "When each project was paused, for the cards, issues and stays whose age leaves paused time out (HA-3747). "
+            "When each project was paused, for the cards, issues and stays whose age leaves paused time out (HA-3747), "
+            + "and for the time split, which charges parked time to no reason (HA-4130). "
             + "Two calls: the projects, and each one's level changes in the same statement. "
             + "A project the caller cannot see still pauses a card they can, so the read is over every board project and "
             + "its level changes; only seconds worked out from them, and whether a card was paused, leave, never a "
