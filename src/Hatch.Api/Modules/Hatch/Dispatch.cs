@@ -5161,15 +5161,19 @@ public sealed class Dispatch(
     /// rule: workable from the start of the day it names, whatever hour was
     /// set, in the caller's zone.
     /// </summary>
-    internal static bool IsWaiting(EfHatchIssue issue, long today, int offsetMinutes)
+    internal static bool IsWaiting(EfHatchIssue issue, long today, int offsetMinutes) =>
+        IsWaiting(issue.ReadyAt, issue.ReadyAtHasTime, today, offsetMinutes);
+
+    /// <summary>The same rule, for a read that holds the two columns and not the row.</summary>
+    internal static bool IsWaiting(DateTimeOffset? readyAt, bool hasTime, long today, int offsetMinutes)
     {
-        if (issue.ReadyAt is not { } ready) return false;
+        if (readyAt is not { } ready) return false;
 
         // A bare date is read in UTC, where its components are the ones that
         // were typed; an instant is read in the caller's zone, where the hour
         // somebody meant is the hour they meant. IssueMoment.cs holds the other
         // half of this contract.
-        var day = issue.ReadyAtHasTime ? DayNumber(ready, offsetMinutes) : DayNumber(ready, 0);
+        var day = hasTime ? DayNumber(ready, offsetMinutes) : DayNumber(ready, 0);
         return day > today;
     }
 
@@ -5666,6 +5670,7 @@ public static class DisclosedValues
     public const string PriorityPassedOver = "priorityPassedOver";
     public const string PullPassedOver = "pullPassedOver";
     public const string Parked = "parked";
+    public const string HumanWorkWaitsOn = "humanWorkWaitsOn";
 }
 
 /// <summary>
@@ -5696,6 +5701,9 @@ public sealed class Disclosure
     public IReadOnlyList<string> FromBeyondScope => beyond.Count == 0 ? [] : beyond;
 
     private bool Hidden(string key) => visibleKeys is not null && !visibleKeys.Contains(key);
+
+    /// <summary>Whether the reader may be told this key.</summary>
+    public bool Sees(string key) => !Hidden(key);
 
     /// <summary>The from-key of <paramref name="value"/>, or null where it names an issue the reader cannot see - and then the value is recorded in <see cref="FromBeyondScope"/>.</summary>
     public string? Key(string value, string? fromKey)
@@ -6198,9 +6206,15 @@ public sealed class PriorityTree
     /// <see cref="PlanController.GetIssuePlan"/> draws a row per child from.
     /// Off, the children are names only, as the single-issue read wants.
     /// </param>
+    /// <param name="unmet">
+    /// Filled with the unmet edges of the issue and its ancestors where any of them marks human work,
+    /// and then each blocker is loaded with its own ancestors too: what <see cref="DependencyGate.From"/>
+    /// needs to judge the shared-branch exception, and <see cref="Disclose"/> to say whether the reader
+    /// may see the blocker. Null reads neither.
+    /// </param>
     public static async Task<PriorityTree> ForFamilyAsync(
         HatchContext db, IActorDirectory actors, List<EfHatchStatus> statuses, long issueId,
-        string ownProjectRunnerTags, CancellationToken ct, bool childrenInFull = false)
+        string ownProjectRunnerTags, CancellationToken ct, bool childrenInFull = false, List<UnmetRow>? unmet = null)
     {
         ScanTally.Current?.RecordTreeBuild();
         ScanMetrics.TreeBuilt(ScanFrame.Current?.Caller.Name ?? ScanTally.Current?.Route ?? "unrouted");
@@ -6208,6 +6222,7 @@ public sealed class PriorityTree
         var terminal = statuses.Where(s => s.IsTerminal).Select(s => s.Id).ToHashSet();
         var loaded = new Dictionary<long, FamilyRow>();
         var wanted = new List<long> { issueId };
+        var blockersAsked = unmet is null;
 
         while (wanted.Count > 0)
         {
@@ -6222,6 +6237,14 @@ public sealed class PriorityTree
                 .Select(r => r.ParentId!.Value)
                 .Distinct()
                 .ToList();
+
+            // Once the chain is whole: the blockers, walked up by this same loop.
+            if (wanted.Count > 0 || blockersAsked) continue;
+            blockersAsked = true;
+            if (!loaded.Values.Any(r => r.HumanWork == true)) continue;
+
+            unmet!.AddRange(await DependencyGate.UnmetRowsAsync(db, terminal.ToList(), loaded.Keys.ToList(), ct));
+            wanted = unmet.Select(r => r.DependsOnId).Where(id => !loaded.ContainsKey(id)).Distinct().ToList();
         }
 
         // Issues named only, so Disclose can tell a hidden one from none: the
@@ -7158,20 +7181,37 @@ public sealed class DependencyGate
         HatchContext db, IActorDirectory actors, List<EfHatchStatus> statuses, CancellationToken ct, PriorityTree? tree = null)
     {
         var terminal = statuses.Where(s => s.IsTerminal).Select(s => s.Id).ToList();
-
-        // The unmet edges, and nothing else. Ordered by the blocker's key
-        // so the sentence a fold prints is stable between two passes over
-        // an unchanged board.
-        // Every edge in the house: a blocker in a project the caller cannot see
-        // still blocks. What leaves is an id and a key, as before.
-        var unmet = await db.Dependencies.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-            .Where(d => !terminal.Contains(d.DependsOn!.StatusId))
-            .OrderBy(d => d.DependsOn!.Project!.Key).ThenBy(d => d.DependsOn!.Number)
-            .Select(d => new { d.IssueId, d.DependsOnId, ProjectKey = d.DependsOn!.Project!.Key, d.DependsOn!.Number })
-            .ToListAsync(ct);
+        var unmet = await UnmetRowsAsync(db, terminal, holderIds: null, ct);
 
         tree ??= await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
 
+        return From(unmet, statuses, tree);
+    }
+
+    /// <summary>
+    /// The edges whose far end is not in a terminal column, and nothing else: every
+    /// one on the board, or those <paramref name="holderIds"/> hold. Ordered by the
+    /// blocker's key so the sentence a fold prints is stable between two passes over
+    /// an unchanged board.
+    /// </summary>
+    internal static Task<List<UnmetRow>> UnmetRowsAsync(
+        HatchContext db, List<int> terminalIds, List<long>? holderIds, CancellationToken ct)
+    {
+        // Every edge in the house: a blocker in a project the caller cannot see
+        // still blocks. What leaves is an id and a key, as before.
+        var edges = db.Dependencies.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Where(d => !terminalIds.Contains(d.DependsOn!.StatusId));
+        if (holderIds is not null) edges = edges.Where(d => holderIds.Contains(d.IssueId));
+
+        return edges
+            .OrderBy(d => d.DependsOn!.Project!.Key).ThenBy(d => d.DependsOn!.Number)
+            .Select(d => new UnmetRow(d.IssueId, d.DependsOnId, d.DependsOn!.Project!.Key, d.DependsOn!.Number))
+            .ToListAsync(ct);
+    }
+
+    /// <summary>The gate over edges already read, judged against <paramref name="tree"/>.</summary>
+    internal static DependencyGate From(List<UnmetRow> rows, List<EfHatchStatus> statuses, PriorityTree tree)
+    {
         // The one exception to "satisfied means done": a task under a story or
         // bug that shares one pull request, waiting on its pull request,
         // satisfies an edge from a sibling task under the same parent. Building on a
@@ -7179,11 +7219,10 @@ public sealed class DependencyGate
         // sibling it waits on can only reach a terminal column once the whole
         // parent does - so holding the edge would hold the parent for ever.
         // Edges to or from anything outside that parent stay as strict as ever.
-        unmet = unmet
+        var unmet = rows
             .Where(r => !(tree.WaitingOn(r.DependsOnId, statuses) is not null
                 && tree.SharedStoryOf(r.IssueId) is { } story
-                && tree.SharedStoryOf(r.DependsOnId) == story))
-            .ToList();
+                && tree.SharedStoryOf(r.DependsOnId) == story));
 
         return new DependencyGate(
             unmet.GroupBy(r => r.IssueId).ToDictionary(
@@ -7293,6 +7332,51 @@ public sealed class DependencyGate
 /// who it waits on.
 /// </summary>
 public sealed record UnmetEdge(string BlockerKey, string? HolderKey, long BlockerId);
+
+/// <summary>One dependency edge whose far end is not done, as <see cref="DependencyGate.UnmetRowsAsync"/> reads it.</summary>
+public sealed record UnmetRow(long IssueId, long DependsOnId, string ProjectKey, int Number);
+
+// ---- Human work ----
+
+/// <summary>
+/// Whether open human work can be started. One test and one reading for the board, the cards, the issue
+/// and the work read, so they cannot disagree. A ticket is blocked while it is paused, while its own start
+/// date is ahead, or while <see cref="DependencyGate.Unmet"/> names something.
+/// </summary>
+internal static class HumanWorkStates
+{
+    /// <summary>What was found, before a reader's scope is laid over it.</summary>
+    internal sealed record Reading(bool Paused, string? StartsAt, IReadOnlyList<UnmetEdge> Unmet)
+    {
+        public bool Ready => !Paused && StartsAt is null && Unmet.Count == 0;
+    }
+
+    /// <summary>Human work, and not local, in a column that is neither done nor deferred.</summary>
+    public static bool IsOpen(PriorityTree tree, long id, EfHatchStatus column) =>
+        !column.IsTerminal && !column.IsDeferred
+        && tree.EffectiveHumanWork(id).Human && !tree.EffectiveHumanWorkIsLocal(id);
+
+    /// <param name="paused">Whether <see cref="ParkedRead.ForAsync"/> found the ticket, which reads the project's pause too.</param>
+    public static Reading Read(
+        DependencyGate gate, long id, DateTimeOffset? readyAt, bool hasTime, bool paused, long today, int offsetMinutes) =>
+        new(paused,
+            Dispatch.IsWaiting(readyAt, hasTime, today, offsetMinutes) ? IssueMoment.Format(readyAt, hasTime) : null,
+            gate.Unmet(id));
+
+    /// <summary>
+    /// What this reader is told. A blocker they may not see still blocks and gives no key. Call it before the
+    /// DTO is built: it can add to <see cref="Disclosure.FromBeyondScope"/>.
+    /// </summary>
+    public static HumanWorkStateDto Shown(Reading reading, Disclosure disclosed)
+    {
+        var waitsOn = reading.Unmet.Where(e => disclosed.Sees(e.BlockerKey)).Select(e => e.BlockerKey).ToList();
+        var from = reading.Unmet.Count == 0
+            ? null
+            : disclosed.Key(DisclosedValues.HumanWorkWaitsOn, reading.Unmet[0].HolderKey);
+
+        return new HumanWorkStateDto(reading.Ready, reading.StartsAt, waitsOn, from, waitsOn.Count < reading.Unmet.Count);
+    }
+}
 
 // ---- Family ----
 

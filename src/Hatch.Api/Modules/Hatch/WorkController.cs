@@ -2227,7 +2227,7 @@ public class WorkController(
                 i.AssigneePersonId, i.AssigneeApiKeyId, i.Priority, i.PreApproval, i.LocalModel,
                 i.StalledAt, i.StalledWhy, i.Held, i.PullRequestUrl,
                 i.PullRequestRecordedBy, i.PullRequestRecordedByKind,
-                i.ClosedAt, i.NoCode, i.CreatedBy, i.Category,
+                i.ClosedAt, i.NoCode, i.CreatedBy, i.CreatedAt, i.Category,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
@@ -2238,6 +2238,22 @@ public class WorkController(
         // What the caller is told about each child's links: the gate's tree is
         // read whole, so the reader's scope is laid over it here.
         var reader = gate.ForReader(await PriorityTree.VisibleIdsAsync(db, ct));
+
+        // Whether each open human child is ready, on the caller's day. A paused one says why, so
+        // those children alone are read for a pause.
+        var offsetMinutes = loop?.OffsetMinutes ?? 0;
+        var today = Dispatch.DayNumber(claimed.Now, offsetMinutes);
+        var openHuman = children
+            .Where(c => statuses.FirstOrDefault(s => s.Id == c.StatusId) is { } column
+                && HumanWorkStates.IsOpen(reader, c.Id, column))
+            .ToList();
+        var parked = openHuman.Count == 0
+            ? []
+            : await ParkedRead.ForAsync(
+                db, actors, reader, statuses,
+                openHuman.Select(c => new ParkedRead.Subject(c.Id, c.StatusId, c.CreatedAt)), ct);
+        var openHumanIds = openHuman.Select(c => c.Id).ToHashSet();
+
         var childCards = new List<IssueCardDto>(children.Count);
         foreach (var c in children)
         {
@@ -2248,6 +2264,11 @@ public class WorkController(
             var (effectiveLocalModel, effectiveLocalModelFrom) = gate.EffectiveLocalModel(c.Id);
             var (humanWork, humanWorkOwn, humanWorkFrom) = gate.HumanWorkNames(c.Id);
             var (onePr, onePrOwn, onePrFrom) = gate.EffectiveOnePr(c.Id);
+            var parkedShown = ParkedRead.Shown(parked.GetValueOrDefault(c.Id), disclosed);
+            var humanWorkState = openHumanIds.Contains(c.Id)
+                ? HumanWorkStates.Shown(HumanWorkStates.Read(
+                    gate, c.Id, c.ReadyAt, c.ReadyAtHasTime, parked.ContainsKey(c.Id), today, offsetMinutes), disclosed)
+                : null;
             childCards.Add(new IssueCardDto(
                 IssueKey.Format(c.ProjectKey, c.Number),
                 c.ProjectKey,
@@ -2294,7 +2315,9 @@ public class WorkController(
                 Category: Categories.Name(c.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
-                FromBeyondScope: disclosed.FromBeyondScope));
+                FromBeyondScope: disclosed.FromBeyondScope,
+                Parked: parkedShown,
+                HumanWorkState: humanWorkState));
         }
 
         // What runners reported about the branch, for an issue in review: the
@@ -2363,7 +2386,7 @@ public class WorkController(
         var questions = await Questions.ForIssueAsync(db, issue.Id, ct, time, actors);
         var buildPast = await BuildPastAsync(issue, ct);
 
-        var issueDto = await IssueProjection.ToDtoAsync(db, actors, issue, claims, claimed.Now, ct);
+        var issueDto = await IssueProjection.ToDtoAsync(db, actors, issue, claims, claimed.Now, ct, offsetMinutes);
 
         // A runner that does not declare it reads the Specification asks for
         // the brief by `description` alone, so where the issue has a

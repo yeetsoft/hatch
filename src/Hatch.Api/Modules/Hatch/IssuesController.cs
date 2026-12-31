@@ -74,10 +74,10 @@ public class IssuesController(
     [HttpGet("{key}")]
     [TakesLists]
     [TakesHeldTodos]
-    public async Task<ActionResult<IssueDto>> GetIssue(string key, CancellationToken ct)
+    public async Task<ActionResult<IssueDto>> GetIssue(string key, CancellationToken ct, [FromQuery] int offsetMinutes = 0)
     {
         var issue = await LoadAsync(key, ct);
-        return issue is null ? NotFound() : await ToDtoAsync(issue, ct);
+        return issue is null ? NotFound() : await ToDtoAsync(issue, ct, offsetMinutes);
     }
 
     /// <summary>
@@ -141,7 +141,8 @@ public class IssuesController(
         [FromQuery] string? originInstance = null,
         [FromQuery] string? originKey = null,
         [FromQuery] int limit = DefaultSearchLimit,
-        [FromQuery] int offset = 0)
+        [FromQuery] int offset = 0,
+        [FromQuery] int offsetMinutes = 0)
     {
         if (limit is < 1 or > MaxSearchLimit)
             return BadRequest($"a limit is between 1 and {MaxSearchLimit} - not {limit}");
@@ -236,15 +237,15 @@ public class IssuesController(
         }
 
         // Project key plus number is unique, so the order is total and pages do not overlap.
-        return await CardsAsync(query.OrderBy(i => i.Project!.Key).ThenBy(i => i.Number).Skip(offset).Take(limit), ct);
+        return await CardsAsync(query.OrderBy(i => i.Project!.Key).ThenBy(i => i.Number).Skip(offset).Take(limit), ct, offsetMinutes);
     }
 
     /// <summary>
     /// The cards for a query, in the order the query gives them. What a search answers,
     /// and what a list answers for its todos, so a card reads the same wherever it is drawn.
     /// </summary>
-    internal Task<List<IssueCardDto>> CardsAsync(IQueryable<EfHatchIssue> query, CancellationToken ct)
-        => IssueCardProjection.ForAsync(db, actors, claims, time, query, ct);
+    internal Task<List<IssueCardDto>> CardsAsync(IQueryable<EfHatchIssue> query, CancellationToken ct, int offsetMinutes = 0)
+        => IssueCardProjection.ForAsync(db, actors, claims, time, query, ct, offsetMinutes);
 
     // ---- Creating ----
 
@@ -1560,12 +1561,12 @@ public class IssuesController(
         if (parent.Id == selfId) return (null, "an issue cannot be its own parent");
 
         if (EfHatchIssue.LegalParentTypes.TryGetValue(type, out var parents) && parents.Length == 0)
-            return (null, $"{Article(type)} {type} takes no parent");
+            return (null, $"{Named(type)} takes no parent");
 
         if (EfHatchIssue.LegalParentTypes.TryGetValue(type, out var legal) && !legal.Contains(parent.Type))
             return (null,
-                $"{Article(type)} {type} hangs under {string.Join(" or ", legal.Select(t => $"{Article(t)} {t}"))}, "
-                + $"not {Article(parent.Type)} {parent.Type}");
+                $"{Named(type)} hangs under {string.Join(" or ", legal.Select(Named))}, "
+                + $"not {Named(parent.Type)}");
 
         if (SharedPullRequestRefusal(parent, parentKey, projectId, type) is { } shared) return (null, shared);
 
@@ -1596,7 +1597,9 @@ public class IssuesController(
     /// issue becoming an ambition while it has a parent or a child that is not
     /// an epic, an ambition becoming a type its epics cannot hang under, and an
     /// issue under an ambition becoming a type that cannot, and an ambition that
-    /// holds capabilities becoming anything else. A type that takes no parent
+    /// holds capabilities becoming anything else. A work ticket, or an issue becoming
+    /// or ceasing to be one, is held to both: what hangs beneath it must be able to
+    /// hang under the new type, and the kept parent must be one the new type takes. A type that takes no parent
     /// (an ambition, a brainstorm, a screening, a shaping) is refused to an issue that has one, and a
     /// brainstorm, a screening or a shaping, which take no children, to an issue that has any. Other
     /// retypes are left to the person making them. Null when none of these applies.
@@ -1618,23 +1621,26 @@ public class IssuesController(
         }
 
         if (EfHatchIssue.LegalParentTypes.TryGetValue(newType, out var noParents) && noParents.Length == 0 && parentAfter is not null)
-            return $"{Article(newType)} {newType} takes no parent, and {await KeyOfAsync(parentAfter, ct)} is above {await KeyOfAsync(issue, ct)}";
+            return $"{Named(newType)} takes no parent, and {await KeyOfAsync(parentAfter, ct)} is above {await KeyOfAsync(issue, ct)}";
 
-        if (newType == "ambition" || newType == "brainstorm" || newType == "screening" || newType == "shaping" || issue.Type == "ambition")
+        // A work ticket is held to both questions, coming or going: what hangs beneath it and what it hangs under.
+        var touchesWork = newType == "work" || issue.Type == "work";
+
+        if (newType == "ambition" || newType == "brainstorm" || newType == "screening" || newType == "shaping" || issue.Type == "ambition" || touchesWork)
         {
             var children = await db.Issues.Include(i => i.Project)
                 .Where(i => i.ParentId == issue.Id).OrderBy(i => i.Number).ToListAsync(ct);
             foreach (var child in children)
             {
                 if (EfHatchIssue.LegalParentTypes.TryGetValue(child.Type, out var legal) && legal.Contains(newType)) continue;
-                return $"{await KeyOfAsync(child, ct)} is {Article(child.Type)} {child.Type}, "
-                    + $"which cannot hang under {Article(newType)} {newType}";
+                return $"{await KeyOfAsync(child, ct)} is {Named(child.Type)}, "
+                    + $"which cannot hang under {Named(newType)}";
             }
         }
 
-        if (parentAfter?.Type == "ambition"
-            && EfHatchIssue.LegalParentTypes.TryGetValue(newType, out var parentLegal) && !parentLegal.Contains("ambition"))
-            return $"{Article(newType)} {newType} cannot hang under {Article(parentAfter.Type)} {parentAfter.Type}, "
+        if ((parentAfter?.Type == "ambition" || touchesWork) && parentAfter is not null
+            && EfHatchIssue.LegalParentTypes.TryGetValue(newType, out var parentLegal) && !parentLegal.Contains(parentAfter.Type))
+            return $"{Named(newType)} cannot hang under {Named(parentAfter.Type)}, "
                 + $"and {await KeyOfAsync(issue, ct)} hangs under {await KeyOfAsync(parentAfter, ct)}";
 
         return null;
@@ -1957,6 +1963,15 @@ public class IssuesController(
     private static string Article(string noun) =>
         noun.Length > 0 && "aeiou".Contains(char.ToLowerInvariant(noun[0])) ? "an" : "a";
 
+    /// <summary>
+    /// What a type is called in a sentence: its own word, except that "work" is
+    /// "work ticket", since "a work" is not English.
+    /// </summary>
+    private static string Noun(string type) => type == "work" ? "work ticket" : type;
+
+    /// <summary>"an epic", "a work ticket": <see cref="Article"/> and <see cref="Noun"/> together.</summary>
+    private static string Named(string type) => $"{Article(Noun(type))} {Noun(type)}";
+
     private async Task<string> KeyOfAsync(EfHatchIssue issue, CancellationToken ct) =>
         IssueKey.Format(
             issue.Project?.Key ?? await db.Projects.Where(p => p.Id == issue.ProjectId).Select(p => p.Key).SingleAsync(ct),
@@ -1965,8 +1980,8 @@ public class IssuesController(
     private Task<string?> KeyOfAsync(long issueId, CancellationToken ct) =>
         IssueProjection.KeyOfAsync(db, issueId, ct);
 
-    private Task<IssueDto> ToDtoAsync(EfHatchIssue issue, CancellationToken ct) =>
-        IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct);
+    private Task<IssueDto> ToDtoAsync(EfHatchIssue issue, CancellationToken ct, int offsetMinutes = 0) =>
+        IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct, offsetMinutes);
 
     /// <summary>
     /// A patch with its dates already read, and with the difference between
