@@ -114,7 +114,7 @@ public class PoolExhaustionTests
         {
             foreach (var db in held) await db.DisposeAsync();
             // After the held slots are given back, so the jobs' firings are not waiting on them.
-            await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
+            await FirstFirings.SettleAsync(factory.Services);
             await factory.DisposeAsync();
 
             Assert.True(
@@ -199,7 +199,7 @@ public class PoolExhaustionTests
         finally
         {
             foreach (var db in held) await db.DisposeAsync();
-            await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
+            await FirstFirings.SettleAsync(factory.Services);
             await factory.DisposeAsync();
             await MinimalDatabases.DropAsync(hatch, quartz);
         }
