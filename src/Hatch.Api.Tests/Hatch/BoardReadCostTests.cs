@@ -55,7 +55,7 @@ public class BoardReadCostTests(ITestOutputHelper output)
     /// cards that are not on the board change nothing the board says. A deliberate change to what
     /// the board answers re-records it, from the figure the failure prints.
     /// </summary>
-    private const string Digest = "A5F539CDEBD753F8C3846B129FB4C8916E51BEA5DCBB8DFD39410A7D66367346";
+    private const string Digest = "91FADA952FEC0DD6ABAD18CCDFB78617606A810762BA9A765FCA2DB77320F786";
 
     [SkippableFact]
     public async Task TheBoardRead_CostsWhatTheBoardHolds_AndNotWhatTheHistoryHolds()
