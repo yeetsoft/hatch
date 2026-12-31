@@ -511,6 +511,9 @@ export interface IssueCard {
   activityAt?: string | null;
   /** Why the ticket is parked, or null where it is not. Absent from a server older than the field. */
   parked?: Parked | null;
+  /** Whether open human work can be started, and what blocks it. Null on every
+      other issue, and absent from a server older than the field. */
+  humanWorkState?: HumanWorkState | null;
   /** Who owns this card, or null for nobody - which is most of the board, and
       why the card draws no element at all rather than an empty chip. */
   assignee: Assignee | null;
@@ -1043,6 +1046,8 @@ export interface Issue {
   key: string;
   /** Why the ticket is parked, or null where it is not. See IssueCard.parked. */
   parked?: Parked | null;
+  /** See IssueCard.humanWorkState. */
+  humanWorkState?: HumanWorkState | null;
   /** A todo's alone, and absent or null where it does not say. */
   askedBy?: AskedBy | null;
   /** The same, for where the ask came from. */
@@ -2142,6 +2147,20 @@ export interface Parked {
   since: string;
   /** Who set it, a name, or null where nobody is recorded or the ancestor is not the reader's to see. */
   by: string | null;
+}
+
+/** Whether open human work is ready: not paused, no start date ahead and
+    nothing waited on. A pause is read off `Parked`. Mirrors HumanWorkStateDto. */
+export interface HumanWorkState {
+  ready: boolean;
+  /** The issue's own start date while it is still ahead, else null. See `Moment` in lib/schedule.ts. */
+  startsAt: string | null;
+  /** The keys of the open issues it waits on - its own, or the nearest ancestor's - that the reader may see. */
+  waitsOn: string[];
+  /** The ancestor whose dependencies these are; null where they are the issue's own, or the reader may not see it. */
+  waitsOnFrom: string | null;
+  /** It also waits on an issue the reader may not see. */
+  waitsOnBeyondScope: boolean;
 }
 
 /** One terminal column's card count for one project, as `Board.terminalCounts`
