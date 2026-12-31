@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -134,6 +135,9 @@ public class ReportTrailEquivalenceTests
         var instants = await SeedAsync(db, rng);
         await SeedFlowAsync(db, rng, instants);
 
+        // A category for each issue, off its id so the seeds' random draws stay as they were.
+        await db.Issues.ExecuteUpdateAsync(s => s.SetProperty(i => i.Category, i => (int)(i.Id % 3)));
+
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
         var rows = await LoadRowsAsync(db);
 
@@ -165,6 +169,7 @@ public class ReportTrailEquivalenceTests
 
         // What the answers hold across the windows, so a seed that left a count at nothing is noticed.
         long dropped = 0, sessionCount = 0, errors = 0, asked = 0, answered = 0, lapsed = 0, dwelled = 0;
+        long categorySessions = 0, categoryDropped = 0;
 
         // What every priority change there is says was paused, and how many windows that moved an answer in.
         var paused = await EveryPauseAsync(db);
@@ -185,6 +190,16 @@ public class ReportTrailEquivalenceTests
             var whole = FlowReport.Fold(rows, events, questions, sessions, statuses, start, end, onlyProjects, type, paused);
             var read = await FlowRead.ReadAsync(db, rows, statuses, start, end, onlyProjects, type, new StubActorDirectory(), default);
             Compare(failures, "flow", w, start, end, whole, read);
+
+            // The same window narrowed to a category, which the read counts in the database and the fold counts in memory.
+            int? category = (w % 3) switch { 0 => Categories.Feature, 1 => Categories.Bug, _ => Categories.None };
+            var wholeOfCategory = FlowReport.Fold(
+                rows, events, questions, sessions, statuses, start, end, onlyProjects, type, paused, category);
+            var readOfCategory = await FlowRead.ReadAsync(
+                db, rows, statuses, start, end, onlyProjects, type, new StubActorDirectory(), default, category);
+            Compare(failures, $"flow of category {category}", w, start, end, wholeOfCategory, readOfCategory);
+            categorySessions += wholeOfCategory.Window.Sessions;
+            categoryDropped += wholeOfCategory.Window.Dropped;
 
             var unpaused = FlowReport.Fold(rows, events, questions, sessions, statuses, start, end, onlyProjects, type);
             if (JsonSerializer.Serialize(unpaused.Columns) != JsonSerializer.Serialize(whole.Columns)) movedByPauses++;
@@ -210,6 +225,8 @@ public class ReportTrailEquivalenceTests
         Assert.True(dropped > 0 && sessionCount > 0 && errors > 0 && asked > 0 && answered > 0 && lapsed > 0 && dwelled > 0,
             $"a count is nothing in every window: dropped {dropped}, sessions {sessionCount}, errors {errors}, " +
             $"asked {asked}, answered {answered}, lapsed {lapsed}, dwelled {dwelled}");
+        Assert.True(categorySessions > 0 && categoryDropped > 0,
+            $"a category left no session or drop in any window: sessions {categorySessions}, dropped {categoryDropped}");
         Assert.True(withoutWalkBack > 0, "no window needed the walk back, so the hand-written stays prove nothing");
         Assert.True(movedByPauses > 0, "no window held a paused stay, so the pauses prove nothing");
     }
@@ -590,11 +607,11 @@ public class ReportTrailEquivalenceTests
                 .Select(i => new
                 {
                     i.Id, i.ParentId, i.ProjectId, ProjectKey = i.Project!.Key, i.Number, i.Type, i.StatusId, i.Rank,
-                    i.CreatedAt, i.CreatedBy,
+                    i.CreatedAt, i.CreatedBy, i.Category,
                 })
                 .ToListAsync())
             .Select(i => new TimelineReport.Row(
-                i.Id, i.ParentId, i.ProjectId, i.ProjectKey, i.Number, i.Type, i.StatusId, i.Rank, i.CreatedAt, i.CreatedBy))
+                i.Id, i.ParentId, i.ProjectId, i.ProjectKey, i.Number, i.Type, i.StatusId, i.Rank, i.CreatedAt, i.CreatedBy, i.Category))
             .ToList();
 
     /// <summary>The instants of every move written, for building windows on.</summary>

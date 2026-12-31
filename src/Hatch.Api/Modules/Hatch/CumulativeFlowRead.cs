@@ -18,7 +18,7 @@ internal static class CumulativeFlowRead
     /// </summary>
     public static async Task<(List<EfHatchStatus> Statuses, List<CumulativeFlowDto> Charts)> ReadAsync(
         HatchContext db, IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> windows, DateTimeOffset now,
-        IReadOnlySet<string> keys, CancellationToken ct)
+        IReadOnlySet<string> keys, CancellationToken ct, int? category = null)
     {
         var scope = keys.Count > 0 ? keys.ToHashSet() : null;
         var (statuses, rows) = await LoadBoardAsync(db, ct);
@@ -32,7 +32,7 @@ internal static class CumulativeFlowRead
             var readFrom = RangeBounds.ClampStart(start, end, rows.Count > 0 ? rows.Min(r => r.CreatedAt) : null);
             var changes = await LoadTrailAsync(db, readFrom, end, scope, ct);
 
-            var result = CumulativeFlowReport.Fold(rows, changes, statuses, start, end, now, scope);
+            var result = CumulativeFlowReport.Fold(rows, changes, statuses, start, end, now, scope, category);
 
             charts.Add(new CumulativeFlowDto(
                 result.From,
@@ -85,11 +85,12 @@ internal static class CumulativeFlowRead
                     i.Rank,
                     i.CreatedAt,
                     i.CreatedBy,
+                    i.Category,
                 })
                 .ToListAsync(ct))
             .Select(i => new TimelineReport.Row(
                 i.Id, i.ParentId, i.ProjectId, i.ProjectKey, i.Number, i.Type,
-                i.StatusId, i.Rank, i.CreatedAt, i.CreatedBy))
+                i.StatusId, i.Rank, i.CreatedAt, i.CreatedBy, i.Category))
             .ToList();
 
         return (statuses, rows);

@@ -59,7 +59,7 @@ public class ReportsControllerConsumptionTests
         Assert.IsType<string>(Assert.IsType<BadRequestObjectResult>(result).Value);
 
     private static async Task<EfHatchIssue> AddIssueAsync(
-        Harness h, string type, int statusId, long? parentId = null, int? projectId = null)
+        Harness h, string type, int statusId, long? parentId = null, int? projectId = null, int category = Categories.None)
     {
         var project = projectId ?? h.ProjectId;
         var issue = new EfHatchIssue
@@ -67,7 +67,7 @@ public class ReportsControllerConsumptionTests
             ProjectId = project,
             Number = await h.Db.Issues.CountAsync(i => i.ProjectId == project) + 1,
             Type = type, Title = type, Description = "", StatusId = statusId, ParentId = parentId, Rank = 1024,
-            CreatedBy = "ann", CreatedAt = Now, UpdatedAt = Now,
+            CreatedBy = "ann", CreatedAt = Now, UpdatedAt = Now, Category = category,
         };
         h.Db.Issues.Add(issue);
         await h.Db.SaveChangesAsync();
@@ -234,6 +234,147 @@ public class ReportsControllerConsumptionTests
         Assert.Equal(2, report.Rows.Count);
     }
 
+    // ---- category ----
+
+    [Fact]
+    public async Task AnUnknownCategory_IsRefused_NamingTheChoices()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Reports.GetConsumption(null, null, null, null, category: "chore", ct: default);
+
+        Assert.Equal(Categories.Unknown("chore"), Refusal(result));
+    }
+
+    [Fact]
+    public async Task AnUnknownCategory_IsRefused_AfterTheTypeAndBeforeTheSort()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(
+            $"a type is {string.Join(", ", EfHatchIssue.BoardTypes)} or all - not \"saga\"",
+            Refusal(await h.Reports.GetConsumption(null, null, "saga", null, category: "chore", ct: default)));
+        Assert.Equal(
+            Categories.Unknown("chore"),
+            Refusal(await h.Reports.GetConsumption(null, null, null, "cheapest", category: "chore", ct: default)));
+    }
+
+    [Fact]
+    public async Task ABlankCategory_ReadsAsLeftOut()
+    {
+        var h = await NewAsync();
+        var epic = await AddIssueAsync(h, "epic", h.StatusId);
+        await SpendAsync(h, epic.Id, Now.AddDays(-1));
+
+        var report = Value(await h.Reports.GetConsumption(null, null, null, null, category: "  ", ct: default));
+
+        Assert.Null(report.Category);
+        Assert.Single(report.Rows);
+    }
+
+    [Fact]
+    public async Task ALeftOutCategory_AnswersWhatItDidBefore()
+    {
+        var h = await NewAsync();
+        var epic = await AddIssueAsync(h, "epic", h.StatusId, category: Categories.Feature);
+        await SpendAsync(h, epic.Id, Now.AddDays(-1));
+
+        var report = Value(await h.Reports.GetConsumption(null, null, null, null, ct: default));
+
+        Assert.Null(report.Category);
+        Assert.Equal(1, report.Totals.Sessions);
+    }
+
+    [Fact]
+    public async Task CategoryBug_CountsABugWithNone_AndCategoryNone_LeavesItOut()
+    {
+        var h = await NewAsync();
+        var epic = await AddIssueAsync(h, "epic", h.StatusId, category: Categories.Feature);
+        var feature = await AddIssueAsync(h, "task", h.StatusId, parentId: epic.Id, category: Categories.Feature);
+        var bug = await AddIssueAsync(h, "bug", h.StatusId, parentId: epic.Id);
+        var oldTask = await AddIssueAsync(h, "task", h.StatusId, parentId: epic.Id);
+        await SpendAsync(h, feature.Id, Now.AddDays(-3), tokens: 10);
+        await SpendAsync(h, bug.Id, Now.AddDays(-2), tokens: 200);
+        await SpendAsync(h, oldTask.Id, Now.AddDays(-1), tokens: 3_000);
+
+        var bugs = Value(await h.Reports.GetConsumption(null, null, null, null, category: "bug", ct: default));
+        var none = Value(await h.Reports.GetConsumption(null, null, null, null, category: "none", ct: default));
+
+        Assert.Equal("bug", bugs.Category);
+        Assert.Equal("epic", bugs.Type);
+        Assert.Equal(200, bugs.Totals.InputTokens);
+        Assert.Equal([$"AER-{epic.Number}"], bugs.Rows.Select(r => r.Key));
+        Assert.Equal(200, bugs.Rows.Single().Totals.InputTokens);
+        Assert.Equal(3_000, none.Totals.InputTokens);
+    }
+
+    [Fact]
+    public async Task AnEpicWithNoTicketOfTheCategory_IsNotARow()
+    {
+        var h = await NewAsync();
+        var epic = await AddIssueAsync(h, "epic", h.StatusId);
+        var task = await AddIssueAsync(h, "task", h.StatusId, parentId: epic.Id, category: Categories.Feature);
+        await SpendAsync(h, task.Id, Now.AddDays(-1));
+
+        var report = Value(await h.Reports.GetConsumption(null, null, null, null, category: "bug", ct: default));
+
+        Assert.Empty(report.Rows);
+        Assert.Equal(0, report.Matched);
+        Assert.Equal(0, report.Totals.Sessions);
+        Assert.Null(report.FirstSessionAt);
+        Assert.Null(report.LastSessionAt);
+    }
+
+    [Fact]
+    public async Task TheThreeCategories_AddUpToTheTotalWithNone()
+    {
+        var h = await NewAsync();
+        var epic = await AddIssueAsync(h, "epic", h.StatusId);
+        var feature = await AddIssueAsync(h, "story", h.StatusId, parentId: epic.Id, category: Categories.Feature);
+        var bug = await AddIssueAsync(h, "bug", h.StatusId, parentId: epic.Id);
+        var taggedBug = await AddIssueAsync(h, "task", h.StatusId, parentId: epic.Id, category: Categories.Bug);
+        var plain = await AddIssueAsync(h, "task", h.StatusId, parentId: epic.Id);
+        // A bug-type ticket given a category of its own counts as that category, not as a bug.
+        var featureBug = await AddIssueAsync(h, "bug", h.StatusId, parentId: epic.Id, category: Categories.Feature);
+        await SpendAsync(h, feature.Id, Now.AddDays(-5), tokens: 1);
+        await SpendAsync(h, bug.Id, Now.AddDays(-4), tokens: 20);
+        await SpendAsync(h, taggedBug.Id, Now.AddDays(-3), tokens: 300);
+        await SpendAsync(h, plain.Id, Now.AddDays(-2), tokens: 4_000);
+        await SpendAsync(h, featureBug.Id, Now.AddDays(-1), tokens: 50_000);
+
+        var whole = Value(await h.Reports.GetConsumption(null, null, null, null, ct: default));
+        var features = Value(await h.Reports.GetConsumption(null, null, null, null, category: "feature", ct: default));
+        var bugs = Value(await h.Reports.GetConsumption(null, null, null, null, category: "bug", ct: default));
+        var none = Value(await h.Reports.GetConsumption(null, null, null, null, category: "none", ct: default));
+
+        Assert.Equal(50_001, features.Totals.InputTokens);
+        Assert.Equal(320, bugs.Totals.InputTokens);
+        Assert.Equal(4_000, none.Totals.InputTokens);
+        Assert.Equal(whole.Totals.InputTokens, features.Totals.InputTokens + bugs.Totals.InputTokens + none.Totals.InputTokens);
+        Assert.Equal(whole.Totals.Sessions, features.Totals.Sessions + bugs.Totals.Sessions + none.Totals.Sessions);
+        Assert.Equal(whole.Totals.CostUsd, features.Totals.CostUsd + bugs.Totals.CostUsd + none.Totals.CostUsd);
+    }
+
+    [Fact]
+    public async Task TheFirstAndLastSession_AreOfTheCategory()
+    {
+        var h = await NewAsync();
+        var epic = await AddIssueAsync(h, "epic", h.StatusId);
+        var feature = await AddIssueAsync(h, "task", h.StatusId, parentId: epic.Id, category: Categories.Feature);
+        var plain = await AddIssueAsync(h, "task", h.StatusId, parentId: epic.Id);
+
+        // More plain sessions than one page, on either side of the one feature session.
+        for (var i = 0; i < 30; i++) await SpendAsync(h, plain.Id, Now.AddDays(-10).AddHours(i));
+        await SpendAsync(h, feature.Id, Now.AddDays(-5));
+        for (var i = 0; i < 30; i++) await SpendAsync(h, plain.Id, Now.AddDays(-2).AddHours(i));
+
+        var report = Value(await h.Reports.GetConsumption(null, null, null, null, category: "feature", ct: default));
+
+        Assert.Equal(Now.AddDays(-5), report.FirstSessionAt);
+        Assert.Equal(Now.AddDays(-5), report.LastSessionAt);
+        Assert.Equal(Now.AddDays(-5), report.History.LastSessionAt);
+    }
+
     // ---- statusId ----
 
     [Fact]
@@ -355,6 +496,34 @@ public class ReportsControllerConsumptionTests
         var result = await h.Reports.GetConsumptionCsv(null, null, "saga", null, ct: default);
 
         Assert.Equal($"a type is {string.Join(", ", EfHatchIssue.BoardTypes)} or all - not \"saga\"", Refusal(result));
+    }
+
+    [Fact]
+    public async Task Csv_AnUnknownCategory_IsRefused_NamingTheChoices()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Reports.GetConsumptionCsv(null, null, null, null, category: "chore", ct: default);
+
+        Assert.Equal(Categories.Unknown("chore"), Refusal(result));
+    }
+
+    [Fact]
+    public async Task Csv_ACategory_DropsTheSessionsOfOtherCategories()
+    {
+        var h = await NewAsync();
+        var epic = await AddIssueAsync(h, "epic", h.StatusId);
+        var bug = await AddIssueAsync(h, "bug", h.StatusId, parentId: epic.Id);
+        var plain = await AddIssueAsync(h, "task", h.StatusId, parentId: epic.Id);
+        await SpendAsync(h, bug.Id, Now.AddDays(-2), tokens: 7_777);
+        await SpendAsync(h, plain.Id, Now.AddDays(-1), tokens: 9_999);
+
+        var file = Assert.IsType<FileContentResult>(
+            await h.Reports.GetConsumptionCsv(null, null, null, null, category: "bug", ct: default));
+        var body = System.Text.Encoding.UTF8.GetString(file.FileContents);
+
+        Assert.Contains("7777", body);
+        Assert.DoesNotContain("9999", body);
     }
 
     [Fact]

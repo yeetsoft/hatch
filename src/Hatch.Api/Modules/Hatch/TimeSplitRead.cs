@@ -41,7 +41,7 @@ internal static class TimeSplitRead
     internal static async Task<TimeSplitReport.Result> ReadAsync(
         HatchContext db, IActorDirectory actors, Dispatch dispatch, RunnerStateLog stateLog, IAuthService keys,
         IReadOnlyList<EfHatchStatus> statuses, DateTimeOffset now, DateTimeOffset from, DateTimeOffset to,
-        IReadOnlyList<int>? projectIds, string? type, bool withWip, CancellationToken ct)
+        IReadOnlyList<int>? projectIds, string? type, bool withWip, CancellationToken ct, int? category = null)
     {
         var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
         var rows = BoardHealthTrail.IssuesFrom(tree, db, everyProject: true);
@@ -94,6 +94,25 @@ internal static class TimeSplitRead
             .ToHashSet();
         finished.IntersectWith(FlowReport.Kept(plain, projectIds, type).Select(r => r.Id));
 
+        // The priority tree carries no category, so it is read only when one is asked for, and only for the
+        // finished tickets: those are the rows the fold counts. It goes on their rows before the fold keeps by it.
+        if (category is { } asked)
+        {
+            var wanted = finished.ToList();
+            var categories = wanted.Count == 0
+                ? new Dictionary<long, int>()
+                : await db.Issues.IgnoreQueryFilters().AsNoTracking()
+                    .Where(i => wanted.Contains(i.Id))
+                    .Select(i => new { i.Id, i.Category })
+                    .ToDictionaryAsync(i => i.Id, i => i.Category, ct);
+
+            rows = rows
+                .Select(i => categories.TryGetValue(i.Row.Id, out var own) ? i with { Row = i.Row with { Category = own } } : i)
+                .ToList();
+            plain = rows.Select(i => i.Row).ToList();
+            finished.IntersectWith(FlowReport.Kept(plain, projectIds, type, asked).Select(r => r.Id));
+        }
+
         var ordered = statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
         var board = Columns.Board(ordered);
         var slot = new Dictionary<int, int>();
@@ -125,7 +144,8 @@ internal static class TimeSplitRead
         if (since is not { } first)
         {
             return TimeSplitReport.Fold(
-                rows, statuses, [], [], [], [], [], dangerous, [], [], [], [], [], [], null, projects, from, to, projectIds, type);
+                rows, statuses, [], [], [], [], [], dangerous, [], [], [], [], [], [], null, projects, from, to, projectIds, type,
+                category: category);
         }
 
         // Every instant is read to the whole second, so the read begins on one.
@@ -243,7 +263,7 @@ internal static class TimeSplitRead
 
         return TimeSplitReport.Fold(
             rows, statuses, moveRows, humanWork, holds, levelChanges, leveled, dangerous, claims, dependencies,
-            readyChanges, builds, preApprovals, records, wip, projects, from, to, projectIds, type, pauses);
+            readyChanges, builds, preApprovals, records, wip, projects, from, to, projectIds, type, pauses, category);
     }
 
     /// <summary>The title of each ticket in <paramref name="result"/>, by issue id: one read.</summary>

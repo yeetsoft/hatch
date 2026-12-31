@@ -8682,6 +8682,7 @@ public record ChangelogReportEntryDto(
 /// <param name="LastSessionAt">The latest, read the same way.</param>
 /// <param name="Rows">One per issue with at least one session in the window beneath it, in <paramref name="Sort"/> order, capped at <paramref name="Limit"/>.</param>
 /// <param name="History">The same sessions <paramref name="Totals"/> counts, folded into equal time buckets for a graph - the window snapped outward onto the grid, the bucket size chosen by the server.</param>
+/// <param name="Category">The category the sessions were narrowed to - <c>feature</c>, <c>bug</c> or <c>none</c> - or null where none was asked for.</param>
 public record ConsumptionReportDto(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -8693,7 +8694,8 @@ public record ConsumptionReportDto(
     DateTimeOffset? FirstSessionAt,
     DateTimeOffset? LastSessionAt,
     IReadOnlyList<ConsumptionRowDto> Rows,
-    WorkLogHistoryDto History);
+    WorkLogHistoryDto History,
+    string? Category = null);
 
 /// <summary>One issue's own row: what its subtree cost inside the window.</summary>
 /// <param name="ParentKey">The nearest row directly above this one, or null when its own parent is not itself a row.</param>

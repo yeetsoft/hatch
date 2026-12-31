@@ -1,5 +1,6 @@
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 
@@ -42,15 +43,62 @@ public class ReportsControllerFlowDatabaseTests
         Assert.Equal(3600, flow.Window.LongestAnswerWaitSeconds);
     }
 
-    private static async Task<EfHatchIssue> AddIssueAsync(Harness h, DateTimeOffset createdAt)
+    [SkippableFact]
+    public async Task ACategory_NarrowsTheDroppedClaimsAndTheSessions_OnPostgres()
+    {
+        await using var h = await NewAsync();
+        var feature = await AddIssueAsync(h, Now.AddDays(-5), category: Categories.Feature);
+        var bug = await AddIssueAsync(h, Now.AddDays(-5), type: "bug");
+        var taggedBug = await AddIssueAsync(h, Now.AddDays(-5), category: Categories.Bug);
+        var plain = await AddIssueAsync(h, Now.AddDays(-5));
+
+        var db = h.Connect();
+        var at = Now.AddDays(-2);
+        foreach (var (issue, drops, errors) in new[] { (feature, 1, 0), (bug, 2, 1), (taggedBug, 4, 0), (plain, 8, 2) })
+        {
+            for (var n = 0; n < drops; n++)
+                db.IssueEvents.Add(new EfHatchIssueEvent
+                {
+                    IssueId = issue.Id, Actor = "ann", Kind = EfHatchIssueEvent.ClaimReleased, At = at,
+                    Payload = "{\"outcome\":\"dropped\"}",
+                });
+
+            // A session for each drop, the first few of them errors.
+            for (var n = 0; n < drops; n++)
+                db.WorkLog.Add(new EfHatchWorkLogEntry
+                {
+                    IssueId = issue.Id, SessionId = $"s-{Guid.NewGuid():N}", StartedAt = at, EndedAt = at,
+                    DurationMs = 1_000, IsError = n < errors, CreatedAt = at,
+                });
+        }
+
+        await db.SaveChangesAsync();
+
+        async Task<FlowWindowDto> Window(string? category) =>
+            (await h.Reports().GetFlow(null, null, null, null, default, category)).Value?.Window
+                ?? throw new InvalidOperationException("expected a value");
+
+        var all = await Window(null);
+        var features = await Window("feature");
+        var bugs = await Window("bug");
+        var none = await Window("none");
+
+        Assert.Equal((15, 15, 3), (all.Dropped, all.Sessions, all.SessionErrors));
+        Assert.Equal((1, 1, 0), (features.Dropped, features.Sessions, features.SessionErrors));
+        Assert.Equal((6, 6, 1), (bugs.Dropped, bugs.Sessions, bugs.SessionErrors));
+        Assert.Equal((8, 8, 2), (none.Dropped, none.Sessions, none.SessionErrors));
+    }
+
+    private static async Task<EfHatchIssue> AddIssueAsync(
+        Harness h, DateTimeOffset createdAt, string type = "task", int category = Categories.None)
     {
         var db = h.Connect();
         var issue = new EfHatchIssue
         {
             ProjectId = h.ProjectId,
             Number = await db.Issues.CountAsync(i => i.ProjectId == h.ProjectId) + 1,
-            Type = "task", Title = "task", Description = "", StatusId = h.DoingStatusId, Rank = 1024,
-            CreatedBy = "ann", CreatedAt = createdAt, UpdatedAt = createdAt,
+            Type = type, Title = type, Description = "", StatusId = h.DoingStatusId, Rank = 1024,
+            CreatedBy = "ann", CreatedAt = createdAt, UpdatedAt = createdAt, Category = category,
         };
         db.Issues.Add(issue);
         await db.SaveChangesAsync();

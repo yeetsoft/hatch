@@ -75,7 +75,7 @@ public static class FlowReport
         IReadOnlyList<TimelineReport.Row> rows, IReadOnlyList<Event> events, IReadOnlyList<Question> questions,
         IReadOnlyList<Session> sessions, IReadOnlyList<EfHatchStatus> statuses,
         DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? type,
-        Func<long, DateTimeOffset, DateTimeOffset, TimeSpan>? pausedBetween = null)
+        Func<long, DateTimeOffset, DateTimeOffset, TimeSpan>? pausedBetween = null, int? category = null)
     {
         var ordered = statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
         var columns = Columns.Board(ordered).Select(s => s.Id).ToList();
@@ -93,7 +93,7 @@ public static class FlowReport
         var dwell = new List<long>[columns.Count];
         for (var i = 0; i < dwell.Length; i++) dwell[i] = [];
 
-        var kept = Kept(rows, projectIds, type);
+        var kept = Kept(rows, projectIds, type, category);
 
         var dropped = 0;
         var hopCounts = HopKindOrder.ToDictionary(k => k, _ => 0);
@@ -197,14 +197,14 @@ public static class FlowReport
     /// </summary>
     internal static Dictionary<long, DateTimeOffset> PauseNeeds(
         IReadOnlyList<TimelineReport.Row> rows, IReadOnlyList<Event> events, IReadOnlyList<EfHatchStatus> statuses,
-        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? type)
+        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int>? projectIds, string? type, int? category = null)
     {
         var columns = Columns.Board(statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList()).Select(s => s.Id).ToHashSet();
         var board = TimelineReport.IndexOf(statuses);
         var eventsByIssue = events.ToLookup(e => e.IssueId);
 
         var needs = new Dictionary<long, DateTimeOffset>();
-        foreach (var row in Kept(rows, projectIds, type))
+        foreach (var row in Kept(rows, projectIds, type, category))
         {
             // Stretches come in time order, so the first that leaves is the earliest.
             var (stretches, _) = StretchesOf(row, eventsByIssue[row.Id], board, from, to);
@@ -232,11 +232,15 @@ public static class FlowReport
     private static DateTimeOffset? LeavesIn(TimelineReport.Stretch stretch, DateTimeOffset from, DateTimeOffset to) =>
         stretch.To is { } end && end >= from && end < to ? end : null;
 
-    /// <summary>The rows the filters keep: these projects when any are named, and this type when one is.</summary>
+    /// <summary>
+    /// The rows the filters keep: these projects when any are named, this type when one is, and the
+    /// tickets that count as this category when one is (<see cref="ReportCategory.Counts"/>).
+    /// </summary>
     internal static IEnumerable<TimelineReport.Row> Kept(
-        IEnumerable<TimelineReport.Row> rows, IReadOnlyList<int>? projectIds, string? type) =>
+        IEnumerable<TimelineReport.Row> rows, IReadOnlyList<int>? projectIds, string? type, int? category = null) =>
         rows.Where(r =>
-            (projectIds is null || projectIds.Count == 0 || projectIds.Contains(r.ProjectId)) && (type is null || r.Type == type));
+            (projectIds is null || projectIds.Count == 0 || projectIds.Contains(r.ProjectId)) && (type is null || r.Type == type)
+            && (category is not { } asked || ReportCategory.Counts(r.Category, r.Type, asked)));
 
     /// <summary>
     /// A <c>status_changed</c> payload's hop flag, or null where it carries

@@ -15,8 +15,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <remarks>
 /// A ticket and a project row are the caller's own; what the fold reads beside
 /// them is the house's (<see cref="TimeSplitRead"/>). Refused with a 400 for a
-/// bound that will not parse, an inverted range, or a type that is not a board
-/// type. There is no cap on the range: the read is bounded by the tickets done in it.
+/// bound that will not parse, an inverted range, a type that is not a board
+/// type, or a category that is not feature, bug or none. There is no cap on the range: the read is bounded by the tickets done in it.
 /// </remarks>
 [ApiController]
 [Route("api/reports/time-split")]
@@ -40,10 +40,11 @@ public class TimeSplitController(
     /// when absent or empty. An id naming no project contributes nothing and is not a refusal.
     /// </param>
     /// <param name="type">Narrows the answer to one issue type.</param>
+    /// <param name="category"><c>feature</c>, <c>bug</c> or <c>none</c>: narrows the answer to the tickets that count as it (<see cref="ReportCategory"/>); every ticket when absent.</param>
     [HttpGet]
     public async Task<ActionResult<TimeSplitDto>> GetTimeSplit(
         [FromQuery] string? from, [FromQuery] string? to,
-        [FromQuery] List<int>? projectId, [FromQuery] string? type, CancellationToken ct)
+        [FromQuery] List<int>? projectId, [FromQuery] string? type, CancellationToken ct, [FromQuery] string? category = null)
     {
         var now = time.GetUtcNow();
 
@@ -53,6 +54,9 @@ public class TimeSplitController(
         if (type is not null && !EfHatchIssue.IsBoardType(type))
             return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
 
+        var (asked, categoryRefusal) = ReportCategory.Parse(category);
+        if (categoryRefusal is not null) return BadRequest(categoryRefusal);
+
         var ids = (projectId ?? []).Distinct().ToList();
 
         var statuses = await db.Statuses.AsNoTracking()
@@ -61,7 +65,7 @@ public class TimeSplitController(
             .ToListAsync(ct);
 
         var result = await TimeSplitRead.ReadAsync(
-            db, actors, dispatch, stateLog, keys, statuses, now, start, end, ids.Count == 0 ? null : ids, type, withWip: true, ct);
+            db, actors, dispatch, stateLog, keys, statuses, now, start, end, ids.Count == 0 ? null : ids, type, withWip: true, ct, asked);
         var titles = await TimeSplitRead.TitlesAsync(db, result, ct);
 
         return new TimeSplitDto(
