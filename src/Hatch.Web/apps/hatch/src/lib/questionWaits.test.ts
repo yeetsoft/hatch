@@ -92,4 +92,25 @@ describe('questionWaitsSentence', () => {
       'Questions wait for a person. While every owner is away, a hard question waits 1 day, then the work is built. An easy one keeps the usual wait.',
     );
   });
+
+  it('keeps the one sentence where the two levels are the same', () => {
+    expect(questionWaitsSentence(60, 1440, 'merge', 240, 4320, 'merge')).toBe(
+      questionWaitsSentence(60, 1440, 'merge', 240, 4320),
+    );
+  });
+
+  it('gives each grade its own sentence where the levels differ, usual and away alike', () => {
+    expect(questionWaitsSentence(60, 1440, 'merge', 240, 4320, 'build')).toBe(
+      'An easy question waits 1 hour, then the work is built and merged. A hard one waits 1 day, then the work is built. ' +
+        'While every owner is away, an easy question waits 4 hours, then the work is built and merged. ' +
+        'A hard one waits 3 days, then the work is built.',
+    );
+  });
+
+  it('reads a lone hard wait at the hard level, usual and away', () => {
+    expect(questionWaitsSentence(null, 1440, 'merge', null, 60, 'build')).toBe(
+      'A hard question waits 1 day, then the work is built. An easy one waits for a person. ' +
+        'While every owner is away, a hard question waits 1 hour, then the work is built. An easy one keeps the usual wait.',
+    );
+  });
 });

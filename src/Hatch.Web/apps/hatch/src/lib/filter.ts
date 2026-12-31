@@ -11,6 +11,7 @@
    the drag it was in the middle of. */
 
 import { UNASSIGNED, assigneeToken, compareAssignees } from './assignee';
+import { CATEGORIES } from './category';
 import { toggleChoice } from './checklist';
 import { isReadyHumanWork } from './humanWorkState';
 import { needsPerson } from './queue';
@@ -38,6 +39,12 @@ export interface CardFilter {
       holds a string and the three states have to be told apart - and "nobody"
       is a choice somebody makes, not the absence of one. */
   assignee: string;
+  /** Which category of card to draw: `''` is any, otherwise `feature`, `bug` or
+      `none`, matched against the card's own `category ?? 'none'` - never its
+      type, so a bug-type ticket with no category is under None, as the search
+      reads it. A string for the same reason `assignee` is. Not remembered
+      between visits, as the assignee is not. */
+  category: string;
   /** Who filed the cards to draw, matched against `IssueCard.createdBy` - a
       person's name or a key's. `null` is everyone, the default and unlit; an
       array is exactly these names, and `[]` is none, which leaves the board
@@ -74,6 +81,7 @@ export const DEFAULT_FILTER: CardFilter = {
   query: '',
   needsPerson: false,
   assignee: '',
+  category: '',
   filedBy: null,
   project: '',
   contributions: 'all',
@@ -222,18 +230,19 @@ export function withBoardFilter(state: unknown, filter: CardFilter): Record<stri
     those. */
 export function readBoardFilterState(
   state: unknown,
-): Pick<CardFilter, 'query' | 'needsPerson' | 'assignee' | 'filedBy'> {
+): Pick<CardFilter, 'query' | 'needsPerson' | 'assignee' | 'category' | 'filedBy'> {
   const saved = (state as Record<string, unknown> | null | undefined)?.[BOARD_FILTER_STATE] as
     | Record<string, unknown>
     | null
     | undefined;
   const from = saved !== null && typeof saved === 'object' ? saved : {};
-  const { query, needsPerson: needs, waiting, blocked, assignee, filedBy } = from;
+  const { query, needsPerson: needs, waiting, blocked, assignee, category, filedBy } = from;
 
   return {
     query: typeof query === 'string' ? query : DEFAULT_FILTER.query,
     needsPerson: needs === true || waiting === true || blocked === true,
     assignee: typeof assignee === 'string' ? assignee : DEFAULT_FILTER.assignee,
+    category: typeof category === 'string' && CATEGORIES.some((c) => c.name === category) ? category : DEFAULT_FILTER.category,
     filedBy:
       Array.isArray(filedBy) && filedBy.every((name) => typeof name === 'string')
         ? (filedBy as string[])
@@ -248,6 +257,7 @@ export const isFiltering = (filter: CardFilter): boolean =>
   filter.query.trim() !== '' ||
   filter.needsPerson ||
   filter.assignee !== '' ||
+  filter.category !== '' ||
   filter.filedBy !== null ||
   filter.project !== '' ||
   filter.contributions !== 'all';
@@ -287,6 +297,11 @@ export const matchesAssignee = (card: IssueCard, assignee: string): boolean => {
   return card.assignee !== null && assigneeToken(card.assignee) === assignee;
 };
 
+/** Whether a card is of the category chosen. Off matches everything; a card
+    with no category reads as `none`. */
+export const matchesCategory = (card: IssueCard, category: string): boolean =>
+  category === '' || (card.category ?? 'none') === category;
+
 /** Whether a card was filed by one of the names chosen. `null` matches
     everything; `[]` matches nothing. */
 export const matchesFiledBy = (card: IssueCard, filedBy: string[] | null): boolean =>
@@ -300,7 +315,7 @@ export const matchesContributions = (card: IssueCard, choice: ContributionChoice
 /**
  * Whether a card passes the filter. `stories` is each epic's carried stories
  * (`storiesByEpic` from `carried()`, lib/storiesOnEpics.ts); an epic answers
- * the needs-a-person, assignee, filed-by and query clauses for the group of itself and its
+ * the needs-a-person, assignee, category, filed-by and query clauses for the group of itself and its
  * stories, each clause decided on its own. The types, project and
  * contributions clauses stay the card's own. With no stories the group is the card alone.
  *
@@ -327,6 +342,7 @@ export const matchesFilter = (
             (isReadyHumanWork(c) || c.openQuestions > 0 || (rows !== null && needsPerson(rows.get(c.key), c))),
         ))) &&
     group.some((c) => matchesAssignee(c, filter.assignee)) &&
+    group.some((c) => matchesCategory(c, filter.category)) &&
     group.some((c) => matchesFiledBy(c, filter.filedBy)) &&
     (filter.project === '' || card.projectKey === filter.project) &&
     matchesContributions(card, filter.contributions) &&

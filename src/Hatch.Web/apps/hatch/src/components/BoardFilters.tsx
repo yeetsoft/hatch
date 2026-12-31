@@ -8,7 +8,7 @@ import { Facet } from './Facet';
 import { facetClass } from '../lib/facet';
 import { TypesFacet } from './TypesFacet';
 import { FiledByFacet } from './FiledByFacet';
-import { MoreFilters, assigneeOptions } from './MoreFilters';
+import { MoreFilters, assigneeOptions, categoryOptions } from './MoreFilters';
 import { hasMultipleProjects } from '../lib/useProjects';
 import { scrollOpenPanelIntoSection } from '../lib/scrollPanelIntoSection';
 import { boardSearch } from '../lib/boardSearch';
@@ -178,12 +178,19 @@ export function BoardFilters({
         onChange={(contributions) => onChange({ ...filter, contributions: contributions as ContributionChoice })}
       />
 
-      {/* Assignee and Filed by are the rarely used filters, so on the desktop row
+      {/* Category, Assignee and Filed by are the rarely used filters, so on the desktop row
           they sit behind "…" (MoreFilters) to keep the row on one line. The
           phone row has the room inside its Filters section and keeps them
           inline. */}
       {collapsed ? (
         <>
+          <Facet
+            label="Category"
+            lit={filter.category !== ''}
+            value={filter.category}
+            options={categoryOptions()}
+            onChange={(category) => onChange({ ...filter, category })}
+          />
           <Facet
             label="Assignee"
             lit={filter.assignee !== ''}

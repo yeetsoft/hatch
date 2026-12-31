@@ -563,6 +563,7 @@ public class ScopeRouteMatrixTests
         ("IssueMessagesController.Deliver", Lookup(t => Post($"/api/issues/{t.Key}/messages/deliver", new { }))),
         ("IssueRemandController.Remand", Lookup(t => Post($"/api/issues/{t.Key}/remand", new { statusId = t.StatusId }))),
         ("IssueSplitController.GetSplit", Lookup(t => Get($"/api/issues/{t.Key}/split"))),
+        ("IssueSplitWriteController.PostSplit", Lookup(t => Post($"/api/issues/{t.Key}/split", new { question = "x", stamp = "" }))),
         ("AssigneeController.PutIssueAssignee", Lookup(t => Put($"/api/issues/{t.Key}/assignee", new { kind = (string?)null, id = (Guid?)null }))),
 
         // Flags and levels on an issue. The value is a real one: a priority or a

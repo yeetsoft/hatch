@@ -6,7 +6,7 @@ import type { IssueCard } from '../types';
 export const HUMAN_WORK_BELOW_LIMIT = 5;
 
 /**
- * The open human work beneath a card, as the first thing its peek shows.
+ * The ready human work beneath a card, as the first thing its peek shows.
  *
  * One row per card - the ◆ mark, the key as a link, the title - and past
  * `HUMAN_WORK_BELOW_LIMIT` a last line that links to `moreTo`, the peeked
@@ -26,8 +26,8 @@ export function HumanWorkBelow({
   if (cards.length === 0) return null;
   const more = cards.length - HUMAN_WORK_BELOW_LIMIT;
   return (
-    <section className="hatch-humanbelow" aria-label="Human work below">
-      <h3 className="hatch-humanbelow-heading">Human work below</h3>
+    <section className="hatch-humanbelow" aria-label="Human work ready below">
+      <h3 className="hatch-humanbelow-heading">Human work ready below</h3>
       <ul className="hatch-humanbelow-list">
         {cards.slice(0, HUMAN_WORK_BELOW_LIMIT).map((c) => (
           <li key={c.key} className="hatch-humanbelow-row">

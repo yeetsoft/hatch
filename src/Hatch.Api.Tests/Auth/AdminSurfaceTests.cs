@@ -649,6 +649,7 @@ public class AdminSurfaceTests
         // A person's decision on an epic that serves nothing: shelve it or keep it.
         // A person's only - see IssueChangeDecisionController and PersonOnly.
         "IssueChangeDecisionController.PostDecision",
+        "IssueSplitWriteController.PostSplit",
 
         // Shelving a tree into a dream. Key-accepting like the module around
         // it - see IssueRemandController.
@@ -1190,6 +1191,7 @@ public class AdminSurfaceTests
         "IssueWaitingPullRequestController.DeleteWaitingPullRequest",
         "IssueBudgetController.PatchIssueBudget",
         "IssueChangeDecisionController.PostDecision",
+        "IssueSplitWriteController.PostSplit",
         "RunnersController.PatchRunner",
         "RunnersController.PostRunnerOrder",
         "RunnersController.DeleteRunnerOrder",

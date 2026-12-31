@@ -76,7 +76,7 @@ public class CategoryPageTests(ITestOutputHelper output)
 
             // 1. The pill is last in the status band, after Title level, and wears None.
             await deadline.BoundAsync("waiting for the pill", () => pill.WaitForAsync());
-            Assert.Contains("None", await deadline.BoundAsync("reading the pill", () => pill.InnerTextAsync()));
+            await deadline.BoundAsync("reading the pill", () => Assertions.Expect(pill).ToContainTextAsync("None"));
             var labels = await deadline.BoundAsync("reading the labels", () => p.Locator(".hatch-status-bar > .hatch-status-bar-label").AllInnerTextsAsync());
             Assert.Equal("CATEGORY", labels[^1].ToUpperInvariant());
             Assert.Equal("TITLE LEVEL", labels[^2].ToUpperInvariant());
@@ -85,8 +85,8 @@ public class CategoryPageTests(ITestOutputHelper output)
             await deadline.BoundAsync("opening the band", () => pill.ClickAsync());
             var steps = p.Locator(".hatch-category-step");
             await deadline.BoundAsync("waiting for the steps", () => steps.Nth(2).WaitForAsync());
-            Assert.Equal(3, await deadline.BoundAsync("counting steps", () => steps.CountAsync()));
-            Assert.Equal(1, await deadline.BoundAsync("counting held steps", () => p.Locator(".hatch-category-step:disabled[aria-pressed='true']").CountAsync()));
+            await deadline.BoundAsync("counting steps", () => Assertions.Expect(steps).ToHaveCountAsync(3));
+            await deadline.BoundAsync("counting held steps", () => Assertions.Expect(p.Locator(".hatch-category-step:disabled[aria-pressed='true']")).ToHaveCountAsync(1));
             var bandText = await deadline.BoundAsync("reading the band", () => p.Locator(".hatch-category-band").InnerTextAsync());
             foreach (var word in new[] { "Feature", "Bug", "None" }) Assert.Contains(word, bandText);
             await AssertNoSidewaysScrollAsync(harness, deadline, where, "band open");
@@ -101,7 +101,7 @@ public class CategoryPageTests(ITestOutputHelper output)
                 await deadline.BoundAsync($"pressing {word}", () => p.Locator(".hatch-category-step", new() { HasTextString = word }).ClickAsync());
                 await deadline.BoundAsync($"waiting for the pill to wear {word}", () =>
                     p.Locator("button.hatch-category-pill", new() { HasTextString = word }).WaitForAsync());
-                Assert.Equal(0, await deadline.BoundAsync("counting bands", () => p.Locator(".hatch-category-band").CountAsync()));
+                await deadline.BoundAsync("counting bands", () => Assertions.Expect(p.Locator(".hatch-category-band")).ToHaveCountAsync(0));
                 Assert.Equal(category, await ReadCategoryAsync(baseUrl, plain));
 
                 await deadline.BoundAsync("reloading", () => p.ReloadAsync());
@@ -110,8 +110,8 @@ public class CategoryPageTests(ITestOutputHelper output)
 
                 await deadline.BoundAsync("opening the band", () => p.Locator("button.hatch-category-pill").ClickAsync());
                 await deadline.BoundAsync("waiting for the steps", () => p.Locator(".hatch-category-step").Nth(2).WaitForAsync());
-                Assert.Contains(word, await deadline.BoundAsync("reading the held step", () =>
-                    p.Locator(".hatch-category-step.here .hatch-category-step-word").InnerTextAsync()));
+                await deadline.BoundAsync("reading the held step", () =>
+                    Assertions.Expect(p.Locator(".hatch-category-step.here .hatch-category-step-word")).ToContainTextAsync(word));
                 await SnapAsync(harness, deadline, $"2-{category}-light");
                 await deadline.BoundAsync("dark scheme", () => p.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
                 await SnapAsync(harness, deadline, $"2-{category}-dark");
@@ -134,7 +134,7 @@ public class CategoryPageTests(ITestOutputHelper output)
             await harness.WaitForFirstColumnAsync(deadline);
             await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, DialogPill);
-            Assert.Contains("None", await deadline.BoundAsync("reading the dialog pill", () => p.Locator(DialogPill).InnerTextAsync()));
+            await deadline.BoundAsync("reading the dialog pill", () => Assertions.Expect(p.Locator(DialogPill)).ToContainTextAsync("None"));
             await AssertNoSidewaysScrollAsync(harness, deadline, where, "dialog open");
             await SnapAsync(harness, deadline, "3-dialog-none");
 
@@ -142,7 +142,7 @@ public class CategoryPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, DialogBand);
             await deadline.BoundAsync("pressing Feature", () => p.Locator($"{DialogBand} .hatch-category-step", new() { HasTextString = "Feature" }).ClickAsync());
             await harness.WaitForHiddenAsync(deadline, DialogBand);
-            Assert.Contains("Feature", await deadline.BoundAsync("reading the dialog pill", () => p.Locator(DialogPill).InnerTextAsync()));
+            await deadline.BoundAsync("reading the dialog pill", () => Assertions.Expect(p.Locator(DialogPill)).ToContainTextAsync("Feature"));
             await SnapAsync(harness, deadline, "4-dialog-feature");
             await deadline.BoundAsync("typing the title", () => p.Locator(DialogTitle).FillAsync("Filed as a feature"));
             await harness.ClickAsync(deadline, FileIt);
@@ -153,7 +153,7 @@ public class CategoryPageTests(ITestOutputHelper output)
             // 6. The press is cleared on filing: the next dialog opens on None again.
             await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, DialogPill);
-            Assert.Contains("None", await deadline.BoundAsync("reading the reset pill", () => p.Locator(DialogPill).InnerTextAsync()));
+            await deadline.BoundAsync("reading the reset pill", () => Assertions.Expect(p.Locator(DialogPill)).ToContainTextAsync("None"));
             await deadline.BoundAsync("typing the title", () => p.Locator(DialogTitle).FillAsync("Filed with no press"));
             await harness.ClickAsync(deadline, FileIt);
             await harness.WaitForHiddenAsync(deadline, Panel);

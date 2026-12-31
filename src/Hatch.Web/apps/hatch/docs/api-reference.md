@@ -93,7 +93,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | POST | `/second-tries` | key | Records the tests one run passed only on a second try, and keeps one open bug for [a test that keeps needing one](review-pull-requests-and-the-merge-train#tests-that-need-a-second-try) |
 | PUT | `/projects/{id}/keys-pick-models` | **person** | Sets `keysPickModels`, whether a key may set or lower an issue's picks |
 | PUT | `/projects/{id}/decisions-limit` | **person** | Sets or clears `decisionsLimit`, how many decisions the project may owe a person at once |
-| PUT | `/projects/{id}/question-clock` | **person** | Sets or clears the question clock: `easyMinutes`, `hardMinutes` and `level`, how long an easy and a hard question wait before the board settles them, and to what level; and `awayEasyMinutes` and `awayHardMinutes`, the waits that apply instead while every owner of the project is away |
+| PUT | `/projects/{id}/question-clock` | **person** | Sets or clears the question clock: `easyMinutes` and `hardMinutes`, how long an easy and a hard question wait before the board settles them; `level` and `hardLevel`, the level each settles to; and `awayEasyMinutes` and `awayHardMinutes`, the waits that apply instead while every owner of the project is away |
 | PUT | `/projects/{id}/one-pr-policy` | **person** | Sets `onePullRequestPolicy`, returning overrides nothing has started under to inherit on a tightening |
 | PUT | `/projects/{id}/priority` | **person** | Sets `priority` to `paused`, `low`, `normal` or `expedited`; each change writes one `priority_changed` project event, and a paused project's issues stop aging |
 | GET | `/projects/{id}/ladder` | key | The project's [ladder](readiness#a-projects-ladder): `{ version, stages, levels, yaml, updatedAt, updatedBy }`, empty at `version` 0 where none was ever written |
@@ -233,15 +233,18 @@ below one is a `400`), owner only; a change, a clear included, stamps `decisions
 carries `decisionsOwed` (null unless the project has a limit), and `GET /board` carries `wip.projects`, one
 `{ projectKey, owed, limit, questions, pullRequests }` row for each limited project the reader may see, even where no column
 is flagged WIP. The question-clock PUT body is
-`ProjectQuestionClockWriteRequest(EasyMinutes, HardMinutes, Level, AwayEasyMinutes, AwayHardMinutes)`: each wait is `null` (that grade never settles) or
-between 1 and 43200 minutes (30 days), and `level` is `build` or `merge`, `null` only where every wait is. The two away waits take
+`ProjectQuestionClockWriteRequest(EasyMinutes, HardMinutes, Level, AwayEasyMinutes, AwayHardMinutes, HardLevel)`: each wait is `null` (that grade never settles) or
+between 1 and 43200 minutes (30 days). `level` and `hardLevel` are each `build` or `merge`: `level` is what an easy
+question settles to, and a hard one too where `hardLevel` is left out, so a request with only `level` sets both. A grade
+with a usual or an away wait needs its level, and both are `null` where every wait is. The two away waits take
 the same bounds and count as waits; they apply in place of the usual ones while every owner of the project is away
 (`null` keeps the usual wait). The request is the whole setting, so a caller that leaves the away waits out clears them.
-`ProjectDto` carries `questionClockAwayEasyMinutes` and `questionClockAwayHardMinutes`. To clear the
-clock send all five as `null`. Anything else is a `400` with a sentence, `hold` included, since settling to hold
+`ProjectDto` carries `questionClockAwayEasyMinutes` and `questionClockAwayHardMinutes`, and `questionClockLevel`
+and `questionClockHardLevel`, the level for an easy and for a hard question. To clear the
+clock send every field as `null`. Anything else is a `400` with a sentence, `hold` included, since settling to hold
 settles nothing. Owner only; a change, a clear included, stamps `questionClockBy` and `questionClockAt` on the
-`ProjectDto`, and resending what a project already holds writes nothing. Every project starts with nothing set, and
-nothing acts on it yet. The one-pr-policy PUT body is
+`ProjectDto`, and resending what a project already holds writes nothing. Every project starts with nothing set.
+The one-pr-policy PUT body is
 `ProjectOnePrPolicyWriteRequest(Policy)`, `optional` or `enforced` and nothing else (a `400` names
 the bad value), owner only, and resending the value a project already holds writes nothing, the audit
 fields included. The priority PUT body is
@@ -1144,6 +1147,7 @@ an `IssueCardDto` carries it, not just this one.
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
 | POST | `/issues/{key}/move` | The drag: a column and the neighbours it landed between |
 | GET | `/issues/{key}/split` | How this ticket would be split at its blocker, as `SplitPlanDto`; it writes nothing. `blocked` and `stays` name tickets and both repeat. The ticket split is this one if it is an epic, else the nearest epic above, else the topmost ticket above, and a `{key}` below it counts as blocked. A key may read it. `400` for a `blocked` or `stays` key that is not under the split ticket, a `blocked` one that is not open, or one named in both. The rule and the shape are in `docs/hatch.md`, "What a split would move" |
+| POST | `/issues/{key}/split` | **person** - splits the epic [as the read above shows it](issues#splitting-an-epic), in one transaction: `{ blocked?, stays?, questionId?, question?, title?, stamp, notWaiting?, whole? }` answers `201` with `SplitResultDto` `{ key, newKey, title, moved, second, questionId, whole }`. It files the new epic, moves the blocked tickets under it, pauses it and puts the question on it, or writes nothing. `blocked` and `stays` are the read's. One of `questionId` (an open question on the split ticket or on one that moves) or `question` (words) is needed, and not both; with `whole` neither is. `stamp` is the read's, and `notWaiting` names tickets that wait on the split ticket and should not wait on the new one. `400` for both questions or neither, a question on a ticket that stays or already answered or set aside, a blank or over-300 `title`, a `notWaiting` ticket that does not wait on the split one, and a `blocked` or `stays` key the read refuses; `404` for no such ticket; `409` for a plan that is a refusal, a `stamp` that no longer matches (two splits at once: the second), `whole` where the plan does not say so, or a ticket that would not read as paused once written. `403` from a key |
 
 All eight are a key's. `GET /issues` takes a repeatable `projectId`, `type`, `statusId`,
 `parentKey` (`""` means "no parent at all" - the one filter with no other way
