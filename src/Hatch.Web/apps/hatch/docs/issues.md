@@ -779,12 +779,13 @@ value, its own value and the ticket it was inherited from, beside Local
 model; the status bar and the facts say **Local** for a local ticket, naming the
 ancestor when inherited. A board card marked human wears a ◆ mark, and one marked
 local a ⌂ mark in the primary colour, each with a tooltip carrying the same source. A card
-marked human, own or inherited, also has a faint purple background, so it stands out from across the
-board; local keeps the plain one.
+that is ready human work, own or inherited, also has a faint purple background, so it stands out from across the
+board; local keeps the plain one. Blocked human work, which is paused, has a start date ahead or waits on
+an open ticket, keeps the plain background too: its mark is a hollow grey ◇ and its tooltip says why.
 
-A card with open human work anywhere beneath it, at any depth, wears a strong purple border, so an epic
-held up by a person reads so from across the board. The border goes once that work is done or deferred.
-A human card keeps only its background; a local card may wear the border.
+A card with ready human work anywhere beneath it, at any depth, wears a strong purple border, so an epic
+held up by a person reads so from across the board. The border goes once that work is done, deferred or blocked.
+A human card never wears it; a local card may.
 
 On an issue's page, the Progress section (Epics, on an ambition) and each row in it show which way to
 drill while open human work waits beneath. They wear the same purple, and the section's heading says
