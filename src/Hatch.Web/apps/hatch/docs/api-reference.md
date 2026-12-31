@@ -1143,6 +1143,7 @@ an `IssueCardDto` carries it, not just this one.
 | POST | `/issues/bulk` | One edit applied to many issues by key; a **person** may also set `priority`, `preApproval` and `humanWork` in bulk, and a key naming any of the three is refused |
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
 | POST | `/issues/{key}/move` | The drag: a column and the neighbours it landed between |
+| GET | `/issues/{key}/split` | How this ticket would be split at its blocker, as `SplitPlanDto`; it writes nothing. `blocked` and `stays` name tickets and both repeat. The ticket split is this one if it is an epic, else the nearest epic above, else the topmost ticket above, and a `{key}` below it counts as blocked. A key may read it. `400` for a `blocked` or `stays` key that is not under the split ticket, a `blocked` one that is not open, or one named in both. The rule and the shape are in `docs/hatch.md`, "What a split would move" |
 
 All eight are a key's. `GET /issues` takes a repeatable `projectId`, `type`, `statusId`,
 `parentKey` (`""` means "no parent at all" - the one filter with no other way
