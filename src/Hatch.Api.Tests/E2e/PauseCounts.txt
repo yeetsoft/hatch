@@ -35,8 +35,10 @@ DreamsTypedSpacesTests.cs 5
 E2eHarness.cs 1
 E2eHarnessDisposalTests.cs 1
 E2eHarnessWaitHelpersTests.cs 1
-HolidayLooksTests.cs 5
-HolidayOrnamentTests.cs 4
+HolidayControlTests.cs 3
+HolidayLooksCases.cs 1
+HolidayLooksTests.cs 1
+HolidayOrnamentCases.cs 4
 HolidaysPageTests.cs 2
 HumanNotePageTests.cs 1
 IssueClimbLevelPageTests.cs 1

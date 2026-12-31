@@ -207,6 +207,7 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
             // Left of the implementation column: no section, and the epics card still reads Epics.
             await harness.GoToAsync(deadline, $"/issues/{seeded.NotStarted}");
             await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-header");
+            await WaitForEpicsCardAsync(harness, deadline);
             var left = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the ambition left of implementation", MeasureScript);
             output.WriteLine($"{profileName} /issues/{seeded.NotStarted}: {left}");
             Assert.Equal(JsonValueKind.Null, left.GetProperty("progressText").ValueKind);
@@ -236,6 +237,7 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
 
         await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-header");
         await harness.WaitForVisibleAsync(deadline, ProgressSection);
+        await WaitForEpicsCardAsync(harness, deadline);
 
         var measured = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring the {label} ambition", MeasureScript);
         output.WriteLine($"{profileName} /issues/{key} ({label}): {measured}");
@@ -251,6 +253,13 @@ public class AmbitionProgressPageTests(ITestOutputHelper output)
 
         return measured;
     }
+
+    /// <summary>The epics card is drawn from the plan's read, after the header and the Progress section; its title gains a count when that read lands.</summary>
+    private static Task WaitForEpicsCardAsync(E2eHarness harness, Deadline deadline) =>
+        harness.WaitForFunctionAsync(deadline, "waiting for the epics card", """
+            () => [...document.querySelectorAll('details.hatch-issue-section')]
+              .some((d) => (d.querySelector(':scope > summary')?.textContent ?? '').startsWith('Epics ('))
+            """);
 
     /// <summary>The chart of the open page, drawn in the light theme and then the dark one: measured, screenshotted and checked, and the theme left light.</summary>
     private async Task<JsonElement> DrawChartAsync(E2eHarness harness, Deadline deadline, string profileName, string label, bool phone)

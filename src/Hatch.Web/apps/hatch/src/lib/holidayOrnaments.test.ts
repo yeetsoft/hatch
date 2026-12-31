@@ -1,5 +1,5 @@
 /* The bar's ornaments as data: the colours they name, the room holiday.css gives each picture, and the ids two
-   bars must not share. No DOM here: HolidayOrnamentTests in Hatch.Api.Tests/E2e lays the bar out. */
+   bars must not share. No DOM here: HolidayBarFoldTests in Hatch.Api.Tests/E2e lays the bar out. */
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { LOOKS, ornamentNodes, type SvgNode } from '@hatch/ui/holiday';

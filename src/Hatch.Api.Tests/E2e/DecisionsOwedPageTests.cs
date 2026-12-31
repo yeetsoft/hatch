@@ -118,7 +118,7 @@ public class DecisionsOwedPageTests(ITestOutputHelper output)
                 // A row for the project and one for the board, the second table naming who answered.
                 var text = await harness.EvaluateAsync<string>(deadline, "reading the page", "() => document.querySelector('main').textContent");
                 Assert.Equal(
-                    2,
+                    3,
                     await harness.EvaluateAsync<int>(deadline, "counting the tables", "() => document.querySelectorAll('main table').length"));
                 Assert.Equal(
                     2,
@@ -145,6 +145,19 @@ public class DecisionsOwedPageTests(ITestOutputHelper output)
                         "reading the settled counts",
                         "() => [...document.querySelectorAll('main table')[0].querySelectorAll('tbody tr')].map(r => `${r.cells[4].textContent}/${r.cells[5].textContent}`).join(' ')"));
                 Assert.Contains("Settled: the board let the question go ahead", text, StringComparison.Ordinal);
+
+                // Why they were asked: a column for each reason and one for none, a count on both rows, adding up to Asked.
+                var reasonHeads = await harness.EvaluateAsync<string>(
+                    deadline,
+                    "reading the reason headings",
+                    "() => [...document.querySelectorAll('main table')[1].querySelectorAll('thead th')].map(c => c.textContent).join()");
+                var reasonRows = await harness.EvaluateAsync<string>(
+                    deadline,
+                    "reading the reason counts",
+                    "() => [...document.querySelectorAll('main table')[1].querySelectorAll('tbody tr')].map(r => [...r.cells].slice(1).map(c => c.textContent).join('/')).join(' ')");
+                Assert.Equal("Project,A user sees it,Costs money,Privacy or law,Hard to undo,Only a person,No reason given", reasonHeads);
+                Assert.Equal("1/1/0/0/0/1 1/1/0/0/0/1", reasonRows);
+                Assert.Contains("Why they were asked", text, StringComparison.Ordinal);
 
                 // The page fits the phone: the tables scroll inside themselves, not the document.
                 Assert.True(
@@ -241,6 +254,9 @@ public class DecisionsOwedPageTests(ITestOutputHelper output)
         var byPerson = Ask(now.AddDays(-5));
         var byKey = Ask(now.AddDays(-3));
         var open = Ask(now.AddDays(-1));
+        // Two reasons given and one not, so the table has a count in two columns and one under none given.
+        byPerson.Reason = QuestionReasons.Money;
+        byKey.Reason = QuestionReasons.UserSees;
         byPerson.SettledAt = byPerson.CreatedAt.AddHours(1);
         byPerson.OverturnedAt = byPerson.CreatedAt.AddHours(2);
         byKey.SettledAt = byKey.CreatedAt.AddHours(1);
