@@ -52,10 +52,17 @@ public static class DecisionsReport
     /// <summary>One step: what waited at <paramref name="End"/>, the instant it is read at.</summary>
     public sealed record Step(DateTimeOffset Start, DateTimeOffset End, int Questions, int PullRequests, long? OldestWaitSeconds);
 
-    /// <summary>The window-wide half of one row.</summary>
+    /// <summary>How many questions were asked for one reason; a null reason is the questions that gave none.</summary>
+    public sealed record ReasonCount(string? Reason, int Count);
+
+    /// <summary>
+    /// The window-wide half of one row. <paramref name="Reasons"/> is always the five of
+    /// <see cref="QuestionReasons.All"/> in order and then none given, zeros included, and adds up to <paramref name="Asked"/>.
+    /// </summary>
     public sealed record Window(
         int Asked, int Answered, int Lapsed, int Settled, int Overturned, long? MedianWaitSeconds, long? P90WaitSeconds,
-        IReadOnlyList<ActorCount> AnsweredBy, int Approved, IReadOnlyList<ActorCount> ApprovedBy);
+        IReadOnlyList<ActorCount> AnsweredBy, int Approved, IReadOnlyList<ActorCount> ApprovedBy,
+        IReadOnlyList<ReasonCount> Reasons);
 
     /// <summary>A project's row, or the board's: id, key and limit are null on the board row.</summary>
     public sealed record Row(int? ProjectId, string? Key, int? Limit, IReadOnlyList<Step> Steps, Window Window);
@@ -140,7 +147,11 @@ public static class DecisionsReport
 
             foreach (var q in questionsByIssue[row.Id])
             {
-                if (q.AskedAt >= start && q.AskedAt < end) tally.Asked++;
+                if (q.AskedAt >= start && q.AskedAt < end)
+                {
+                    tally.Asked++;
+                    tally.ByReason[Tally.ReasonSlot(q.Reason)]++;
+                }
 
                 if (q.AnsweredAt is { } answeredAt && answeredAt >= start && answeredAt < end)
                 {
@@ -199,7 +210,10 @@ public static class DecisionsReport
 
         var window = new Window(
             t.Asked, t.Answered, t.Lapsed, t.Settled, t.Overturned, FlowReport.Median(t.Waits), FlowReport.Percentile90(t.Waits),
-            Counted(t.AnsweredBy), t.Approved, Counted(t.ApprovedBy));
+            Counted(t.AnsweredBy), t.Approved, Counted(t.ApprovedBy),
+            QuestionReasons.All.Select((r, i) => new ReasonCount(r, t.ByReason[i]))
+                .Append(new ReasonCount(null, t.ByReason[QuestionReasons.All.Count]))
+                .ToList());
 
         return new Row(id, key, limit, steps, window);
     }
@@ -220,6 +234,18 @@ public static class DecisionsReport
         public int[] PullRequests { get; } = new int[steps];
         public long?[] Oldest { get; } = new long?[steps];
         public int Asked, Answered, Lapsed, Settled, Overturned, Approved;
+
+        /// <summary>Questions asked in the window by reason, in the order of <see cref="QuestionReasons.All"/> and then none given.</summary>
+        public int[] ByReason { get; } = new int[QuestionReasons.All.Count + 1];
+
+        /// <summary>Where a reason is counted: its place among the five, or the last for none, or for a stored value that is none of them.</summary>
+        public static int ReasonSlot(string? reason)
+        {
+            for (var i = 0; i < QuestionReasons.All.Count; i++)
+                if (QuestionReasons.All[i] == reason) return i;
+
+            return QuestionReasons.All.Count;
+        }
         public List<long> Waits { get; } = [];
         public List<(string Name, string Kind)> AnsweredBy { get; } = [];
         public List<(string Name, string Kind)> ApprovedBy { get; } = [];
@@ -232,6 +258,8 @@ public static class DecisionsReport
                 PullRequests[k] += other.PullRequests[k];
                 if (other.Oldest[k] is { } o && (Oldest[k] is not { } mine || o > mine)) Oldest[k] = o;
             }
+
+            for (var i = 0; i < ByReason.Length; i++) ByReason[i] += other.ByReason[i];
 
             Asked += other.Asked;
             Answered += other.Answered;

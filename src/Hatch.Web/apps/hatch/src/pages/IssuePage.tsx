@@ -218,6 +218,7 @@ import type {
   LinkedTodo,
   LocalModel,
   TitleLevel,
+  Category,
   HumanWork,
   Project,
   Question,
@@ -326,6 +327,7 @@ export function IssuePage() {
   /* A local-model save is already out - the same shape as `preApprovalBusy`. */
   const [localModelBusy, setLocalModelBusy] = useState(false);
   const [titleLevelBusy, setTitleLevelBusy] = useState(false);
+  const [categoryBusy, setCategoryBusy] = useState(false);
   /* A human-work save is already out - the same shape as `preApprovalBusy`. */
   const [humanWorkBusy, setHumanWorkBusy] = useState(false);
   /* A design save is already out - the same shape as `humanWorkBusy`. */
@@ -1192,6 +1194,21 @@ export function IssuePage() {
     [key, drawSaved],
   );
 
+  /* A ticket's category goes through the ordinary patch route, so there is no
+     client function of its own: `save`, with a busy flag so the pill stops
+     answering while the press is out. */
+  const saveCategory = useCallback(
+    async (category: Category) => {
+      setCategoryBusy(true);
+      try {
+        await save({ category });
+      } finally {
+        setCategoryBusy(false);
+      }
+    },
+    [save],
+  );
+
   /* Who works the issue. Its own call for the reason `savePreApproval` is -
      its own endpoint - and otherwise exactly it. */
   const saveHumanWork = useCallback(
@@ -1670,6 +1687,7 @@ export function IssuePage() {
         designBusy={designBusy}
         trunkFixBusy={trunkFixBusy}
         titleLevelBusy={titleLevelBusy}
+        categoryBusy={categoryBusy}
         onMove={(statusId) => void moveStatus(statusId)}
         onRemand={(statusId) => {
           if (subtree !== null) remanding.ask(remandOffer(subtreeBoard(cardFromIssue(issue, 0), subtree, statuses), key, statusId));
@@ -1684,6 +1702,7 @@ export function IssuePage() {
         onDesign={(on) => void saveDesign(on)}
         onTrunkFix={(on) => void saveTrunkFix(on)}
         onTitleLevel={(level) => void saveTitleLevel(level)}
+        onCategory={(category) => void saveCategory(category)}
       />
 
       {/* Under the status bar, where who works the ticket is set: what a person will do is a fact about the ticket

@@ -2861,9 +2861,10 @@ public sealed class Dispatch(
             return reviewBuild && !IsPass(issue, from, to, implementation) ? ForgeNeeds.Build : ForgeNeeds.None;
 
         if (implementation is null || from.Id != implementation.Id) return ForgeNeeds.None;
-        if (IssueTypeKinds.RunsChildren(issue.Type) || gate.SharedStoryOf(issue.Id) is not null) return ForgeNeeds.None;
+        var hasChildren = family.Children(issue.Id).Count > 0;
+        if (IssueTypeKinds.RunsChildren(issue.Type, hasChildren) || gate.SharedStoryOf(issue.Id) is not null) return ForgeNeeds.None;
 
-        var leaf = family.Children(issue.Id).Count == 0
+        var leaf = !hasChildren
             || (issue.Type is "story" or "bug"
                 && gate.EffectiveOnePr(issue.Id).OnePr
                 && family.OpenWorkChildren(issue.Id).Count == 0);
@@ -3812,7 +3813,7 @@ public sealed class Dispatch(
         // Asks only whether an express, approve or close arm would have fired, so it hands
         // HopKind no shaping column: an ambition's send-back (HA-3168) is none of the three.
         if (!hop && gate.PassedOver(issue.Id).PreApproval is { } passedOver
-            && !(issue.Type is "story" or "bug" or "task"
+            && !(IssueTypeKinds.RunsAs(issue.Type, family.Children(issue.Id).Count > 0) is "story" or "bug" or "task"
                  && family.ParentOf(issue.Id) is { } pullParent && FamilyGate.PullHeld(pullParent, issue.ProjectId, from, statuses, family.Authority))
             && HopKind(issue, from, to, family, statuses, wip, family.ParentOf(issue.Id), playbook, sendBackStreak,
                 claimed.Claims!.StallResumeLimit, passedOver.Level, verdicts, builds, claimed.Now,
@@ -4047,7 +4048,10 @@ public sealed class Dispatch(
         // An epic has its own version of this rule, just below, with its own
         // sentence and its own scope - this one is guarded off epics so the
         // two do not both speak for the same issue.
-        if (!IssueTypeKinds.RunsChildren(issue.Type) && from.Id == implementation?.Id
+        var hasChildren = family.Children(issue.Id).Count > 0;
+        var runsChildren = IssueTypeKinds.RunsChildren(issue.Type, hasChildren);
+        var runsAs = IssueTypeKinds.RunsAs(issue.Type, hasChildren);
+        if (!runsChildren && from.Id == implementation?.Id
             && family.OpenWorkChildren(issue.Id) is { Count: > 0 } openChildren)
             return new Blocking("its children are the work, and some are still open", BlockedKinds.Family, openChildren) { Stuck = false };
 
@@ -4073,7 +4077,7 @@ public sealed class Dispatch(
             if (!answering && family.PassFold(issue.Id, issue.WipLimit, statuses, claimed.Now, shaping) is { } passBlock)
                 return Blocking.Waiting(passBlock.Sentence, passBlock.Kind, passBlock.Open, anyOf: false, stuck: false);
         }
-        else if (IssueTypeKinds.RunsChildren(issue.Type) && !conflicts && wip is not null
+        else if (runsChildren && !conflicts && wip is not null
             && !(hopKind == HopKinds.SendBack && issue.Type == "ambition")   // sent back to be shaped: its open epics keep running, not a reason to hold it (HA-3168)
             && Columns.AtOrPastImplementation(statuses, from.Id)
             && family.EpicFold(issue.Id, statuses) is { } epicBlock)
@@ -4159,7 +4163,7 @@ public sealed class Dispatch(
             && family.SentBackAncestor(issue.Id, statuses) is { } sentBack)
             return new Blocking(FamilyGate.SentBackHold(sentBack.Key, feeder.Name), BlockedKinds.Family, [sentBack.Id]) { Stuck = false };
 
-        if (issue.Type is "story" or "bug" or "task"
+        if (runsAs is "story" or "bug" or "task"
             && issue.ParentId is not null
             && !Columns.AtOrPastImplementation(statuses, from.Id)
             && family.ParentOf(issue.Id) is { } heldParent
@@ -4168,7 +4172,7 @@ public sealed class Dispatch(
                 PullNotHonoured(heldParent.Key, issue.Project!.Key), BlockedKinds.Person,
                 Across: PullAcross(issue, from, to, heldParent, family, playbook, sendBackStreak, wip, gate, verdicts, builds, claimed, statuses, fixOutages)) { Stuck = true };
 
-        if (issue.Type is "story" or "bug" or "task"
+        if (runsAs is "story" or "bug" or "task"
             && issue.ParentId is { } holdParentId
             && !Columns.AtOrPastImplementation(statuses, from.Id)
             && !family.ParentPulling(issue, to, statuses))
@@ -4209,7 +4213,7 @@ public sealed class Dispatch(
         //
         // Nor an epic on the design row: that session designs it where it stands, and
         // the epic's own breakdown runs once it is designed.
-        if (IssueTypeKinds.RunsChildren(issue.Type) && !ShapeStands(issue, from, statuses) && playbook is not { Designs: true } && wip is not null && !Columns.AtOrPastImplementation(statuses, from.Id)
+        if (runsChildren && !ShapeStands(issue, from, statuses) && playbook is not { Designs: true } && wip is not null && !Columns.AtOrPastImplementation(statuses, from.Id)
             && to is not null && Columns.AtOrPastImplementation(statuses, to.Id))
         {
             var epicParent = family.ParentOf(issue.Id);
@@ -4221,8 +4225,12 @@ public sealed class Dispatch(
                     Across: PullAcross(issue, from, to, heldEpicParent, family, playbook, sendBackStreak, wip, gate, verdicts, builds, claimed, statuses, fixOutages)) { Stuck = true };
 
             if (epicParent is not null
-                && (!IssueTypeKinds.RunsChildren(epicParent.Type) || !Columns.AtOrPastImplementation(statuses, epicParent.StatusId)))
-                return new Blocking("its parent epic is not running, so nothing pulls it in", BlockedKinds.Family, [issue.ParentId!.Value]) { Stuck = false };
+                && (!epicParent.RunsChildren || !Columns.AtOrPastImplementation(statuses, epicParent.StatusId)))
+                return new Blocking(
+                    epicParent.Type == "work"
+                        ? "its parent is not running, so nothing pulls it in"
+                        : "its parent epic is not running, so nothing pulls it in",
+                    BlockedKinds.Family, [issue.ParentId!.Value]) { Stuck = false };
 
             return new Blocking(FamilyGate.NothingUnder, BlockedKinds.Family) { Stuck = true };
         }
@@ -4376,19 +4384,21 @@ public sealed class Dispatch(
 
         if (crosses && wip is not null)
         {
+            var hasChildren = family.Children(issue.Id).Count > 0;
+
             // A sub-epic follows its running parent epic on every move right; a
             // top-level epic is carried only by the move that lands it in the
             // implementation column - the move off the backlog is a person's, and
             // this is the rest of the way (HA-1069).
-            if (IssueTypeKinds.RunsChildren(issue.Type) && !Columns.AtOrPastImplementation(statuses, from.Id) && wip.Inside(to!.Id)
-                && family.Children(issue.Id).Count > 0
+            if (IssueTypeKinds.RunsChildren(issue.Type, hasChildren) && !Columns.AtOrPastImplementation(statuses, from.Id) && wip.Inside(to!.Id)
+                && hasChildren
                 && (parent is null
                     ? Columns.AtOrPastImplementation(statuses, to.Id)
-                    : parent is { } parentEpic && family.Honours(issue, parentEpic, to) && IssueTypeKinds.RunsChildren(parentEpic.Type) && Columns.AtOrPastImplementation(statuses, parentEpic.StatusId)))
+                    : parent is { } parentEpic && family.Honours(issue, parentEpic, to) && parentEpic.RunsChildren && Columns.AtOrPastImplementation(statuses, parentEpic.StatusId)))
                 return HopKinds.Epic;
 
-            if (issue.Type is "story" or "bug" && from.ExpressSkips
-                && parent is { } p && family.Honours(issue, p, to) && IssueTypeKinds.RunsChildren(p.Type) && Columns.AtOrPastImplementation(statuses, p.StatusId))
+            if (IssueTypeKinds.RunsAs(issue.Type, hasChildren) is "story" or "bug" && from.ExpressSkips
+                && parent is { } p && family.Honours(issue, p, to) && p.RunsChildren && Columns.AtOrPastImplementation(statuses, p.StatusId))
                 return HopKinds.Under;
         }
 
@@ -4405,7 +4415,7 @@ public sealed class Dispatch(
             && Columns.Closes(statuses, from) is not null
             && ((effectivePreApproval == PreApprovalLevels.PreApproved || issue.Project!.CheckApprovesMerge) && family.Children(issue.Id).Count > 0 && issue.PullRequestUrl is not { Length: > 0 }
                 || NoCode.Declared(issue) && (effectivePreApproval == PreApprovalLevels.PreApproved || issue.Project!.NoCodeCloses))
-            && (IssueTypeKinds.RunsChildren(issue.Type)
+            && (IssueTypeKinds.RunsChildren(issue.Type, family.Children(issue.Id).Count > 0)
                 ? family.EpicFold(issue.Id, statuses) is null
                 : family.OpenChildren(issue.Id).Count == 0))
             return HopKinds.Close;
@@ -4433,7 +4443,7 @@ public sealed class Dispatch(
     {
         if (Columns.SendBack(statuses)?.Id != from.Id) return false;
         if (family.IsChangelogTask(issue.Id)) return false;
-        if (parent is { } p && IssueTypeKinds.RunsChildren(p.Type)) return true;
+        if (parent is { RunsChildren: true }) return true;
 
         return Columns.Implementation(statuses) is { } implementation
             && SendBackEligible(issue, implementation, family, statuses, implementationPlaybook);
@@ -7441,7 +7451,11 @@ public sealed class FamilyGate
     /// trailing and optional so an existing construction still compiles; the
     /// pull across a line reads both - see HA-2481 and HA-2482.
     /// </summary>
-    public sealed record Parent(string Key, string Type, int StatusId, bool OtherProject = false, int ProjectId = 0, Guid? StartedBy = null, DateTimeOffset? StartedAt = null);
+    public sealed record Parent(string Key, string Type, int StatusId, bool OtherProject = false, int ProjectId = 0, Guid? StartedBy = null, DateTimeOffset? StartedAt = null)
+    {
+        /// <summary>Whether this parent runs its children as an epic does. Being a parent, it has one.</summary>
+        public bool RunsChildren => IssueTypeKinds.RunsChildren(Type, hasChildren: true);
+    }
 
     private readonly Dictionary<long, List<long>> _children;
     private readonly HashSet<long> _open;
@@ -7805,7 +7819,7 @@ public sealed class FamilyGate
     {
         if (IsWaiting(issueId)) return false;
 
-        return IssueTypeKinds.RunsChildren(type)
+        return IssueTypeKinds.RunsChildren(type, Children(issueId).Count > 0)
             ? EpicOpenChildren(issueId, statuses).Count == 0
             : OpenWorkChildren(issueId).Count == 0;
     }
@@ -7854,9 +7868,13 @@ public sealed class FamilyGate
 
         if (open == 0) return null;
 
+        var rule = _byId.TryGetValue(issueId, out var row) && row.Type == "work"
+            ? "a work ticket is verified once its children are"
+            : "an epic is verified once its stories are";
+
         return counted == 1
-            ? "its only child is not done - an epic is verified once its stories are"
-            : $"{open} of its {counted} children {(open == 1 ? "is" : "are")} not done - an epic is verified once its stories are";
+            ? $"its only child is not done - {rule}"
+            : $"{open} of its {counted} children {(open == 1 ? "is" : "are")} not done - {rule}";
     }
 
     /// <summary>

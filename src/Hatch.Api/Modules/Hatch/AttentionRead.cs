@@ -215,7 +215,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
             && !(family is not null
                 && tree.EffectivePreApproval(i.Id).Level == PreApprovalLevels.PreApproved
                 && family.Children(i.Id).Count > 0
-                && (IssueTypeKinds.RunsChildren(i.Type)
+                && (IssueTypeKinds.RunsChildren(i.Type, hasChildren: true)
                     ? family.EpicFold(i.Id, statuses) is null
                     : family.OpenChildren(i.Id).Count == 0)));
 
