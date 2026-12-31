@@ -79,6 +79,9 @@ public class BoardCardMarksTests(ITestOutputHelper output)
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForFirstColumnAsync(deadline);
             var page = harness.Page!;
+            // Side by side, the paused task waits in the Parking Lot: opened, so every level is drawn.
+            if (profile is null)
+                await deadline.BoundAsync("opening the Parking Lot", () => page.Locator(".hatch-lot-head").ClickAsync());
             await deadline.BoundAsync("waiting for the cards", () =>
                 page.Locator(".hatch-card", new() { HasText = Cards[^1] }).First.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
 

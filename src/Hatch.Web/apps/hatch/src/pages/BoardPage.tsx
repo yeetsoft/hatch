@@ -13,7 +13,7 @@ import {
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Callout, EmptyState, type FlowRole } from '@hatch/ui';
-import { deleteIssue, getAssignees, moveIssue } from '../api/client';
+import { deleteIssue, getAssignees, getBoard, getBoardCards, moveIssue } from '../api/client';
 import { BoardCard, CardPreview } from '../components/BoardCard';
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
 import { BoardFilters } from '../components/BoardFilters';
@@ -21,6 +21,8 @@ import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
 import { ColumnHead } from '../components/ColumnHead';
 import { FlowArrows } from '../components/FlowArrows';
+import { ParkingLot } from '../components/ParkingLot';
+import { ShowAll } from '../components/ShowAll';
 import { BoardHealthStrip } from '../components/BoardHealthStrip';
 import { BoardHealthToggle } from '../components/BoardHealthToggle';
 import { FlowVizControl } from '../components/FlowVizControl';
@@ -47,6 +49,7 @@ import {
   filterCards,
   initialProject,
   isFiltering,
+  matchesFilter,
   readBoardContributions,
   readBoardFilterState,
   readBoardTypes,
@@ -101,6 +104,9 @@ import { hasMultipleProjects, useProjects } from '../lib/useProjects';
 import { usePhone, useStandalone } from '../lib/viewport';
 import { useMoveConfirmation } from '../lib/useMoveConfirmation';
 import { useWipOverride } from '../lib/useWipOverride';
+import { useBoardCards } from '../lib/useBoardCards';
+import { isSettled } from '../lib/columns';
+import { applyMove, everyCard, lotCards, parkedRead, parkingLot, readLotOpen, withLotOpen } from '../lib/parkingLot';
 import { overridden, wipRefusal } from '../lib/wipOverride';
 import { meterText, preview, runs, tightest } from '../lib/wip';
 import type { Tightness } from '../lib/wip';
@@ -193,6 +199,16 @@ function BoardContent() {
     project: initialProject(params.get(PROJECT)),
   }));
 
+  /* Whether the Parking Lot is open. Kept on the history entry, as the filter
+     is, so it holds through Back and a fresh open starts closed. Written back
+     whenever the entry says otherwise, so a navigation that drops the state
+     does not close the lot under the person. */
+  const [lotOpen, setLotOpen] = useState(() => readLotOpen(location.state));
+  useEffect(() => {
+    if (readLotOpen(location.state) === lotOpen) return;
+    navigate(location, { replace: true, state: withLotOpen(location.state, lotOpen) });
+  }, [lotOpen, location, navigate]);
+
   // The queue is read for the flow view and for the Needs a person switch, which
   // works at phone width too, so unlike `flowing` this has no `!stacked`.
   const queueing = flowing || filter.needsPerson;
@@ -206,7 +222,7 @@ function BoardContent() {
     error,
     setError,
     reload,
-  } = useLoaded<FlowBoard>(boardLoader(queueing, fullColumns), {
+  } = useLoaded<FlowBoard>(boardLoader(queueing, fullColumns, parkedRead(stacked, lotOpen, filter)), {
     everyMs: POLL_MS,
     paused: dragging !== null || moving > 0,
   });
@@ -252,12 +268,12 @@ function BoardContent() {
           const nextParams = new URLSearchParams(params);
           if (next.project) nextParams.set(PROJECT, next.project);
           else nextParams.delete(PROJECT);
-          setParams(nextParams, { replace: true });
+          setParams(nextParams, { replace: true, state: location.state });
         }
         return next;
       });
     },
-    [params, setParams],
+    [params, setParams, location.state],
   );
 
   // Persists the project on every change, whatever moved it - a URL-seeded
@@ -364,7 +380,7 @@ function BoardContent() {
       if (scrubbed === prev.project) return prev;
       const nextParams = new URLSearchParams(params);
       nextParams.delete(PROJECT);
-      setParams(nextParams, { replace: true });
+      setParams(nextParams, { replace: true, state: location.state });
       return { ...prev, project: scrubbed };
     });
   }, [offered, loaded]);
@@ -380,11 +396,32 @@ function BoardContent() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
+  /* The columns' own cards. What a column draws, counts, drops on or hides is
+     worked out on these alone. */
   const cards = cardsInScope(board?.issues ?? [], scope.keys);
-  /* Which cards have open human work somewhere beneath them. Worked out on `cards`
-     - scoped, never filtered - so a filter hiding the human card does not take
+  /* A peeked card the board no longer holds - paused from its own peek with the
+     lot closed - is read by key, and again with every board, so the peek's
+     status picker goes on moving it. */
+  const lostPeek =
+    peeking &&
+    board &&
+    !board.issues.some((i) => i.key === peeking.key) &&
+    !board.parkedCards?.some((i) => i.key === peeking.key)
+      ? peeking.key
+      : null;
+  const lostRead = useBoardCards(lostPeek ? [lostPeek] : [], board);
+  const extra = lostPeek ? (lostRead.byKey.get(lostPeek) ?? peeking) : null;
+  /* Every card the page holds, the lot's among them: what anything that looks a
+     card up, or walks ancestry, reads. Memoised, since the console keys on it. */
+  const all = useMemo(
+    () => everyCard(board?.issues ?? [], board?.parkedCards, extra),
+    [board?.issues, board?.parkedCards, extra],
+  );
+  const scoped = useMemo(() => cardsInScope(all, scope.keys), [all, scope.keys]);
+  /* Which cards have open human work somewhere beneath them. Worked out on `scoped`
+     - never filtered - so a filter hiding the human card does not take
      the border off the epic it is holding up. */
-  const awaiting = useMemo(() => awaitingHuman(cards, board?.statuses ?? []), [cards, board?.statuses]);
+  const awaiting = useMemo(() => awaitingHuman(scoped, board?.statuses ?? []), [scoped, board?.statuses]);
   /* Decided on the whole board, never on `vis`: a story is carried because of
      where its epic stands, not because a filter happens to show it, so the
      type filter hiding an epic hides the stories it carries too. */
@@ -395,13 +432,13 @@ function BoardContent() {
   } = useMemo(
     () =>
       carried(
-        cards,
+        scoped,
         cardsInScope(board?.pastHorizon ?? [], scope.keys),
         board?.statuses ?? [],
         projectsByKey,
         board?.trimmedStories ?? {},
       ),
-    [board, cards, projectsByKey, scope.keys],
+    [board, scoped, projectsByKey, scope.keys],
   );
   /* How many of a limited column's cards (Done, Draft, Breakdown, Backlog) a
      limited read left out, and how many it holds in all. Worked out against the cards *loaded* into the column
@@ -425,7 +462,7 @@ function BoardContent() {
   }, []);
   /* Who filed the cards on the whole board, not on what survives the filter, so
      choosing somebody does not empty the list you chose them from. */
-  const filers = useMemo(() => filedByFacets(cards), [cards]);
+  const filers = useMemo(() => filedByFacets(scoped), [scoped]);
   /* The stored `filedBy` can name someone who has left the board when the cards
      refresh, so it is scrubbed on the way out rather than in an effect: what is
      drawn is `shown`, and `changeFilter` still takes and stores the raw filter. */
@@ -448,17 +485,16 @@ function BoardContent() {
      otherwise have been a flat list: `Column`/`PhoneColumn` just filter this
      by statusId (unchanged), so a column's drawn order falls out of this one
      place rather than every reader of `visible` needing its own opinion
-     about lineage. `all` is `cards`, never `vis` - ancestry is walked over
-     the whole board, exactly as lib/lineage.ts's docstring requires, so a
+     about lineage. Ancestry is `scoped`, never `vis` - it is walked over
+     every card held, exactly as lib/lineage.ts's docstring requires, so a
      parent hidden by the type filter still costs its children no depth. */
   const visible: LineageCard[] = useMemo(() => {
     const vis = filterCards(cards, shown, storiesByEpic, filter.needsPerson ? queueRows : null);
     const carriedCards = vis.filter((c) => !carriedKeys.has(c.key));
     const statusIds: number[] = [];
     for (const c of carriedCards) if (!statusIds.includes(c.statusId)) statusIds.push(c.statusId);
-    return statusIds.flatMap((id) => lineage(cards, carriedCards.filter((c) => c.statusId === id)));
-  }, [cards, shown, carriedKeys, storiesByEpic, filter.needsPerson, queueRows]);
-  const visibleKeys = useMemo(() => new Set(visible.map((c) => c.key)), [visible]);
+    return statusIds.flatMap((id) => lineage(scoped, carriedCards.filter((c) => c.statusId === id)));
+  }, [cards, scoped, shown, carriedKeys, storiesByEpic, filter.needsPerson, queueRows]);
 
   /* The board's own columns. The API sends every status - the issue page needs
      the deferred ones to offer them - and this is where they stop, so a parked
@@ -468,6 +504,32 @@ function BoardContent() {
      parent's Filed under list. */
   const columns = useMemo(() => boardColumns(board?.statuses ?? []), [board?.statuses]);
   const flow = useMemo(() => flowRoles(board?.statuses ?? []), [board?.statuses]);
+  /* What the Parking Lot holds, and the ones of it the filter lets through. */
+  const inLot = useMemo(
+    () => lotCards(cardsInScope(board?.parkedCards ?? [], scope.keys), columns, carriedKeys, scoped, projectsByKey),
+    [board?.parkedCards, scope.keys, columns, carriedKeys, scoped, projectsByKey],
+  );
+  const lotMatched = useMemo(
+    () => filterCards(inLot, shown, storiesByEpic, filter.needsPerson ? queueRows : null),
+    [inLot, shown, storiesByEpic, filter.needsPerson, queueRows],
+  );
+  // The stacked layout draws no lot: its read asks nothing about parked cards.
+  const lot =
+    board && !stacked
+      ? parkingLot({
+          columns,
+          parkedCounts: board.parkedCounts,
+          columnCounts: countsOf(board),
+          loaded: board.parkedCards !== undefined,
+          cards: inLot,
+          matched: lotMatched,
+          all: scoped,
+          columnCards: cards,
+          scopeKeys: scope.keys,
+          filter: shown,
+        })
+      : null;
+  const visibleKeys = useMemo(() => new Set([...visible, ...lotMatched].map((c) => c.key)), [visible, lotMatched]);
   /* A column that shows no card is drawn at half width. Measured over
      `visible` - after the filter, before Column's own waiting fold - so a
      column holding only folded cards keeps its width. Recomputed every render
@@ -482,14 +544,12 @@ function BoardContent() {
   // Callout.Group reports open - the group already reports null while
   // suspended during a drag, this is belt and braces.
   const hovered = flowing && dragging === null ? hoveredKey : null;
-  const spots = useMemo(
-    () => spotlight(hovered, board?.issues ?? [], board?.queue ?? []),
-    [hovered, board?.issues, board?.queue],
-  );
-  const edges = useMemo(
-    () => chains(hovered, board?.issues ?? [], board?.queue ?? []),
-    [hovered, board?.issues, board?.queue],
-  );
+  const spots = useMemo(() => spotlight(hovered, all, board?.queue ?? []), [hovered, all, board?.queue]);
+  // A parked card has no band and no arrow runs to or from it.
+  const edges = useMemo(() => {
+    const parked = new Set(all.filter((c) => c.parked).map((c) => c.key));
+    return chains(hovered, all, board?.queue ?? []).filter((e) => !parked.has(e.from) && !parked.has(e.to));
+  }, [hovered, all, board?.queue]);
 
   /* How full the WIP section is, and which of the drawn columns are in it -
      read from board.wip and nothing else, so a column flagged isWip with no
@@ -524,7 +584,7 @@ function BoardContent() {
 
   /* Derived from the whole board rather than from what survives the filter,
      so choosing somebody does not empty the list you chose them from. */
-  const assignees = useMemo(() => assigneeFacets(cards), [cards]);
+  const assignees = useMemo(() => assigneeFacets(scoped), [scoped]);
 
   /**
    * One move path for a drop and a press: apply it optimistically, send it,
@@ -572,21 +632,25 @@ function BoardContent() {
       // a card the filter is hiding is still work under this issue, one folded
       // off by a ready date is too, and this is the subtree as it stood when
       // the card was let go. Asked further down, once the move has come back.
-      const was = board.issues.find((i) => i.key === placed.key)?.statusId ?? null;
-      const offer = closeOffer(board, placed.key, was, placed.statusId);
+      const whole = { ...board, issues: all };
+      const was = all.find((i) => i.key === placed.key)?.statusId ?? null;
+      const offer = closeOffer(whole, placed.key, was, placed.statusId);
+      // Parked tickets the page was not sent may sit under this one.
+      const target = board.statuses.find((s) => s.id === placed.statusId);
+      const unseen = holdsParked(board) && was !== placed.statusId && isSettled(target);
 
       // Only a change of column is a transition worth confirming - the server
       // writes no event for a reorder either. What would put the card back is
       // read now, off the board as it stood: after the repaint below, the card
       // and its old neighbours are somewhere else.
-      const move = dropConfirmation(board, placed.key, placed.statusId);
-      if (offer) beforeClose.current.set(offer.key, cascadeEntries(board, offer));
+      const move = dropConfirmation(whole, placed.key, placed.statusId);
+      if (offer) beforeClose.current.set(offer.key, cascadeEntries(whole, offer));
 
       // Applied before the request so the card does not spring back under the
       // cursor for a round trip. A refusal reloads, which is the honest
       // correction: whatever the server thinks is what the board shows.
       setMoving((n) => n + 1);
-      setBoard({ ...board, issues: placed.issues });
+      setBoard({ ...board, ...applyMove(board, placed.issues, placed.key) });
 
       const base = { statusId: placed.statusId, afterKey: placed.afterKey, beforeKey: placed.beforeKey, fromStatusId };
       const request = override ? overridden(base) : base;
@@ -597,8 +661,18 @@ function BoardContent() {
         // shows the move, so the chicklet needs no board read behind it. The
         // reload is not waited on; its answer replaces the board when it lands.
         if (move) moved(move);
-        (onOffer ?? ask)(offer);
         void reload();
+        let asking = offer;
+        if (unseen) {
+          try {
+            const fresh = await getBoard();
+            asking = closeOffer(fresh, placed.key, was, placed.statusId);
+            if (asking) beforeClose.current.set(asking.key, cascadeEntries(fresh, asking));
+          } catch {
+            // The offer from the cards the page holds stands.
+          }
+        }
+        (onOffer ?? ask)(asking);
         return 'moved';
       } catch (err) {
         // The card goes back at once, from the board as it stood before the
@@ -617,7 +691,7 @@ function BoardContent() {
         setMoving((n) => n - 1);
       }
     },
-    [board, setBoard, reload, ask, moved, wip],
+    [board, all, setBoard, reload, ask, moved, wip],
   );
   // Synced in an effect rather than during render, so a ref read is never a
   // render-time access - the retry only ever runs later, from a press.
@@ -633,6 +707,18 @@ function BoardContent() {
     .join(',');
   const limited = useMemo(() => new Set(limitedIds === '' ? [] : limitedIds.split(',').map(Number)), [limitedIds]);
 
+  /* The remand dialog lists what is under the card, the parked tickets the page
+     was not sent included, so those are read first. */
+  const offerRemand = useCallback(
+    (key: string, statusId?: number) => {
+      if (!board) return;
+      const held = () => askRemand(remandOffer({ ...board, issues: all }, key, statusId));
+      if (!holdsParked(board)) held();
+      else void getBoard().then((fresh) => askRemand(remandOffer(fresh, key, statusId)), held);
+    },
+    [board, all, askRemand],
+  );
+
   const onDragEnd = useCallback(
     async (event: DragEndEvent) => {
       setDragging(null);
@@ -643,7 +729,7 @@ function BoardContent() {
       // The cloud moves nothing: it asks, and the card stays where it is until
       // the dialog is answered.
       if (event.over?.id === CLOUD) {
-        askRemand(remandOffer(board, String(event.active.id)));
+        offerRemand(String(event.active.id));
         return;
       }
 
@@ -675,7 +761,7 @@ function BoardContent() {
       if (sentence) askContribution(placed.key, sentence, drop);
       else await drop();
     },
-    [board, visible, limited, commit, setError, reload, zoneIds, askContribution, askRemand],
+    [board, visible, limited, commit, setError, reload, zoneIds, askContribution, offerRemand],
   );
 
   /** The peek's status picker, sending a card to a column by a press rather
@@ -690,11 +776,11 @@ function BoardContent() {
   const send = useCallback(
     async (key: string, statusId: number, onOffer?: (offer: CloseOffer | null) => void): Promise<MoveResult> => {
       if (!board) return 'moved';
-      const placed = sendTo(board.issues, key, statusId);
+      const placed = sendTo(all, key, statusId);
       if (!placed) return 'moved';
 
-      const sentence = contributionSentence(board, placed);
-      const was = board.issues.find((i) => i.key === key)?.statusId;
+      const sentence = contributionSentence({ ...board, issues: all }, placed);
+      const was = all.find((i) => i.key === key)?.statusId;
       const go = async (offer: ((offer: CloseOffer | null) => void) | undefined) => {
         try {
           return await commit(placed, was, false, offer);
@@ -714,7 +800,7 @@ function BoardContent() {
       }
       return go(onOffer);
     },
-    [board, commit, reload, askContribution],
+    [board, all, commit, reload, askContribution],
   );
 
   /** The peek's Delete, once it has been confirmed there. A refusal propagates
@@ -775,15 +861,37 @@ function BoardContent() {
      and leave the filter, the folds and the scroll alone. Above the early
      returns, for hook order; `onTake` is called by the console as the latest
      one, so it may close over this render. */
+  const boundForLot = (card: IssueCard): boolean =>
+    !stacked && !!card.parked && !board?.issues.some((i) => i.key === card.key);
   const onTake = (card: IssueCard) => {
     stopLinger();
-    if (whereOnBoard(card, visibleKeys, columns) === 'drawn') {
+    // A parked card the columns do not hold is in the lot: it opens, unless the
+    // filter or the scope would hide the card there too.
+    if (
+      boundForLot(card) &&
+      cardsInScope([card], scope.keys).length > 0 &&
+      matchesFilter(card, shown, storiesByEpic, filter.needsPerson ? queueRows : null)
+    ) {
+      setLotOpen(true);
+      setFound(card.key);
+      setPending(card);
+    } else if (!boundForLot(card) && whereOnBoard(card, visibleKeys, columns) === 'drawn') {
       setFound(card.key);
       setPending(card);
     } else {
       setFound(null);
       setPeeking(card);
     }
+  };
+  const latestTake = useRef(onTake);
+  useEffect(() => {
+    latestTake.current = onTake;
+  });
+  /* A key the console holds no card for may be a parked ticket the lot has not
+     been sent: read it, and bring it up here if so. */
+  const onTakeKey = (key: string, otherwise: () => void) => {
+    if (stacked) return otherwise();
+    void getBoardCards([key]).then(([card]) => (card?.parked ? latestTake.current(card) : otherwise()), otherwise);
   };
   useConsoleMoves(
     board
@@ -793,11 +901,13 @@ function BoardContent() {
   useConsoleHost(
     board
       ? {
-          cards: board.issues,
+          cards: all,
           statuses: board.statuses,
           visibleKeys,
           paused: dragUnderway,
           onTake,
+          onTakeKey,
+          missingParked: holdsParked(board),
           onFiled: async (created) => {
             // A card filed under a type the board is hiding would vanish from the
             // board it was filed on. `filter` is current: the dialog is modal.
@@ -839,15 +949,27 @@ function BoardContent() {
     if (!pending) return;
 
     const card = document.querySelector<HTMLElement>(`[data-issue-key="${CSS.escape(pending.key)}"]`);
+    const lotBound = boundForLot(pending);
+    // A card bound for the lot waits for the parked cards to land, and, where
+    // it stands past its column's cut, for that column to be read whole.
+    if (!card && lotBound && board && !error) {
+      if (board.parkedCards === undefined) return;
+      if (lot?.cells.some((cell) => cell.status.id === pending.statusId && cell.unloaded > 0)) {
+        if (!fullColumns.has(pending.statusId)) setFullColumns((prev) => new Set(prev).add(pending.statusId));
+        return;
+      }
+    }
     if (card) {
       const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       card.focus({ preventScroll: true });
-      card.scrollIntoView({ block: 'center', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+      // To the top of a lot cell, not its middle: the lane may still be growing,
+      // and a cell with no height yet has no middle.
+      card.scrollIntoView({ block: lotBound ? 'start' : 'center', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' });
     }
 
     setPeeking(pending);
     setPending(null);
-  }, [pending]);
+  }, [pending, board, error, fullColumns]);
 
   // An undo pressed anywhere moved a card this board is showing somewhere else.
   useEffect(() => onUndone(() => void reload()), [onUndone, reload]);
@@ -858,7 +980,7 @@ function BoardContent() {
   // The board as it now stands, for the card a peek was opened on: the peek
   // holds a snapshot, and the title, column and dates drawn should follow the
   // refresh. Keyed by key alone below, so the description is not fetched again.
-  const peeked = peeking && (board.issues.find((i) => i.key === peeking.key) ?? peeking);
+  const peeked = peeking && (all.find((i) => i.key === peeking.key) ?? peeking);
 
   // useLoaded clears `error` on any board that lands, so a failed queue read
   // (the board itself still landing fine) has to be read off the answer's
@@ -907,7 +1029,8 @@ function BoardContent() {
      The handle is the same one either way, so `>queue` finds it. */
   const queueControl = (
     <QueueControl
-      cards={board.issues}
+      cards={all}
+      parkedElsewhere={holdsParked(board)}
       runners={runners}
       onTake={onTake}
       handle={queue}
@@ -916,7 +1039,16 @@ function BoardContent() {
     />
   );
   /* The same for the merge trains: the dialog is drawn outside the Filters section on a phone. */
-  const trainsControl = <TrainsControl projects={projectsByKey} cards={board.issues} onTake={onTake} handle={trains} bare={isPhone} />;
+  const trainsControl = (
+    <TrainsControl
+      projects={projectsByKey}
+      cards={all}
+      parkedElsewhere={holdsParked(board)}
+      onTake={onTake}
+      handle={trains}
+      bare={isPhone}
+    />
+  );
 
   return (
     <div className={`hatch-board-page${pinned ? ' hatch-board-page--pinned' : ''}`}>
@@ -931,11 +1063,11 @@ function BoardContent() {
         assignees={assignees}
         projects={offered}
         scoped={scope.isScoped}
-        cards={cards}
+        cards={scoped}
         doneHorizonHours={board.doneHorizonHours ?? null}
         onBeforeOpen={() => navigate(location, { replace: true, state: withBoardFilter(location.state, shown) })}
-        showing={visible.length}
-        total={cards.length - carriedKeys.size}
+        showing={visible.length + lotMatched.length}
+        total={cards.filter((c) => !carriedKeys.has(c.key)).length + inLot.length}
         collapsed={isPhone}
         inSection={
           isPhone && (
@@ -1062,7 +1194,7 @@ function BoardContent() {
           {cloud}
           <Callout.Group suspended={dragUnderway} onOpenChange={setHoveredKey}>
             <div
-              className={`hatch-board${zone.length ? ' hatch-board--wip' : ''}`}
+              className={`hatch-board${zone.length ? ' hatch-board--wip' : ''}${lot ? ' hatch-board--lot' : ''}${lot && lotOpen ? ' hatch-board--lot-open' : ''}`}
               style={{ gridTemplateColumns: columnTracks(columns, narrow) }}
             >
               <WipBands runs={zone} section={section} loads={loads} />
@@ -1098,6 +1230,25 @@ function BoardContent() {
                   onShowAll={() => setFullColumns((prev) => new Set(prev).add(status.id))}
                 />
               ))}
+              {lot && (
+                <ParkingLot
+                  lot={lot}
+                  open={lotOpen}
+                  onToggle={() => setLotOpen((was) => !was)}
+                  filtering={isFiltering(shown)}
+                  found={found}
+                  onPeek={peek}
+                  projectsByKey={projectsByKey}
+                  showProjectMark={showProjectMark}
+                  statuses={board.statuses}
+                  stories={storiesByEpic}
+                  collapsedEpics={collapsedEpics}
+                  onToggleEpic={toggleEpic}
+                  awaiting={awaiting}
+                  trimmedByEpic={trimmedByEpic}
+                  onShowAll={(statusId) => setFullColumns((prev) => new Set(prev).add(statusId))}
+                />
+              )}
             </div>
           </Callout.Group>
 
@@ -1129,14 +1280,14 @@ function BoardContent() {
         status={peeked ? board.statuses.find((s) => s.id === peeked.statusId) : undefined}
         statuses={board.statuses}
         directory={directory}
-        humanBelow={peeked ? humanWorkBeneath(cards, board.statuses, peeked.key) : []}
+        humanBelow={peeked ? humanWorkBeneath(scoped, board.statuses, peeked.key) : []}
         project={peeked && showProjectMark ? (projectsByKey.get(peeked.projectKey) ?? null) : null}
         projectsByKey={projectsByKey}
         onExpedited={() => void reload()}
         onMove={async (key, statusId) => {
           await send(key, statusId);
         }}
-        onRemand={(key, statusId) => askRemand(remandOffer(board, key, statusId))}
+        onRemand={offerRemand}
         onDelete={remove}
         onClose={closePeek}
       />
@@ -1202,41 +1353,13 @@ function contributionSentence(board: Board, placed: Placement): string | null {
   return card && target ? confirmMove(target, card) : null;
 }
 
+/** Whether the board read left parked cards out of the columns. */
+const holdsParked = (board: Board): boolean => (board.parkedCounts?.length ?? 0) > 0;
+
 const terminalOf = (statuses: Status[], statusId: number) =>
   statuses.find((s) => s.id === statusId)?.isTerminal ?? false;
 
 const NO_TRIMMED = new Map<string, number>();
-
-/**
- * What a column says when a limited read left cards out of it: that a filter
- * may match some of them, if one is on, and the press that loads them. A
- * filter only sees the cards that are loaded, so without the sentence a short
- * result over a Done column would read as the whole answer.
- */
-function ShowAll({
-  unloaded,
-  total,
-  filtering,
-  onShowAll,
-}: {
-  unloaded: number;
-  total: number;
-  filtering: boolean;
-  onShowAll?: () => void;
-}) {
-  if (unloaded <= 0 || !onShowAll) return null;
-
-  return (
-    <>
-      {filtering && (
-        <p className="hatch-column-hidden">The filter may match some of the {unloaded} cards not loaded.</p>
-      )}
-      <button type="button" className="hatch-column-fold hatch-column-showall" onClick={onShowAll}>
-        Show all {total}
-      </button>
-    </>
-  );
-}
 
 /**
  * One column, and the fold that keeps it honest.

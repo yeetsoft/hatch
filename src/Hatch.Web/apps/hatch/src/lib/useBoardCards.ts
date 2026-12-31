@@ -25,11 +25,13 @@ export const wantedKeys = (keys: readonly string[]): string[] => [...new Set(key
  *             leaves out - a key that does not exist, or one out of the
  *             reader's scope - is absent from `byKey`, and the row draws the
  *             bare key.
+ * @param stamp Read the same keys again when this changes - a board read, for a
+ *             card that must stay as fresh as the board does.
  * @returns    `byKey`, the cards held so far - kept while a newer set is being
  *             read, so a row does not flash away - and `error`, set only while
  *             there is nothing held to draw from.
  */
-export function useBoardCards(keys: readonly string[]): { byKey: Map<string, IssueCard>; error: string | null } {
+export function useBoardCards(keys: readonly string[], stamp?: unknown): { byKey: Map<string, IssueCard>; error: string | null } {
   const signature = wantedKeys(keys).join(',');
   const wanted = useMemo(() => (signature ? signature.split(',') : []), [signature]);
 
@@ -60,7 +62,7 @@ export function useBoardCards(keys: readonly string[]): { byKey: Map<string, Iss
       },
     );
     return () => abort.abort();
-  }, [wanted]);
+  }, [wanted, stamp]);
 
   // Nothing wanted is nothing held, whatever an older set left behind.
   return wanted.length === 0 ? { byKey: NONE, error: null } : { byKey, error };

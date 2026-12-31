@@ -1137,3 +1137,26 @@ describe('lineClick', () => {
     expect(preventDefault).not.toHaveBeenCalled();
   });
 });
+
+describe('BoardCard, fixed', () => {
+  const draw = (fixed: boolean) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <DndContext>
+          <BoardCard card={card()} fixed={fixed} />
+        </DndContext>
+      </MemoryRouter>,
+    );
+
+  it('is a plain link: nothing says it can be lifted', () => {
+    const html = draw(true);
+    expect(html).toContain('href="/issues/AER-1"');
+    expect(html).not.toContain('aria-roledescription');
+    expect(html).not.toContain('role="button"');
+    expect(html).not.toContain('aria-describedby');
+  });
+
+  it('is otherwise the card a column draws', () => {
+    expect(draw(false)).toContain('aria-roledescription="sortable"');
+  });
+});

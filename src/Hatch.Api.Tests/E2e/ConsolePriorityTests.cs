@@ -178,6 +178,8 @@ public class ConsolePriorityTests(ITestOutputHelper output)
             output.WriteLine("board >paused: " + await harness.ScreenshotAsync(deadline, "5-board-paused"));
             await deadline.BoundAsync("setting Paused", () => page.Keyboard.PressAsync("Enter"));
             await harness.WaitForHiddenAsync(deadline, Panel);
+            // Side by side, a paused card leaves its column for the Parking Lot, which starts closed.
+            if (profile is null) await harness.ClickAsync(deadline, ".hatch-lot-head");
             await harness.WaitForVisibleAsync(deadline, $"{card}.paused");
             Assert.Equal("paused", (await GetAsync<IssueDto>(http, $"/api/issues/{task.Key}")).PriorityOwn);
             output.WriteLine("board after: " + await harness.ScreenshotAsync(deadline, "6-board-after"));

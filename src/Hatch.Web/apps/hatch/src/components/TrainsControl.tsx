@@ -3,6 +3,7 @@ import type { Ref } from 'react';
 import { chooseDriver, clearDriver, putRunnerBack, restartTrain, setRunnerAside } from '../api/client';
 import { AttentionContext } from '../lib/useAttentionContext';
 import { standingWords } from '../lib/trains';
+import { useParkedCards } from '../lib/useParkedCards';
 import { useTrains } from '../lib/useTrains';
 import { TrainGlyph } from './TrainGlyph';
 import { TrainsModal } from './TrainsModal';
@@ -23,6 +24,7 @@ export interface TrainsHandle {
 export function TrainsControl({
   projects,
   cards = [],
+  parkedElsewhere = false,
   onTake = () => {},
   handle,
   bare = false,
@@ -31,6 +33,8 @@ export function TrainsControl({
   projects: ReadonlyMap<string, Project>;
   /** The board's own cards, for a panel's "Show it on the board". */
   cards?: readonly IssueCard[];
+  /** Some parked tickets are not among `cards`: the rows' are read while the dialog is open. */
+  parkedElsewhere?: boolean;
   onTake?: (card: IssueCard) => void;
   /** The console's way in, and the arrival from another page's `>trains`. */
   handle?: Ref<TrainsHandle>;
@@ -42,6 +46,14 @@ export function TrainsControl({
   /** The project whose line the dialog was opened at, for this opening alone. */
   const [at, setAt] = useState<string | null>(null);
   const { read, readAt, failedAt, error, everySeconds, retry } = useTrains(open);
+  const shown = useParkedCards(
+    cards,
+    open && parkedElsewhere
+      ? (read?.trains ?? []).flatMap((train) =>
+          [...train.approved, ...train.review, ...(train.parked ?? [])].map((row) => row.key),
+        )
+      : [],
+  );
 
   useImperativeHandle(handle, () => ({
     open: (project) => {
@@ -94,7 +106,7 @@ export function TrainsControl({
         onRetry={retry}
         projects={projects}
         at={at}
-        cards={cards}
+        cards={shown}
         onTake={onTake}
         presses={presses}
       />

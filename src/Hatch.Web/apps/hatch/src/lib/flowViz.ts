@@ -1,5 +1,6 @@
 import { getBoard, getBoardTrimmed, getQueue } from '../api/client';
 import { message } from './errors';
+import type { ParkedMode } from './parkingLot';
 import type { Board, QueueEntry } from '../types';
 
 /** The board, extended with flow-viz's own queue read landed beside it under
@@ -43,9 +44,12 @@ export async function readFlowBoard(
     one of them - see `lib/useLoaded.ts`'s own doc comment on `load`. */
 export const getFlowBoard = () => readFlowBoard(getBoard, () => getQueue(null, true, false));
 
+const readTrimmed = (full: readonly number[], parked?: ParkedMode) =>
+  parked ? getBoardTrimmed(full, parked) : getBoardTrimmed(full);
+
 /** `getFlowBoard` over the limited board, with the columns in `full` whole. */
-export const getFlowBoardTrimmed = (full: readonly number[] = []) =>
-  readFlowBoard(() => getBoardTrimmed(full), () => getQueue(null, true, false));
+export const getFlowBoardTrimmed = (full: readonly number[] = [], parked?: ParkedMode) =>
+  readFlowBoard(() => readTrimmed(full, parked), () => getQueue(null, true, false));
 
 const loaders = new Map<string, () => Promise<FlowBoard>>();
 
@@ -53,14 +57,15 @@ const loaders = new Map<string, () => Promise<FlowBoard>>();
     Blocked switch needs the queue, the board alone otherwise; and always
     limited, each Done and limited column to its first cards, except the
     columns in `full`, which a person pressed "Show all" on and which come
-    whole. The same set in any order gives the same function, cached here, so
-    the reference stays stable for `useLoaded`. */
-export const boardLoader = (queueing: boolean, full: ReadonlySet<number>) => {
+    whole. `parked` is what the read asks about parked cards (lib/parkingLot.ts),
+    nothing where absent. The same set in any order gives the same function, cached
+    here, so the reference stays stable for `useLoaded`. */
+export const boardLoader = (queueing: boolean, full: ReadonlySet<number>, parked?: ParkedMode) => {
   const ids = [...full].sort((a, b) => a - b);
-  const key = `${queueing}:${ids.join(',')}`;
+  const key = `${queueing}:${parked ?? ''}:${ids.join(',')}`;
   let loader = loaders.get(key);
   if (!loader) {
-    loader = queueing ? () => getFlowBoardTrimmed(ids) : () => getBoardTrimmed(ids);
+    loader = queueing ? () => getFlowBoardTrimmed(ids, parked) : () => readTrimmed(ids, parked);
     loaders.set(key, loader);
   }
   return loader;

@@ -76,3 +76,21 @@ describe('where the New issue dialog is mounted', () => {
     expect(mounts).toEqual(['components/ConsoleProvider.tsx']);
   });
 });
+
+describe('a board holding parked tickets back', () => {
+  const host = {
+    cards: [card('HA-1')],
+    statuses: [status(1)],
+    filters: { filter: { project: '' }, projects: [project('HA')] },
+  };
+
+  it('offers the read ones as parents too, each once', () => {
+    const fed = filingSource({ ...host, missingParked: true }, { ...read, candidates: [card('HA-1'), card('HA-2')] }, scope);
+    expect(fed.candidates.map((c) => c.key)).toEqual(['HA-1', 'HA-2']);
+    expect(fed.candidates[0]).toBe(host.cards[0]);
+  });
+
+  it('offers the board alone where it holds them all', () => {
+    expect(filingSource(host, read, scope).candidates).toBe(host.cards);
+  });
+});

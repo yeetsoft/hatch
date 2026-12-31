@@ -26,6 +26,13 @@ export interface ConsoleHost {
   /** A row was taken. The console has closed and does not give focus back: the
       host is about to put it on the card. */
   onTake: (card: IssueCard) => void;
+  /** A key the page holds no card for was taken. `otherwise` opens the issue's
+      own page; a host that can bring the card up does that instead. Absent, the
+      page is opened. */
+  onTakeKey?: (key: string, otherwise: () => void) => void;
+  /** Some parked tickets are not among `cards`, so whatever lists every issue
+      reads them for itself. */
+  missingParked?: boolean;
   /** Close the card's peek, as its own Close does. */
   closePeek: () => void;
   /** Open the work queue modal the board owns. */
@@ -87,6 +94,9 @@ export function useConsoleHost(host: ConsoleHost | null): void {
 
   const take = useRef<ConsoleHost['onTake'] | null>(null);
   const onTake = host?.onTake ?? null;
+  const takeKey = useRef<ConsoleHost['onTakeKey'] | null>(null);
+  const onTakeKey = host?.onTakeKey ?? null;
+  const missingParked = host?.missingParked ?? false;
   const queue = useRef<ConsoleHost['openQueue'] | null>(null);
   const openQueue = host?.openQueue ?? null;
   const trains = useRef<ConsoleHost['openTrains'] | null>(null);
@@ -95,10 +105,11 @@ export function useConsoleHost(host: ConsoleHost | null): void {
   const closePeek = host?.closePeek ?? null;
   useEffect(() => {
     take.current = onTake;
+    takeKey.current = onTakeKey;
     queue.current = openQueue;
     trains.current = openTrains;
     peek.current = closePeek;
-  }, [onTake, openQueue, openTrains, closePeek]);
+  }, [onTake, onTakeKey, openQueue, openTrains, closePeek]);
 
   const file = useRef<ConsoleHost['onFiled'] | null>(null);
   const onFiled = host?.onFiled ?? null;
@@ -130,13 +141,15 @@ export function useConsoleHost(host: ConsoleHost | null): void {
       visibleKeys,
       paused,
       onTake: (card) => take.current?.(card),
+      onTakeKey: (key, otherwise) => (takeKey.current ? takeKey.current(key, otherwise) : otherwise()),
+      missingParked,
       onFiled: (created) => file.current?.(created) ?? Promise.resolve(),
       closePeek: () => peek.current?.(),
       openQueue: () => queue.current?.(),
       openTrains: () => trains.current?.(),
       filters: { filter, projects, onChange: (next) => change.current?.(next) },
     });
-  }, [setHost, cards, statuses, visibleKeys, paused, filter, projects]);
+  }, [setHost, cards, statuses, visibleKeys, paused, filter, projects, missingParked]);
 
   useEffect(() => () => setHost(null), [setHost]);
 }

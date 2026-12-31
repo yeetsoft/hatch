@@ -228,7 +228,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   // Off the board, the console itself reads nothing. The New issue dialog needs
   // the board's issues as parent candidates, so it reads them when it opens. A
   // dialog closed before the read answers ignores the answer.
-  const reading = filing && !hosted;
+  const reading = filing && (!hosted || (host?.missingParked ?? false));
   useEffect(() => {
     if (!reading) return;
 
@@ -337,10 +337,13 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     else navigate(scopedPath(`/issues/${card.key}`, scope.keys));
   };
 
-  // A key the page holds no card for: nothing on the board to ring, so its page.
+  // A key the page holds no card for: its page, unless the host can bring the
+  // card up - the board reads it, and rings it where it is parked.
   const onTakeKey = (key: string) => {
     setOpen(false);
-    navigate(scopedPath(`/issues/${key}`, scope.keys));
+    const toPage = () => navigate(scopedPath(`/issues/${key}`, scope.keys));
+    if (host?.onTakeKey) host.onTakeKey(key, toPage);
+    else toPage();
   };
 
   const onSearch = (path: string) => {

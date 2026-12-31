@@ -119,6 +119,11 @@ const authored: EventSeed[] = [
   event('CAFE-17', 'Pipette', 'dependency_added', ago('4d'), { to: 'CAFE-15' }),
   event('CAFE-24', 'Cass Nebula', 'dependency_added', ago('1d'), { to: 'CAFE-23' }),
   event('CAFE-11', 'Ada Quasar', 'priority_changed', ago('5h'), { from: 'inherit', to: 'expedited' }),
+  // Parked: set aside by a person, and what the Parking Lot holds.
+  event('CAFE-22', 'Cass Nebula', 'priority_changed', ago('4d'), { from: 'inherit', to: 'paused' }),
+  event('CAFE-32', 'Ada Quasar', 'priority_changed', ago('3d'), { from: 'inherit', to: 'paused' }),
+  event('CAFE-38', 'Dev Apogee', 'priority_changed', ago('2d'), { from: 'inherit', to: 'paused' }),
+  event('CAFE-41', 'Ada Quasar', 'priority_changed', ago('1d'), { from: 'inherit', to: 'paused' }),
   event('CAFE-34', 'Pipette', 'dangerous_changed', ago('1d'), { from: null, to: 'Floods the order queue with fake orders until it slows. Run it on a staging copy only.' }),
   event('CAFE-15', 'Hatch', 'stalled', ago('40m'), { why: 'The last session ended without a push.' }),
   event('CAFE-9', 'Ada Quasar', 'assignee_changed', ago('3h'), { from: null, to: 'Bo Perigee' }),
