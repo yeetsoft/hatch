@@ -2869,6 +2869,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<DateTimeOffset?>("SplitUnseenAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("StalledAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2955,6 +2958,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.HasIndex("Priority")
                         .HasFilter("\"Priority\" = 2");
+
+                    b.HasIndex("SplitUnseenAt")
+                        .HasFilter("\"SplitUnseenAt\" IS NOT NULL")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("StopgapCauseId");
 

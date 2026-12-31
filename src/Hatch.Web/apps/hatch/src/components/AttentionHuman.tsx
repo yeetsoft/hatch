@@ -216,7 +216,10 @@ export function AttentionHuman({
 }) {
   const reviews = attention?.reviews ?? [];
   const questions = attention?.questions ?? [];
-  const ballot = ballotRowWords(questions.length);
+  /* The Ballot also holds the splits a session made that nobody has seen, which are
+     not among `questions`: only this row and its section count them. */
+  const onBallot = questions.length + (attention?.splitsUnseen ?? 0);
+  const ballot = ballotRowWords(onBallot);
   const trunkBuilds = attention?.trunkBuilds ?? [];
   const approvedHeld = attention?.approvedHeld ?? [];
   const landingHeld = attention?.landingHeld ?? [];
@@ -404,8 +407,8 @@ export function AttentionHuman({
         )}
       </AttentionSection>
 
-      <AttentionSection title="Questions to answer" rows={questions.length} startOpen={startOpen}>
-        {questions.length === 0 ? (
+      <AttentionSection title="Questions to answer" rows={onBallot} startOpen={startOpen}>
+        {onBallot === 0 ? (
           <p className="hatch-attention-empty">{questionEmptyWords()}</p>
         ) : (
           <ul className="hatch-attention-rows">

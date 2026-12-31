@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { AttentionHuman } from './AttentionHuman';
-import { findingWords, gooseStoppedWords, staiffStoppedWords, approvedHeldEmptyWords, ballotRowWords, contributionsHeldEmptyWords, deadlockedEmptyWords, heldAtProjectLineEmptyWords, humanWorkEmptyWords, humanWorkFromWords, landingHeldEmptyWords, noCodeHeldEmptyWords, questionEmptyWords, reviewEmptyWords, runnerCapacityEmptyWords, runnerCapacityWords, stalledEmptyWords, trainStalledReasonWords, trainStalledWords, trunkBuildEmptyWords, unelectedDriverActWords, unelectedDriverWords, waitingOnARunnerEmptyWords } from '../lib/attention';
+import { findingWords, gooseStoppedWords, staiffStoppedWords, approvedHeldEmptyWords, ballotRowWords, contributionsHeldEmptyWords, deadlockedEmptyWords, heldAtProjectLineEmptyWords, humanWorkEmptyWords, humanWorkFromWords, landingHeldEmptyWords, noCodeHeldEmptyWords, questionEmptyWords, reviewEmptyWords, runnerCapacityEmptyWords, runnerCapacityWords, stalledEmptyWords, trainStalledReasonWords, trainStalledWords, trunkBuildEmptyWords, unelectedDriverActWords, unelectedDriverWords, waitingOnARunnerEmptyWords, attentionCount, humanSectionRowCounts } from '../lib/attention';
 import type { Attention, AttentionFinding, AttentionGoose, ApprovedHeld, ContributionHeld, Deadlocked, HumanWorkRow, LandingHeld, NoCodeHeld, ProjectLineHeld, Question, Review, RunnerCapacity, StalledIssue, TrainStalled, TrunkBuild, UnelectedDriver, WaitingOnARunner } from '../types';
 
 /* No DOM here, so this is structural - react-dom/server, the way
@@ -1052,5 +1052,32 @@ describe('AttentionHuman findings', () => {
     for (const a of [null, attention(), attention({ findings: [], goose: goose() })]) {
       expect(draw(a)).not.toContain('>Findings</h3>');
     }
+  });
+});
+
+describe('AttentionHuman, splits nobody has seen', () => {
+  it('counts them on the Ballot row, with no question listed beside it', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AttentionHuman attention={attention({ splitsUnseen: 2 })} now={new Date()} reload={noop} />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('Answer on the Ballot');
+    expect(html).toContain(ballotRowWords(2).count);
+    expect(html).not.toContain('hatch-attention-row-quiet');
+  });
+
+  it('adds them to the questions, in the row and in the group’s row count', () => {
+    const withBoth = attention({ questions: [question()], splitsUnseen: 2 });
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AttentionHuman attention={withBoth} now={new Date()} reload={noop} />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain(ballotRowWords(3).count);
+    expect(humanSectionRowCounts(withBoth).reduce((a, b) => a + b, 0)).toBe(3);
+    expect(attentionCount(withBoth)).toBe(attentionCount(attention({ questions: [question()] })));
   });
 });

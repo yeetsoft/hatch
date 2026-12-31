@@ -109,6 +109,7 @@ public sealed class QuestionAnswers(
             CreatedAt = now,
         };
         db.Comments.Add(comment);
+        if (by.Kind == ActorKind.Person) await SplitUnseen.ClearByAnswerAsync(db, question.Id, ct);
 
         var effect = AnswerEffect.None;
         // Once the board has settled the question it has done the action, so a person's answer, a Keep, does not do
