@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,6 +8,7 @@ using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Xunit.Abstractions;
@@ -68,9 +70,13 @@ public class BoardReadCostTests(ITestOutputHelper output)
             runs.Add(await MeasureOnAsync(moves));
 
         foreach (var r in runs)
+        {
             output.WriteLine(
                 $"{r.OldMoves} old moves: {r.Cost.Statements} statements, {r.Cost.Rows} rows returned, " +
                 $"{r.Events} events, median {r.MedianMs:F0} ms, digest {r.Digest}{Environment.NewLine}  read: {r.Cost.Read}");
+            foreach (var plan in r.Plans)
+                output.WriteLine($"  {plan.Name}: {plan.Cost.Statements} statements, {plan.Cost.Rows} rows returned, read: {plan.Cost.Read}");
+        }
 
         var failures = new List<string>();
         var (none, heavy) = (runs[0], runs[1]);
@@ -138,16 +144,30 @@ public class BoardReadCostTests(ITestOutputHelper output)
             if (trees != Trees) failures.Add($"{r.OldMoves} old moves: {trees} statements loaded the whole issue row, not {Trees}");
         }
 
-        // 6. The statements and the rows Postgres read, as literals. The entered-column read is an
-        //    index-only scan on (IssueId, Kind, At) and fetches no table row, so IssueEvents is absent
-        //    from both. A change that reads more, or less, says so here.
+        // 6. The statements, the rows returned and a ceiling on the rows Postgres read, table by table. The
+        //    entered-column read is an index-only scan on (IssueId, Kind, At) and fetches no table row, so
+        //    IssueEvents is absent from the ceiling: a read of it is a table the ceiling does not name. The
+        //    planner joins the tree's rows either way for that one statement, so the board is measured as it was
+        //    picked and under each join forced on it, on both seeds: whichever plan the database takes, the
+        //    code costs the same.
         foreach (var r in runs)
         {
-            var (statements, read) = Pinned[r.OldMoves];
-            if (r.Cost.Statements != statements)
-                failures.Add($"{r.OldMoves} old moves: the board sent {r.Cost.Statements} statements, not {statements}");
-            if (r.Cost.Read != read)
-                failures.Add($"{r.OldMoves} old moves: Postgres read {r.Cost.Read}, not {read}");
+            foreach (var plan in r.Plans)
+            {
+                var who = $"{r.OldMoves} old moves, {plan.Name}";
+                if (plan.Cost.Statements != Statements)
+                    failures.Add($"{who}: the board sent {plan.Cost.Statements} statements, not {Statements}");
+                if (plan.Cost.Rows != RowsReturned)
+                    failures.Add($"{who}: the board returned {plan.Cost.Rows} rows, not {RowsReturned}");
+                foreach (var over in plan.Cost.Over(Ceiling))
+                    failures.Add($"{who}: Postgres read more than the ceiling {Ceiling}: {over}");
+            }
+
+            // Forcing a join has to change what is read, or the two forced runs prove nothing.
+            var merge = r.Plans.Single(p => p.Name == MergePlan).Cost.RowsRead.GetValueOrDefault("Issues");
+            var hash = r.Plans.Single(p => p.Name == HashPlan).Cost.RowsRead.GetValueOrDefault("Issues");
+            if (hash <= merge)
+                failures.Add($"{r.OldMoves} old moves: the hash join read {hash} rows of Issues, the merge join {merge}; forcing the join has stopped working");
         }
 
         // 7. A limited read (HA-3803) on the same seed. The pinned statements above are for the
@@ -290,7 +310,7 @@ public class BoardReadCostTests(ITestOutputHelper output)
         await using (var warm = Open(connectionString))
             Assert.NotNull((await Build(warm, normals).GetBoard(default)).Value);
 
-        var baseline = Pinned[0].Statements;
+        var baseline = Statements;
         var failures = new List<string>();
         foreach (var parked in new string?[] { null, "counts", "cards" })
         {
@@ -349,21 +369,62 @@ public class BoardReadCostTests(ITestOutputHelper output)
         output.WriteLine($"{measured.Cost.Statements} statements, {open} open human cards, read: {measured.Cost.Read}");
 
         Assert.True(open > 1, $"the seed marked human work and the board holds {open} cards with a state");
-        Assert.Equal(Pinned[0].Statements + 1, measured.Cost.Statements);
+        Assert.Equal(Statements + 1, measured.Cost.Statements);
     }
 
+    /// <summary>The statements the board sends on the seed, with or without old moves.</summary>
+    private const int Statements = 19;
+
+    /// <summary>The rows those statements return to the application.</summary>
+    private const int RowsReturned = 4762;
+
     /// <summary>
-    /// What the board sends and Postgres reads on the seed, by old moves a closed task. The two
-    /// differ in <c>Issues</c> only because the planner joins the tree's rows another way once
-    /// <c>IssueEvents</c> is large; neither reads a row of it. Before HA-3799: 28 statements and
-    /// <c>Comments=1760;IssueEvents=7893;Issues=18500;Projects=829;Statuses=65</c> with none, the same
-    /// but <c>IssueEvents=301893</c> with 150.
+    /// The most rows Postgres may read on the seed, per table, as <see cref="ReadCounter.Cost.Read"/> writes
+    /// them. A ceiling and not a figure, because the planner joins the tree's rows one of two ways for the
+    /// entered-column read, and neither is wrong: a merge join stops after 1,000 rows of <c>Issues</c> (13,451
+    /// in all), a hash join reads all 3,023 (15,474). The same code was seen to take either, on a seed with no
+    /// old moves and on one with them, so <c>Issues</c> reads differ by 2,023 with no change to the code. The
+    /// ceiling is the hash join's figure, the larger. <c>IssueEvents</c> is not named, so a row read of it
+    /// fails. Before HA-3799: 28 statements and
+    /// <c>Comments=1760;IssueEvents=7893;Issues=18500;Projects=829;Statuses=65</c> with none, the same but
+    /// <c>IssueEvents=301893</c> with 150.
     /// </summary>
-    private static readonly Dictionary<int, (int Statements, string Read)> Pinned = new()
+    private const string Ceiling = "Comments=1540;Issues=15474;Projects=827;Statuses=47";
+
+    private const string AsPicked = "as picked";
+    private const string MergePlan = "merge join";
+    private const string HashPlan = "hash join";
+
+    /// <summary>
+    /// Forces a join plan on the entered-column read alone. Postgres settings switched off on the connection
+    /// would change other statements too and give neither figure, so the statement is sent with its own
+    /// <c>SET LOCAL</c> pair around it. The counter, which comes first, sees the text as the board wrote it.
+    /// </summary>
+    private sealed class ForcedJoin(params string[] off) : DbCommandInterceptor
     {
-        [0] = (19, "Comments=1540;Issues=13451;Projects=827;Statuses=47"),
-        [OldMoves] = (19, "Comments=1540;Issues=15474;Projects=827;Statuses=47"),
-    };
+        private int hits;
+
+        /// <summary>How many commands were rewritten.</summary>
+        public int Hits => Volatile.Read(ref hits);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken ct = default)
+        {
+            if (IsEnteredColumnRead(new ReadCounter.Statement(command.CommandText)))
+            {
+                Interlocked.Increment(ref hits);
+                var sql = command.CommandText.TrimEnd().TrimEnd(';');
+                command.CommandText =
+                    string.Concat(off.Select(setting => $"SET LOCAL {setting} = off; ")) + sql +
+                    string.Concat(off.Select(setting => $"; SET LOCAL {setting} = on"));
+            }
+
+            return new(result);
+        }
+    }
+
+    /// <summary>A measurement of the board, and the join plan it was taken under.</summary>
+    internal sealed record Plan(string Name, ReadCounter.Cost Cost);
 
     /// <summary>The statements that load the whole issue row: the reader's priority tree, read once.</summary>
     private const int Trees = 1;
@@ -379,7 +440,8 @@ public class BoardReadCostTests(ITestOutputHelper output)
 
     internal sealed record Run(
         int OldMoves, ReadCounter.Cost Cost, IReadOnlyList<ReadCounter.Statement> Sent, int Cards, int Aged, int Past,
-        long Events, double MedianMs, string Digest, IReadOnlyList<string> EnteredDrift, string ConnectionString);
+        long Events, double MedianMs, string Digest, IReadOnlyList<string> EnteredDrift, string ConnectionString,
+        IReadOnlyList<Plan> Plans);
 
     internal static async Task<Run> MeasureOnAsync(int oldMoves)
     {
@@ -411,6 +473,19 @@ public class BoardReadCostTests(ITestOutputHelper output)
                 ?? throw new InvalidOperationException("the read was refused - a refusal costs nothing and would be written down as a cheap read");
         });
 
+        // The same read under each join forced on the entered-column read, each hit once.
+        var plans = new List<Plan> { new(AsPicked, measured.Cost) };
+        foreach (var (name, off) in new[] { (MergePlan, new[] { "enable_hashjoin" }), (HashPlan, new[] { "enable_mergejoin", "enable_nestloop" }) })
+        {
+            var forced = new ForcedJoin(off);
+            var under = await ReadCounter.MeasureAsync(
+                connectionString,
+                async db => Assert.NotNull((await Build(db, normals).GetBoard(default)).Value),
+                forced);
+            Assert.True(forced.Hits == 1, $"{oldMoves} old moves, {name}: the join was forced on {forced.Hits} statements, not one");
+            plans.Add(new Plan(name, under.Cost));
+        }
+
         var json = JsonSerializer.Serialize(answer);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
 
@@ -441,7 +516,7 @@ public class BoardReadCostTests(ITestOutputHelper output)
         times.Sort();
         return new Run(
             oldMoves, measured.Cost, measured.Statements, cards.Count, answer.Issues.Count(i => i.Aged),
-            answer.PastHorizon.Count, events, times[times.Count / 2], digest, drift, connectionString);
+            answer.PastHorizon.Count, events, times[times.Count / 2], digest, drift, connectionString, plans);
     }
 
     internal static HatchContext Open(string connectionString) =>
