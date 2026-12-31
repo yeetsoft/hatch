@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ConsumptionReportBody } from './ConsumptionReportPage';
 import { consumptionFilterQuery, type ConsumptionFilterQuery } from '../lib/consumptionReport';
+import { resolveCategory, withCategory } from '../lib/reportCategory';
 import { dayLabel, type SpendMeasure } from '../lib/leaderboard';
 import { UNPRICED_TITLE } from '../lib/workLog';
 import type {
@@ -113,6 +114,16 @@ const render = (
       />
     </MemoryRouter>,
   );
+
+describe('the category in the address', () => {
+  it('reaches the read and the download as the same query, and Any adds nothing', () => {
+    const params = withCategory(new URLSearchParams('type=story'), 'bug');
+    const query: ConsumptionFilterQuery = { category: resolveCategory(params), offsetMinutes: 0 };
+
+    expect(consumptionFilterQuery(query).get('category')).toBe('bug');
+    expect(consumptionFilterQuery({ category: resolveCategory(withCategory(params, null)), offsetMinutes: 0 }).has('category')).toBe(false);
+  });
+});
 
 describe('ConsumptionReportBody', () => {
   it('draws a row per issue, in the server order, linked and with its status name', () => {

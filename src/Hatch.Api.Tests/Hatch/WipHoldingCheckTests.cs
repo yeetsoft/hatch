@@ -41,11 +41,11 @@ public class WipHoldingCheckTests
         var finding = await h.Db.GooseFindings.SingleAsync(f => f.Check == "wip-holding");
         Assert.Equal("slice:story,bug", finding.Subject);
         Assert.Equal(
-            "3 runners idle for 15 minutes while the WIP section's stories and bugs slice is full (2 of 2)",
+            "3 runners idle for 15 minutes while the WIP section's stories, bugs, and work tickets slice is full (2 of 2)",
             finding.Sentence);
 
         var evidence = GooseFindingEvidence.Read(finding.Evidence);
-        Assert.Equal("2 of 2 stories and bugs", Value(evidence, "limit"));
+        Assert.Equal("2 of 2 stories, bugs, and work tickets", Value(evidence, "limit"));
         Assert.Equal($"1: {h.KeyOf(folded)}", Value(evidence, "folded"));
         foreach (var name in new[] { "alder", "birch", "cedar" })
             Assert.Equal("no claim on record", Value(evidence, name));
@@ -357,6 +357,9 @@ public class WipHoldingCheckTests
         Assert.Equal($"epic:{h.KeyOf(epic)}", finding.Subject);
         Assert.Equal(
             $"3 runners idle for 15 minutes while {h.KeyOf(epic)}'s own limit is full (1 of 1)", finding.Sentence);
+        Assert.Equal(
+            $"{h.KeyOf(epic)}'s own limit: 1 of 1 of its stories, bugs, and work tickets",
+            Value(GooseFindingEvidence.Read(finding.Evidence), "limit"));
         Assert.NotNull(holder);
     }
 

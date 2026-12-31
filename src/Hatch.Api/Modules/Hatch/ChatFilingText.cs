@@ -7,8 +7,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>
 /// A message that mentions the app, read as a ticket.
 /// <list type="bullet">
-/// <item>Its first words may name the type - a word, <c>bug</c> or <c>bug:</c>, or the type's emoji -
-/// and the project, by its key, in either order.</item>
+/// <item>Its first words may name the type - a word, <c>epic</c> or <c>epic:</c>, or the type's emoji -
+/// or a category, <c>bug</c> or <c>bug:</c>, and the project, by its key, in either order.</item>
 /// <item>A request around the ticket is taken off: "create a new DEMO ticket for", "new issue to",
 /// "please file a bug:", "file this as a bug". It is only taken off where it names a ticket or a
 /// type, so "Add dark mode" keeps its first word.</item>
@@ -18,7 +18,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// <item>The title loses the asking around it: "can we", "we need to", "please", "thanks", a
 /// question mark.</item>
 /// <item>A type is only ever named, never guessed from the words: a type not named is
-/// <see cref="DefaultType"/>.</item>
+/// <see cref="DefaultType"/>. "bug" names the bug category, not a type; "defect", "regression" and
+/// "bugfix" do too, and "feature" and "enhancement" name the feature category, where those words are
+/// read as a type's other words are.</item>
 /// <item>A project not named is the workspace's one project, where it has one.</item>
 /// </list>
 /// Mentioned in a thread, a message whose own title only points at the thread - "the OP", "this",
@@ -31,10 +33,10 @@ namespace Hatch.Api.Modules.Hatch;
 public static class ChatFilingText
 {
     /// <summary>
-    /// The type of a ticket whose message names none. A story, since its breakdown retypes one that
-    /// turns out bigger as an epic, where an epic's breakdown always splits it, however small.
+    /// The type of a ticket whose message names none. A work ticket: the one a session breaks down
+    /// itself, into whatever it turns out to need.
     /// </summary>
-    public const string DefaultType = "story";
+    public const string DefaultType = "work";
 
     /// <summary>The most thread replies quoted under a description; the earlier ones are counted, not quoted.</summary>
     public const int MaxQuotedReplies = 20;
@@ -49,16 +51,19 @@ public static class ChatFilingText
     public static IReadOnlyList<string> Types => EfHatchIssue.BoardTypes;
 
     /// <summary>
-    /// Other words for a type. Read as the type only inside a request - "a regression:", "new feature
+    /// Other words for a type or a category. Read only inside a request - "a regression:", "new feature
     /// for", "an idea about" - since at the front of the work they are just words: "Feature flags are slow".
     /// </summary>
-    private static readonly Dictionary<string, string> Synonyms = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, Said> Synonyms = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["defect"] = "bug", ["regression"] = "bug", ["bugfix"] = "bug",
-        ["chore"] = "task", ["subtask"] = "task",
-        ["feature"] = "epic", ["enhancement"] = "epic",
-        ["idea"] = "brainstorm",
+        ["defect"] = new(null, Categories.BugName), ["regression"] = new(null, Categories.BugName), ["bugfix"] = new(null, Categories.BugName),
+        ["chore"] = new("task", null), ["subtask"] = new("task", null),
+        ["feature"] = new(null, Categories.FeatureName), ["enhancement"] = new(null, Categories.FeatureName),
+        ["idea"] = new("brainstorm", null),
     };
+
+    /// <summary>What a word names: a type, a category, or neither of them (null).</summary>
+    private sealed record Said(string? Type, string? Category);
 
     private static readonly char[] Spaces = [' ', '\t'];
 
@@ -138,8 +143,8 @@ public static class ChatFilingText
     /// <summary>A line that gives the title: <c>title: X</c>, <c>title - "X"</c>, <c>title is X</c>.</summary>
     private static readonly Regex TitleLine = new(@"^\s*[-–—•]?\s*title\s*(?:[:=\-–—]|is\b)\s*(?<rest>.+)$", Options, Limit);
 
-    /// <summary>A line that names the type or the project alone: <c>type: bug</c>, <c>project: DEMO</c>.</summary>
-    private static readonly Regex FieldLine = new(@"^\s*[-–—•]?\s*(?<field>type|kind|project)\s*[:=]\s*(?<value>[\w:-]+)\s*$", Options, Limit);
+    /// <summary>A line that names the type, the category or the project alone: <c>type: bug</c>, <c>category: feature</c>, <c>project: DEMO</c>.</summary>
+    private static readonly Regex FieldLine = new(@"^\s*[-–—•]?\s*(?<field>type|kind|project|category)\s*[:=]\s*(?<value>[\w:-]+)\s*$", Options, Limit);
 
     /// <summary>A label before the description: <c>details:</c>, <c>description -</c>.</summary>
     private static readonly Regex DescriptionLabel = new(
@@ -206,6 +211,7 @@ public static class ChatFilingText
         var own = Parse(plain, projectKeys, typeEmoji);
 
         string? type = own.Type;
+        string? category = own.Category;
         var key = own.Key;
         var title = own.Title;
         var description = own.Description;
@@ -218,6 +224,7 @@ public static class ChatFilingText
         {
             var parent = Parse(thread.Parent.Text.Replace("\r\n", "\n").Trim(), projectKeys, typeEmoji);
             type ??= parent.Type;
+            category ??= parent.Category;
             key ??= parent.Key;
             title = parent.Title;
             guess = parent.Guess;
@@ -247,16 +254,17 @@ public static class ChatFilingText
         description = Bullets(description);
         if (quoted.Count > 0) description = WithThread(description, quoted);
 
-        return new ChatFiling(type ?? DefaultType, key, title, description, guess, TitleGiven: given && !guess);
+        return new ChatFiling(type ?? DefaultType, key, title, description, guess, TitleGiven: given && !guess, Category: category);
     }
 
     /// <summary>One message's own type, project, title and description, before any thread is read.</summary>
     private static Parsed Parse(string rest, IReadOnlyList<string> projectKeys, string? typeEmoji)
     {
         string? type = null;
+        string? category = null;
         string? key = null;
 
-        // At most one type and one project, from the front, in either order.
+        // At most one type or category and one project, from the front, in either order: two words.
         for (var i = 0; i < 2; i++)
         {
             var end = rest.IndexOfAny([' ', '\t', '\n']);
@@ -268,8 +276,12 @@ public static class ChatFilingText
             var nextAfter = Bare(Regex.Match(after[nextRaw.Length..].TrimStart(Spaces), @"^\S*", RegexOptions.None, Limit).Value);
 
             // An emoji's name ends in a colon of its own, so it is read whole.
-            if (type is null && (TypeWordHere(word, bare, next) ?? ChatTypeEmoji.TypeOf(word.TrimEnd(',', '.'), typeEmoji) ?? ChatTypeEmoji.TypeOf(bare, typeEmoji)) is { } named)
-                type = named;
+            var said = Word(word, bare, next) ?? EmojiSaid(word.TrimEnd(',', '.'), typeEmoji) ?? EmojiSaid(bare, typeEmoji);
+            if (said is not null && (said.Type is not null ? type is null : category is null))
+            {
+                type ??= said.Type;
+                category ??= said.Category;
+            }
             else if (key is null && FrontKey(bare, word, nextRaw, nextAfter, projectKeys, typeEmoji) is { } found)
                 key = found;
             else
@@ -278,14 +290,14 @@ public static class ChatFilingText
             rest = after.TrimStart(':', '-', '–', '—').Trim();
 
             // "bug report:", "task ticket": the word after a type adds nothing to it.
-            if (type is not null && !word.EndsWith(':') && Regex.Match(rest, @"^(?<tail>\w+)(?=[\s:,.\-]|$)", RegexOptions.None, Limit) is { Success: true } tail
+            if ((type ?? category) is not null && !word.EndsWith(':') && Regex.Match(rest, @"^(?<tail>\w+)(?=[\s:,.\-]|$)", RegexOptions.None, Limit) is { Success: true } tail
                 && TypeTails.Contains(tail.Groups["tail"].Value))
                 rest = rest[tail.Length..].TrimStart(Spaces).TrimStart(':', '-', '–', '—').Trim();
         }
 
         // "MAP task for this", "bug about login": after a type or project, a join only leads into the work.
         var leadJoin = (string?)null;
-        if ((type ?? key) is not null && Regex.Match(rest, @"^(?<join>for|to|about|on|re|regarding|with)\s+", Options, Limit) is { Success: true } join)
+        if ((type ?? category ?? key) is not null && Regex.Match(rest, @"^(?<join>for|to|about|on|re|regarding|with)\s+", Options, Limit) is { Success: true } join)
         {
             leadJoin = join.Groups["join"].Value;
             rest = rest[join.Length..];
@@ -303,10 +315,18 @@ public static class ChatFilingText
                 if (projectKeys.FirstOrDefault(k => string.Equals(k, value, StringComparison.OrdinalIgnoreCase)) is not { } found) continue;
                 key ??= found;
             }
+            else if (field.Groups["field"].Value.Equals("category", StringComparison.OrdinalIgnoreCase))
+            {
+                // Only the two categories a message can name; anything else leaves the line alone.
+                var said = value.ToLowerInvariant();
+                if (said != Categories.FeatureName && said != Categories.BugName) continue;
+                category ??= said;
+            }
             else
             {
-                if ((TypeWord(value) ?? Synonym(value) ?? ChatTypeEmoji.TypeOf(field.Groups["value"].Value, typeEmoji)) is not { } named) continue;
-                type ??= named;
+                if ((TypeSaid(value) ?? Synonym(value) ?? EmojiSaid(field.Groups["value"].Value, typeEmoji)) is not { } named) continue;
+                type ??= named.Type;
+                category ??= named.Category;
             }
 
             lines.RemoveAt(i);
@@ -318,17 +338,19 @@ public static class ChatFilingText
         var original = lines[0].Trim();
         var asked = Unask(lines[0], projectKeys, typeEmoji, typed: false);
 
-        // "file this as a bug", "..., file it as a bug": the type said at the end, where nothing before named one.
-        if (type is null && asked.Type is null && AsAType.Match(asked.Line) is { Success: true } asA
-            && (TypeWord(asA.Groups["type"].Value) ?? Synonym(asA.Groups["type"].Value)) is { } said)
+        // "file this as a bug", "..., file it as a bug": the type or category said at the end, where nothing before named one.
+        if (type is null && category is null && asked.Type is null && asked.Category is null && AsAType.Match(asked.Line) is { Success: true } asA
+            && (AsWord(asA.Groups["type"].Value) ?? Synonym(asA.Groups["type"].Value)) is { } asSaid)
         {
             var cut = asked.Line[..asA.Index];
             asked = asked.Taken ? asked with { Line = cut.Trim() } : Unask(cut, projectKeys, typeEmoji, typed: true);
-            type = said;
+            type = asSaid.Type;
+            category = asSaid.Category;
         }
 
         lines[0] = OnlyAsking(asked.Line) ? "" : asked.Line;
         type ??= asked.Type;
+        category ??= asked.Category;
         key ??= asked.Key;
         var forJoin = string.Equals(asked.Join ?? leadJoin, "for", StringComparison.OrdinalIgnoreCase);
 
@@ -396,10 +418,10 @@ public static class ChatFilingText
             title = Cut(title, EfHatchIssue.MaxTitleLength);
         }
 
-        return new Parsed(type, key, Capital(title), description, guess, taken && title.Length > 0);
+        return new Parsed(type, key, Capital(title), description, guess, taken && title.Length > 0, category);
     }
 
-    private sealed record Parsed(string? Type, string? Key, string Title, string Description, bool Guess, bool Given);
+    private sealed record Parsed(string? Type, string? Key, string Title, string Description, bool Guess, bool Given, string? Category = null);
 
     /// <summary>
     /// The project a message's first word names. Written as the project writes it, a key always does;
@@ -418,7 +440,7 @@ public static class ChatFilingText
     /// word after it. See <see cref="TypeWordHere"/> for "work".
     /// </summary>
     private static bool NamesAType(string raw, string following, string? typeEmoji) =>
-        Bare(raw) is { Length: > 0 } word && (TypeWordHere(raw, word, following) ?? Synonym(word) ?? ChatTypeEmoji.TypeOf(word, typeEmoji)) is not null;
+        Bare(raw) is { Length: > 0 } word && (Word(raw, word, following) ?? Synonym(word) ?? EmojiSaid(word, typeEmoji)) is not null;
 
     /// <summary>
     /// The first line with the request taken off its front - "create a new DEMO ticket for" - and the
@@ -438,6 +460,7 @@ public static class ChatFilingText
     {
         var words = Regex.Matches(line, @"\S+", RegexOptions.None, Limit);
         string? type = null;
+        string? category = null;
         string? key = null;
         string? joined = null;
         var asked = false;
@@ -470,7 +493,7 @@ public static class ChatFilingText
 
             var next = BareAt(i + 1);
             var ticket = TicketWords.Contains(bare);
-            var named = TypeWordHere(word, bare, next) ?? ChatTypeEmoji.TypeOf(bare, typeEmoji)
+            var named = Word(word, bare, next) ?? EmojiSaid(bare, typeEmoji)
                 ?? (Synonym(bare) is { } like && (word.EndsWith(':') || PunctuationAt(i + 1) || Joins.Contains(next) || TypeTails.Contains(next)) ? like : null);
 
             if (!asked && (named is not null || ticket))
@@ -491,7 +514,8 @@ public static class ChatFilingText
 
                 if (!lead && !direct) break;
 
-                type ??= named;
+                type ??= named?.Type;
+                category ??= named?.Category;
                 asked = true;
                 i = last;
                 end = words[last].Index + lastWord.Length;
@@ -543,7 +567,7 @@ public static class ChatFilingText
         }
 
         return asked || typed
-            ? new Unasked(line[end..].TrimStart(Spaces).TrimStart(':', '-', '–', '—').Trim(), type, key, asked, joined, loose)
+            ? new Unasked(line[end..].TrimStart(Spaces).TrimStart(':', '-', '–', '—').Trim(), type, key, asked, joined, loose, category)
             : new Unasked(line, null, null, false, null);
     }
 
@@ -552,7 +576,7 @@ public static class ChatFilingText
     /// nothing to mark where it ended - the work straight after the type, or after "with" - so its last
     /// words may have been the work's.
     /// </summary>
-    private sealed record Unasked(string Line, string? Type, string? Key, bool Taken, string? Join, bool Loose = false);
+    private sealed record Unasked(string Line, string? Type, string? Key, bool Taken, string? Join, bool Loose = false, string? Category = null);
 
     /// <summary>Words that ask and name nothing: "new", "please create a", "...". No title.</summary>
     private static bool OnlyAsking(string line) =>
@@ -710,7 +734,33 @@ public static class ChatFilingText
         return raw.EndsWith(':') || TicketWords.Contains(following) ? type : null;
     }
 
-    private static string? Synonym(string word) => Synonyms.GetValueOrDefault(word);
+    private static Said? Synonym(string word) => Synonyms.GetValueOrDefault(word);
+
+    /// <summary>What a type word names where it plainly names one - a <c>type:</c> line, after "as": a type, bug included.</summary>
+    private static Said? TypeSaid(string word) => TypeWord(word) is { } type ? new Said(type, null) : null;
+
+    /// <summary>What a word names after "as", where it is plainly a type: "as a task" is the type, "as a bug" the category.</summary>
+    private static Said? AsWord(string word) => TypeWord(word) switch
+    {
+        null => null,
+        "bug" => new Said(null, Categories.BugName),
+        var type => new Said(type, null),
+    };
+
+    /// <summary>The type a type's emoji names, bug included, or null.</summary>
+    private static Said? EmojiSaid(string word, string? typeEmoji) => ChatTypeEmoji.TypeOf(word, typeEmoji) is { } type ? new Said(type, null) : null;
+
+    /// <summary>
+    /// What a word names where a type word is read in a sentence (see <see cref="TypeWordHere"/>): the
+    /// type it is, except "bug", which names the bug category and no type.
+    /// </summary>
+    private static Said? Word(string raw, string bare, string following) =>
+        TypeWordHere(raw, bare, following) switch
+        {
+            null => null,
+            "bug" => new Said(null, Categories.BugName),
+            var type => new Said(type, null),
+        };
 
     /// <summary>At most <paramref name="max"/> characters, at a space where there is one, ending in an ellipsis.</summary>
     private static string Cut(string text, int max)
@@ -729,7 +779,16 @@ public static class ChatFilingText
 /// message asks what the app does, or says nothing at all. <see cref="TitleGiven"/> is set where the
 /// person wrote the title themselves, on a <c>title:</c> line, and it is never set for a guess.
 /// </summary>
-public record ChatFiling(string Type, string? ProjectKey, string Title, string Description, bool TitleIsGuess = false, bool IsHelp = false, bool TitleGiven = false);
+public record ChatFiling(
+    string Type, string? ProjectKey, string Title, string Description, bool TitleIsGuess = false, bool IsHelp = false, bool TitleGiven = false,
+    string? Category = null)
+{
+    /// <summary>The category the message named, as the category's number, or null where it named none.</summary>
+    public int? CategoryNamed => Categories.TryParse(Category, out var named) ? named : null;
+
+    /// <summary>The category the ticket is filed with: the one named, else bug for a bug-type ticket, else none.</summary>
+    public int CategoryFiled => Categories.AtFiling(CategoryNamed, Type, null);
+}
 
 /// <summary>The thread a message was posted in: its first message, and the replies before the message.</summary>
 public sealed record ChatThreadContext(ChatThreadMessage Parent, IReadOnlyList<ChatThreadMessage> Replies);

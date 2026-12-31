@@ -13856,7 +13856,7 @@ public class WorkControllerTests
 
         var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(epic));
         Assert.Equal(
-            "the WIP section is full - 1 of 1 epics are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 1 of 1 epics and work tickets with children are in it - nothing more is pulled in until something leaves",
             entry.Blocked);
         Assert.False(entry.Hop);
 
@@ -14144,7 +14144,7 @@ public class WorkControllerTests
         var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(story));
 
         Assert.Equal(
-            "the WIP section is full - 1 of 1 stories and bugs are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 1 of 1 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves",
             entry.Blocked);
         Assert.False(entry.Hop);
     }
@@ -20035,7 +20035,7 @@ public class WorkControllerTests
         var bug = await h.FileAsync("bug", "waiting to get in too", h.Todo, rank: 2048);
 
         const string sentence =
-            "the WIP section is full - 2 of 2 stories and bugs are in it - nothing more is pulled in until something leaves";
+            "the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves";
 
         var rows = Value(await h.Work.GetQueue(0, null, default)).ToDictionary(e => e.Issue.Key);
         var queue = rows.ToDictionary(r => r.Key, r => r.Value.Blocked);
@@ -20144,7 +20144,7 @@ public class WorkControllerTests
         // as an ordinary story in the same column would be.
         var queue = Value(await h.Work.GetQueue(0, null, default));
         Assert.Equal(
-            "the WIP section is full - 1 of 1 stories and bugs are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 1 of 1 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves",
             Assert.Single(queue, e => e.Issue.Key == Key(expedited)).Blocked);
     }
 
@@ -20167,8 +20167,8 @@ public class WorkControllerTests
     }
 
     [Theory]
-    [InlineData(true, "epics")]
-    [InlineData(false, "stories and bugs")]
+    [InlineData(true, "epics and work tickets with children")]
+    [InlineData(false, "stories, bugs, and work tickets")]
     public async Task WipFold_FoldsAWorkTicketByTheSliceItsShapeCountsIn(bool hasChildren, string words)
     {
         var h = await NewAsync();
@@ -20213,7 +20213,7 @@ public class WorkControllerTests
         var epic = await h.FileAsync("epic", "waiting to get in", h.Todo, rank: 1024);
 
         Assert.Equal(
-            "the WIP section is full - 1 of 1 epics are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 1 of 1 epics and work tickets with children are in it - nothing more is pulled in until something leaves",
             Value(await h.Work.GetWork(Key(epic), null, default)).Blocked);
     }
 
@@ -20293,7 +20293,7 @@ public class WorkControllerTests
         // A second pass, over the same board: the claim now counts against the
         // next story in line.
         Assert.Equal(
-            "the WIP section is full - 2 of 2 stories and bugs are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves",
             Value(await h.Work.GetWork(Key(second), null, default)).Blocked);
     }
 
@@ -20319,7 +20319,7 @@ public class WorkControllerTests
         // folded - the dispatcher never clears more cards into the section
         // than the limit has room for.
         Assert.Equal(
-            "the WIP section is full - 1 of 1 stories and bugs are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 1 of 1 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves",
             Value(await h.Work.GetWork(Key(second), tokenB, default)).Blocked);
     }
 
@@ -20340,7 +20340,7 @@ public class WorkControllerTests
 
         // Nothing new is pulled in...
         Assert.Equal(
-            "the WIP section is full - 2 of 1 stories and bugs are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 2 of 1 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves",
             Value(await h.Work.GetWork(Key(waiting), null, default)).Blocked);
 
         // ...and everything already inside dispatches exactly as it would if
@@ -20361,7 +20361,7 @@ public class WorkControllerTests
         await h.ClaimAsync(claimed);
 
         Assert.Equal(
-            "the WIP section is full - 1 of 1 stories and bugs are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 1 of 1 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves",
             Value(await h.Work.GetWork(Key(waiting), null, default)).Blocked);
 
         // The claim on the way in outlives its TTL - a runner that died rather
@@ -20407,7 +20407,7 @@ public class WorkControllerTests
         var row = Assert.Single(queue, e => e.Issue.Key == Key(child));
 
         Assert.Equal(
-            "the WIP section is full - 1 of 1 stories and bugs are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 1 of 1 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves",
             row.Blocked);
     }
 
@@ -20487,7 +20487,7 @@ public class WorkControllerTests
         // Said before the playbook: the section needs other work to leave,
         // and only once it does is a missing playbook worth mentioning at all.
         Assert.Equal(
-            "the WIP section is full - 1 of 1 stories and bugs are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 1 of 1 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves",
             Value(await h.Work.GetWork(Key(issue), null, default)).Blocked);
     }
 
@@ -20535,7 +20535,7 @@ public class WorkControllerTests
         var otherEpic = await h.FileAsync("epic", "another epic", h.InProgress, rank: 8192);
         var otherChild = await h.FileAsync("story", "under another epic", h.Todo, rank: 8200, parentId: otherEpic.Id);
 
-        var sentence = $"{Key(epic)} is at its limit - 1 of 1 of its stories and bugs is in the WIP section - "
+        var sentence = $"{Key(epic)} is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section - "
             + "nothing more of it is pulled in until one leaves";
 
         var queue = Value(await h.Work.GetQueue(0, null, default)).ToDictionary(e => e.Issue.Key, e => e.Blocked);
@@ -20565,7 +20565,7 @@ public class WorkControllerTests
         var c3 = await h.FileAsync("work", "C3, waiting", h.Todo, rank: 2048, parentId: parent.Id);
         var x = await h.FileAsync("work", "X, no parent", h.Todo, rank: 4096);
 
-        var sentence = $"{Key(parent)} is at its limit - 1 of 1 of its stories and bugs is in the WIP section - "
+        var sentence = $"{Key(parent)} is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section - "
             + "nothing more of it is pulled in until one leaves";
 
         var queue = Value(await h.Work.GetQueue(0, null, default)).ToDictionary(e => e.Issue.Key, e => e.Blocked);
@@ -20596,7 +20596,7 @@ public class WorkControllerTests
         var token = await h.ClaimAsync(s2);
         Assert.Null(Value(await h.Work.GetWork(Key(s2), token, default)).Blocked);
 
-        var sentence = $"{Key(epic)} is at its limit - 2 of 2 of its stories and bugs are in the WIP section - "
+        var sentence = $"{Key(epic)} is at its limit - 2 of 2 of its stories, bugs, and work tickets are in the WIP section - "
             + "nothing more of it is pulled in until one leaves";
         Assert.Equal(sentence, Value(await h.Work.GetWork(Key(s3), null, default)).Blocked);
 
@@ -20618,7 +20618,7 @@ public class WorkControllerTests
         var s2 = await h.FileAsync("story", "S2", h.Todo, rank: 1024, parentId: epic.Id);
         var s3 = await h.FileAsync("story", "S3", h.Todo, rank: 2048, parentId: epic.Id);
 
-        var sentence = $"{Key(epic)} is at its limit - 1 of 1 of its stories and bugs is in the WIP section - "
+        var sentence = $"{Key(epic)} is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section - "
             + "nothing more of it is pulled in until one leaves";
         Assert.Equal(sentence, Value(await h.Work.GetWork(Key(s2), null, default)).Blocked);
 
@@ -20649,7 +20649,7 @@ public class WorkControllerTests
         Assert.Null(Value(await h.Work.GetWork(Key(s2), tokenS2, default)).Blocked);
 
         var tokenS3 = await h.ClaimAsync(s3);
-        var sentence = $"{Key(epic)} is at its limit - 2 of 2 of its stories and bugs are in the WIP section - "
+        var sentence = $"{Key(epic)} is at its limit - 2 of 2 of its stories, bugs, and work tickets are in the WIP section - "
             + "nothing more of it is pulled in until one leaves";
         Assert.Equal(sentence, Value(await h.Work.GetWork(Key(s3), tokenS3, default)).Blocked);
     }
@@ -20666,7 +20666,7 @@ public class WorkControllerTests
         var s2 = await h.FileAsync("story", "S2", h.Todo, rank: 1024, parentId: epic.Id);
 
         Assert.Equal(
-            "the WIP section is full - 1 of 1 stories and bugs are in it - nothing more is pulled in until something leaves",
+            "the WIP section is full - 1 of 1 stories, bugs, and work tickets are in it - nothing more is pulled in until something leaves",
             Value(await h.Work.GetWork(Key(s2), null, default)).Blocked);
     }
 
@@ -20684,7 +20684,7 @@ public class WorkControllerTests
         var s2 = await h.FileAsync("story", "S2, express", h.Todo, rank: 1024, parentId: epic.Id);
         await h.ExpressAsync(s2);
 
-        var sentence = $"{Key(epic)} is at its limit - 1 of 1 of its stories and bugs is in the WIP section - "
+        var sentence = $"{Key(epic)} is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section - "
             + "nothing more of it is pulled in until one leaves";
 
         var queue = Value(await h.Work.GetQueue(0, null, default));

@@ -97,6 +97,7 @@ public class ChatFiledReplySyncJob(
                 ProjectKey = r.Issue.Project!.Key,
                 r.Issue.Number,
                 r.Issue.Type,
+                r.Issue.Category,
                 r.Issue.Title,
                 r.Issue.TitleStandIn,
             })
@@ -113,7 +114,7 @@ public class ChatFiledReplySyncJob(
 
             var key = IssueKey.Format(reply.ProjectKey, reply.Number);
             var guess = reply.TitleIsGuess && reply.TitleStandIn;
-            var signature = ChatFiledReply.Signature(key, reply.Type, reply.Title, guess);
+            var signature = ChatFiledReply.Signature(key, reply.Type, reply.Title, guess, reply.Category);
 
             // A reply nothing was recorded for is taken to be right: there is nothing to compare it with.
             var needsEdit = reply.Shown != signature;
@@ -138,7 +139,7 @@ public class ChatFiledReplySyncJob(
             {
                 var content = ChatFiledReply.Build(
                     links, target.Workspace.TypeEmoji, key, reply.Title, reply.Type, project, guess, reply.ThreadUnread,
-                    target.Bound);
+                    target.Bound, category: reply.Category);
                 // With no app-level token nothing hears a press, so the reply offers none.
                 if (string.IsNullOrEmpty(target.Workspace.AppToken)) content = content with { Actions = null };
 

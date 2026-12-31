@@ -77,9 +77,13 @@ number set holds none of its stories back.
 When a slice is full, the move into the section is held, and the sentence says
 which slice or epic is full and at what count:
 
-- *the WIP section is full — 5 of 5 stories and bugs are in it*
-- *an epic is at its limit — 1 of 1 of its stories and bugs is in the WIP
-  section*, naming the epic
+- *the WIP section is full — 5 of 5 stories, bugs, and work tickets are in it*
+- *an epic is at its limit — 1 of 1 of its stories, bugs, and work tickets is in
+  the WIP section*, naming the epic
+
+The band above the WIP columns names its first part with a count alone and
+prefixes the epic part with its words: `WIP 3 of 5 · epics and work tickets with
+children 1 of 2`.
 
 A project can hold its own stories and bugs back too, by how many decisions it
 owes. Give it a decisions limit and, while it owes that many - questions waiting

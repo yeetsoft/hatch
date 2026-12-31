@@ -87,6 +87,24 @@ public sealed class TallyTests
         Assert.False(tally.ShouldStop());
     }
 
+    /// <summary>A split is work, though the ticket did not move.</summary>
+    [Fact]
+    public void A_split_that_moved_nothing_is_listed_as_moved_and_not_as_stalled()
+    {
+        var tally = new Tally(TimeProvider.System);
+        var split = Report(moved: false);
+        split.Stalled = false;
+        split.Splits = [new SplitMade("AER-40", 2)];
+
+        var say = new Transcript();
+        tally.Record(split);
+        tally.StopWhy = "--once, and the pass is done";
+        tally.Print(say);
+
+        Assert.Contains(say.Said, l => l.Contains("moved    AER-1  split, 2 set aside in AER-40", StringComparison.Ordinal));
+        Assert.DoesNotContain(say.Said, l => l.Contains("stalled  AER-1", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_lost_lease_is_not_one_of_the_three()
     {

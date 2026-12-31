@@ -32,6 +32,8 @@ namespace Hatch.Cli;
 // What is read.
 [JsonSerializable(typeof(BoardDto))]
 [JsonSerializable(typeof(IssueDto))]
+[JsonSerializable(typeof(SplitPlanDto))]
+[JsonSerializable(typeof(SplitResultDto))]
 [JsonSerializable(typeof(WorkDto))]
 [JsonSerializable(typeof(CommentDto))]
 [JsonSerializable(typeof(WorkLogEntryDto))]
@@ -108,6 +110,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(MineTodosDto))]
 
 // What is written.
+[JsonSerializable(typeof(SplitRequest))]
 [JsonSerializable(typeof(IssueCreateRequest))]
 [JsonSerializable(typeof(CreateRunnerRequest))]
 [JsonSerializable(typeof(CommentCreateRequest))]

@@ -199,6 +199,17 @@ public sealed class PromptTests
     }
 
     [Theory]
+    [InlineData("work", "a work ticket")]
+    [InlineData("story", "a task")]
+    public void A_part_the_runner_cannot_do_is_filed_as_the_kind_the_ticket_in_hand_takes(string type, string filed)
+    {
+        var text = Prompt.Compose(Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", type: type)));
+
+        var words = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains($"and file that part as {filed}, human work if only a person can do it", words, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("ordinary")]
     [InlineData("check")]
     [InlineData("conflict")]
@@ -1475,18 +1486,20 @@ public sealed class PromptTests
             Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_ticket_sent_back_and_able_to_take_children_is_told_to_cut_it_into_tasks()
+    [Theory]
+    [InlineData("story", "tasks")]
+    [InlineData("work", "work tickets")]
+    public void A_ticket_sent_back_and_able_to_take_children_is_told_to_cut_it_into_them(string type, string children)
     {
         var work = Fixtures.Work(
-            "AER-12", issue: Fixtures.Issue("AER-12", type: "story"),
+            "AER-12", issue: Fixtures.Issue("AER-12", type: type),
             sentBack: new SentBackDto(Length: 5000, Limit: 4000, CanTakeChildren: true));
 
         var prompt = Prompt.Compose(work);
 
         Assert.Contains("## This ticket was sent back", prompt, StringComparison.Ordinal);
         Assert.Contains("5000 characters, over the 4000", prompt, StringComparison.Ordinal);
-        Assert.Contains("Cut it into child tasks", prompt, StringComparison.Ordinal);
+        Assert.Contains($"Cut it into child {children}, each under the limit", prompt, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1612,6 +1625,16 @@ public sealed class PromptTests
     {
         Assert.DoesNotContain("## How long the brief may be",
             Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("story", "tasks")]
+    [InlineData("work", "work tickets")]
+    public void The_brief_limit_section_names_what_the_ticket_is_cut_into(string type, string children)
+    {
+        var work = Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", type: type), nextBriefLimit: 8000);
+
+        Assert.Contains($"cut it into child {children}\n", Prompt.Compose(work), StringComparison.Ordinal);
     }
 
     [Fact]

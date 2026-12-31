@@ -373,6 +373,20 @@ public sealed class IncrementReport
     public IReadOnlyList<string> Filed { get; set; } = [];
 
     /// <summary>
+    /// The splits this session made with <c>hatch split</c>, read off the ticket's
+    /// history - work done, whether or not the ticket moved. Empty for none, and
+    /// for a read that did not happen.
+    /// </summary>
+    public IReadOnlyList<SplitMade> Splits { get; set; } = [];
+
+    /// <summary>Whether this session split an epic.</summary>
+    public bool Split => Splits.Count > 0;
+
+    /// <summary>What the splits came to: <c>split, 2 set aside in AER-40</c>.</summary>
+    internal string SplitWords => string.Join(" and ", Splits.Select(s =>
+        s.SetAside is { } n ? $"split, {n} set aside in {s.Epic}" : $"split, into {s.Epic}"));
+
+    /// <summary>
     /// The ids of an ambition's capabilities whose newest verdict is not the
     /// one they had at dispatch - progress on a pass, which leaves the
     /// ambition where it stands. Empty for every other ticket, and for a read
@@ -470,6 +484,7 @@ public sealed class IncrementReport
             if (Filed.Count > 0) pieces.Add($"filed {Filed.Count} under it");
             if (Judged.Count > 0) pieces.Add($"judged {Judged.Count} {(Judged.Count == 1 ? "capability" : "capabilities")}");
             if (ChangeWorkedOut) pieces.Add($"recorded outcomes on {ChangeEpics} {(ChangeEpics == 1 ? "epic" : "epics")}");
+            if (Split) pieces.Add(SplitWords);
             return string.Join(" and ", pieces);
         }
     }
@@ -489,7 +504,7 @@ public sealed class IncrementReport
     /// <summary>What became of the ticket, in the phrase both the running commentary and the tally say it in.</summary>
     public string Outcome =>
         CannotSign ? $"this runner cannot sign commits{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
-        : Moved ? $"{From} -> {Ended}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
+        : Moved ? $"{From} -> {Ended}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}{(Split ? $", {SplitWords}" : "")}"
         : PreemptedByConversation ? "a conversation took this runner"
         : Preempted ? $"put down for {PreemptedKey} - {PreemptedTitle}"
         : UsageLimited ? $"out of {AgentDisplayName} usage until {UsageLimit.Clock(UsageLimitResetAt!.Value, UsageLimitResetKnown)}{(UsageLimitPassed ? " (the named reset had just passed)" : UsageLimitResetKnown ? "" : " (unknown, one hour assumed)")}"
@@ -505,6 +520,7 @@ public sealed class IncrementReport
         : RunTimeStopped ? $"stopped for run time after {Format.Duration((long)(RunAfter ?? TimeSpan.Zero).TotalSeconds)}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
         : CheckReason is { Length: > 0 } cr ? $"{cr}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
         : (NoWorkLog || ResultErrored) && Done.Length > 0 ? $"the session {Cause}, and it {Done}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
+        : Split ? $"{SplitWords}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
         : Judged.Count > 0 ? $"judged {Judged.Count} {(Judged.Count == 1 ? "capability" : "capabilities")}, "
             + (Filed.Count > 0 ? $"filed {Filed.Count} under it" : "carved nothing")
         : Designed ? "designed it, and left it in its column"
@@ -522,6 +538,9 @@ public sealed class IncrementReport
         : Flag is { Length: > 0 } flag ? flag
         : "where it ended up is not known";
 }
+
+/// <summary>One split a session made: the parked epic, and how many tickets moved to it - null where that was not read.</summary>
+public sealed record SplitMade(string Epic, int? SetAside);
 
 /// <summary>
 /// What a conflict increment needs that <see cref="Increment"/> has no git to
@@ -689,6 +708,11 @@ public sealed class Increment(
             var judging = work.Issue.Type == "ambition" && work.FromStatus.Id == work.ToStatus?.Id
                 && work.Kind != WorkKinds.Answer && work.Changing is null;
             var verdictsBefore = judging ? await ReadVerdictsAsync(board, report.Key, ct) : null;
+
+            // The splits already on the ticket, so that the ones this session
+            // made can be told apart. Only a named runner's: the event names
+            // who made it, and that name is how it is known to be this one.
+            var splitsBefore = runnerName.Length > 0 ? await ReadSplitEventsAsync(report.Key, ct) : null;
 
             var facts = new RunFacts();
             _facts = facts;
@@ -1028,12 +1052,16 @@ public sealed class Increment(
                             .Select(a => a.Key).ToList();
                     }
 
+                    // A split is work, though the ticket may not have moved.
+                    if (splitsBefore is not null)
+                        report.Splits = await ReadSplitsAsync(report.Key, splitsBefore, runnerName, ct);
+
                     // A conflict or a build increment is judged by the branch,
                     // below, and not by the column: it starts and ends in
                     // review, so "did not move" is what success looks like. The
                     // column is still read and still reported.
                     if (report.Ended != report.From) report.Moved = true;
-                    else if (conflict is null && build is null && work.Answering is null && work.Changing is null && report.Filed.Count == 0 && report.Judged.Count == 0 && !report.Designed) report.Stalled = true;
+                    else if (conflict is null && build is null && work.Answering is null && work.Changing is null && report.Filed.Count == 0 && report.Judged.Count == 0 && !report.Designed && !report.Split) report.Stalled = true;
                 }
                 catch (HatchException e)
                 {
@@ -1184,7 +1212,7 @@ public sealed class Increment(
                 if (report.AuthFailed && !report.Moved && report.Filed.Count == 0)
                     await LetGo.SignedOutAsync(board, say, report.Key, report.AuthFailedLine ?? "", ct);
 
-                if (report.Stalled && !report.LostLease && !report.UsageLimited && !report.Unservable && !report.Unstarted && !report.AuthFailed && !report.Preempted && !report.HardLimited)
+                if (report.Stalled && !report.Split && !report.LostLease && !report.UsageLimited && !report.Unservable && !report.Unstarted && !report.AuthFailed && !report.Preempted && !report.HardLimited)
                 {
                     if (report.Recused)
                     {
@@ -1272,7 +1300,7 @@ public sealed class Increment(
                 bool cutShort = report.LostLease || report.UsageLimited || report.Unstarted || report.AuthFailed
                     || report.HardLimited || report.QuietStopped || report.RunTimeStopped;
                 if (report.Preempted) report.ReleaseOutcome = ClaimOutcomes.Preempted;
-                else if (!report.Unservable && (report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || (report.Judged.Count > 0 && !cutShort) || report.ChangeWorkedOut || report.Designed)) report.ReleaseOutcome = ClaimOutcomes.Worked;
+                else if (!report.Unservable && (report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || (report.Judged.Count > 0 && !cutShort) || report.ChangeWorkedOut || report.Designed || report.Split)) report.ReleaseOutcome = ClaimOutcomes.Worked;
                 // An answering session moves nothing and files nothing whether
                 // it answered or declined, and the board skips a question only
                 // once a worked row names it - so a normal end is worked, and
@@ -1309,6 +1337,62 @@ public sealed class Increment(
             _readout.EndIncrement();
             _controls?.SetIncrementRunning(false);
         }
+    }
+
+    // ---- Splits ----
+
+    /// <summary>The ticket's <c>split_off</c> events, or null where they could not be read.</summary>
+    private async Task<IReadOnlyList<IssueEventDto>?> ReadSplitEventsAsync(string key, CancellationToken ct)
+    {
+        try
+        {
+            return await board.EventsAsync(key, ct, ["split_off"]);
+        }
+        catch (HatchException e)
+        {
+            say.Complain(e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The splits made since <paramref name="before"/> was read: a new event of role <c>made</c>,
+    /// written under this runner's name, names the parked epic. The count is on the epic's own event.
+    /// </summary>
+    private async Task<IReadOnlyList<SplitMade>> ReadSplitsAsync(
+        string key, IReadOnlyList<IssueEventDto> before, string runnerName, CancellationToken ct)
+    {
+        if (await ReadSplitEventsAsync(key, ct) is not { } after) return [];
+
+        var seen = before.Select(e => e.Id).ToHashSet();
+        var made = after
+            .Where(e => !seen.Contains(e.Id)
+                && string.Equals(e.Actor, runnerName, StringComparison.Ordinal)
+                && Text(e, "role") == "made")
+            .OrderBy(e => e.Id)
+            .Select(e => Text(e, "to"))
+            .OfType<string>()
+            .ToList();
+
+        var splits = new List<SplitMade>(made.Count);
+        foreach (var epic in made)
+        {
+            var events = await ReadSplitEventsAsync(epic, ct);
+            int? setAside = null;
+            if (events?.FirstOrDefault(e => Text(e, "role") == "new")?.Payload is { } payload
+                && payload.TryGetProperty("setAside", out var count) && count.TryGetInt32(out var n))
+                setAside = n;
+
+            splits.Add(new SplitMade(epic, setAside));
+        }
+
+        return splits;
+
+        static string? Text(IssueEventDto e, string name) =>
+            e.Payload is { ValueKind: JsonValueKind.Object } payload
+            && payload.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
     }
 
     // ---- The verdict ----

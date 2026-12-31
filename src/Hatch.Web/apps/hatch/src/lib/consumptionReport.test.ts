@@ -9,6 +9,7 @@ import {
   capWords,
   consumptionCsvHref,
   consumptionFilterQuery,
+  describeCategory,
   emptiness,
   humanDuration,
   readSearch,
@@ -205,6 +206,14 @@ describe('consumptionFilterQuery', () => {
     ).toBe('offsetMinutes=0');
   });
 
+  it('sends a chosen category after the type, and nothing for Any', () => {
+    expect(consumptionFilterQuery({ type: 'story', category: 'bug', offsetMinutes: 0 }).toString()).toBe(
+      'type=story&category=bug&offsetMinutes=0',
+    );
+    expect(consumptionFilterQuery({ category: null, offsetMinutes: 0 }).toString()).toBe('offsetMinutes=0');
+    expect(consumptionCsvHref({ category: 'feature', offsetMinutes: 0 })).toContain('category=feature');
+  });
+
   it('always sends offsetMinutes', () => {
     expect(consumptionFilterQuery({ offsetMinutes: 60 }).toString()).toBe('offsetMinutes=60');
   });
@@ -229,6 +238,15 @@ describe('consumptionCsvHref', () => {
     const href = consumptionCsvHref(query);
 
     expect(href.split('?')[1]).toBe(consumptionFilterQuery(query).toString());
+  });
+});
+
+describe('describeCategory', () => {
+  it('says what a chosen category counts, and nothing for Any', () => {
+    expect(describeCategory('bug')).toBe('Only work on bug fixes is counted.');
+    expect(describeCategory('feature')).toBe('Only work on features is counted.');
+    expect(describeCategory('none')).toBe('Only work on tickets with no category is counted.');
+    expect(describeCategory(null)).toBe('');
   });
 });
 

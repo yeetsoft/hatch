@@ -480,10 +480,11 @@ into the comment thread.
 
 When the brief was over the playbook's size limit for a move and the ticket was
 sent back unanalysed. A ticket that can take children is told to cut the work
-into child tasks, each under the limit. One that cannot is told to write the
-Specification as the slice it keeps and file the excess as new tasks under the
-same parent, and that the limit measures the Specification where there is one,
-so a short one brings it under and the description is left alone.
+into child tasks, or child work tickets under a work ticket, each under the
+limit. One that cannot is told to write the Specification as the slice it keeps
+and file the excess as new tasks under the same parent, and that the limit
+measures the Specification where there is one, so a short one brings it under
+and the description is left alone.
 
 These three sections are independent: each appears under its own trigger, and a
 ticket can carry any of them, or none.
@@ -674,10 +675,10 @@ it carries on and says what was left out, unless the work would be wrong
 without it. Outside a check it never asks whether to wait for another ticket,
 since `hatch depends` says that, and where part of the work needs a key, site,
 file or device the runner cannot reach, it lands the rest and files that part as
-its own task, unless that part is the point of the ticket. The task is human
-work where only a person can do it, and it is filed even where the
-Specification says to ask. A check files and orders nothing, so it is not told
-those two.
+a task, or a work ticket where the ticket is one, unless that part is the point
+of the ticket. It is human work where only a person can do it, and it is filed
+even where the Specification says to ask. A check files and orders nothing, so
+it is not told those two.
 
 Some things are not the session's to choose, and it is told not to
 guess. It asks with `hatch ask`, naming the choices: `--recommend` for the one

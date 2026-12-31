@@ -48,8 +48,8 @@ describe('WipReportChart', () => {
     );
 
     expect(html.split('class="hatch-wip-report-block"').length - 1).toBe(2);
-    expect(html).toContain('Stories and bugs');
-    expect(html).toContain('Epics');
+    expect(html).toContain('Stories, bugs, and work tickets');
+    expect(html).toContain('Epics and work tickets with children');
   });
 
   it('draws no limit path when every step sets none', () => {
@@ -81,7 +81,7 @@ describe('WipReportChart', () => {
   it('names the peak alone when no step sets a limit', () => {
     const html = render(report([topStep(0)], [slice(['story', 'bug'], [sliceStep(2, 1, null)])]));
 
-    expect(html).toContain('aria-label="Stories and bugs, peaking at 3"');
+    expect(html).toContain('aria-label="Stories, bugs, and work tickets, peaking at 3"');
   });
 
   it('names how a multiple was reached, and that a step sat at it', () => {
@@ -89,6 +89,6 @@ describe('WipReportChart', () => {
       report([topStep(3)], [slice(['epic'], [sliceStep(4, 0, 4, { perRunner: 2, runners: 2, atLimit: true })])]),
     );
 
-    expect(html).toContain('aria-label="Epics, peaking at 4, limit 4 (2 × 2 runners), at the limit"');
+    expect(html).toContain('aria-label="Epics and work tickets with children, peaking at 4, limit 4 (2 × 2 runners), at the limit"');
   });
 });

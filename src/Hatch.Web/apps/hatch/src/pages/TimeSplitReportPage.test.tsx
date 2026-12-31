@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { REASON_PATTERN } from '../components/TimeSplitChart';
 import { REASONS } from '../lib/timeSplit';
 import { withMeasure, withTicket, withType } from '../lib/timeSplit';
+import { resolveCategory, withCategory } from '../lib/reportCategory';
 import { noProjectWords, withProjects } from '../lib/timeline';
 import { withWindow } from '../lib/reportWindow';
 import type { Project, TimeSplit, TimeSplitRow, TimeSplitTicket } from '../types';
@@ -146,12 +147,15 @@ describe('the address', () => {
     params = withWindow(params, { from: '2026-12-01T00:00:00.000Z', to: '2026-12-08T00:00:00.000Z' });
     params = withProjects(params, ['AA'], ['AA', 'BB']);
     params = withType(params, 'story');
+    params = withCategory(params, 'bug');
     params = withMeasure(params, 'median');
     params = withTicket(params, 'AA-2');
 
     expect(params.get('from')).toBe('2026-12-01T00:00:00.000Z');
     expect(params.getAll('project')).toEqual(['AA']);
     expect(params.get('type')).toBe('story');
+    expect(params.get('category')).toBe('bug');
+    expect(resolveCategory(params)).toBe('bug');
     expect(params.get('measure')).toBe('median');
     expect(params.get('ticket')).toBe('AA-2');
   });

@@ -29,8 +29,8 @@ const scale: Scale = { from: Date.parse('2026-12-15T00:00:00Z'), to: Date.parse(
 
 describe('sliceTitle', () => {
   it('pluralises and capitalises', () => {
-    expect(sliceTitle(['story', 'bug'])).toBe('Stories and bugs');
-    expect(sliceTitle(['epic'])).toBe('Epics');
+    expect(sliceTitle(['story', 'bug'])).toBe('Stories, bugs, and work tickets');
+    expect(sliceTitle(['epic'])).toBe('Epics and work tickets with children');
   });
 });
 
@@ -199,7 +199,7 @@ describe('isEmpty', () => {
 
 describe('chartLabel', () => {
   it('names the slice and its peak alone with no limit ever set', () => {
-    expect(chartLabel({ types: ['story', 'bug'], steps: [sliceStep(2, 1, null)] })).toBe('Stories and bugs, peaking at 3');
+    expect(chartLabel({ types: ['story', 'bug'], steps: [sliceStep(2, 1, null)] })).toBe('Stories, bugs, and work tickets, peaking at 3');
   });
 
   it('names the newest limit, how a multiple was reached, and that a step sat at it', () => {
@@ -208,6 +208,6 @@ describe('chartLabel', () => {
       steps: [sliceStep(2, 0, 4), sliceStep(4, 0, 6, { perRunner: 2, runners: 3, atLimit: true })],
     });
 
-    expect(label).toBe('Epics, peaking at 4, limit 6 (2 × 3 runners), at the limit');
+    expect(label).toBe('Epics and work tickets with children, peaking at 4, limit 6 (2 × 3 runners), at the limit');
   });
 });

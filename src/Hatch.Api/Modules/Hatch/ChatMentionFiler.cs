@@ -368,7 +368,7 @@ public sealed class ChatMentionFiler(
 
         var reply = ChatFiledReply.Build(
             links, workspace.TypeEmoji, filed.Key, filing.Title, filing.Type, project, filing.TitleIsGuess, unread, bound,
-            filed.ReplyRowId);
+            filed.ReplyRowId, filing.CategoryFiled);
 
         // A private reply has no message id to tie the ticket to, so its buttons carry the row that was
         // kept with the ticket. There is no thread, no message to react to and no reply to follow.
@@ -407,7 +407,7 @@ public sealed class ChatMentionFiler(
 
         if (messageId is not null)
         {
-            var shown = ChatFiledReply.Signature(filed.Key, filing.Type, filing.Title, filing.TitleIsGuess);
+            var shown = ChatFiledReply.Signature(filed.Key, filing.Type, filing.Title, filing.TitleIsGuess, filing.CategoryFiled);
             await RecordReplyAsync(workspaceId, mention.ChannelId, messageId, filed, filing, unread, shown, asked, reacted, mention.MessageId, ct);
         }
     }
@@ -899,7 +899,7 @@ public sealed class ChatMentionFiler(
                 ProjectId = project.Id,
                 Number = project.NextIssueNumber,
                 Type = filing.Type,
-                Category = Categories.AtFiling(null, filing.Type, null),
+                Category = filing.CategoryFiled,
                 Title = filing.Title,
                 Description = filing.Description,
                 TitleLevel = filing.TitleGiven ? TitleLevels.Tidy : TitleLevels.Rewrite,

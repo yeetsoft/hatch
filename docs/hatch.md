@@ -3802,8 +3802,9 @@ On the board itself the WIP columns read as one zone. A band spans each run of
 adjacent WIP columns - a section split by a column outside it draws two bands,
 both showing the same meter. It is drawn only where at least one slice has a
 limit, and reads one part per limited slice, joined by ` · ` - `WIP 3 of 5`
-for the first, and every part after it prefixed with its own types, pluralised,
-so an epic-only band reads `WIP epics 1 of 2`. Each part carries its own
+for the first, and every part after it prefixed with its own slice words, so
+an epic-only band reads `WIP epics and work tickets with children 1 of 2`.
+Each part carries its own
 aside in one pair of parentheses, which begins with how a multiple of runners
 was reached - `WIP 24 of 30 (3 × 10 runners)` - and a plain number has none. It goes on with the claimed-inbound count, once non-zero - `(3 × 10 runners, 1 on the way)` - and the parked
 count joins it the same way once that too is non-zero - `(1 on the way, 8
@@ -3879,9 +3880,9 @@ fact, and both the `409` and the fold say it first - a caller holding neither
 limit never sees the epic's sentence at all. Where only the epic is full, the
 `409` carries `{ error, load, limit }` exactly as the section-wide refusal
 does, except the numbers and the sentence are the epic's own: *`{epic} is at
-its limit - {load} of {limit} of its stories and bugs {is/are} in the WIP
-section`*. A move is judged by the parent the card is left with in the same
-request - a `PATCH` that moves a story in and reparents it under a full epic
+its limit - {load} of {limit} of its stories, bugs, and work tickets {is/are}
+in the WIP section`*. A move is judged by the parent the card is left with in
+the same request - a `PATCH` that moves a story in and reparents it under a full epic
 in one call is refused by the epic it is left under, and one that moves a
 story in while clearing its parent in the same call is judged with none at
 all.
@@ -16350,7 +16351,9 @@ ten minutes; `queue` is where the counts turn back into tickets.
   under "How a ticket reads".
 - **Plan on the ticket, not in a chat log.** A planning session `PATCH`es
   acceptance criteria into the description and `POST`s the stories or tasks the
-  work breaks into. An epic takes stories; a story takes tasks.
+  work breaks into. New work is a work ticket (`"type":"work"`); one too big to
+  build in one go takes smaller work tickets beneath it, at any depth. An epic
+  still takes stories, and a story tasks.
 - **File the wait, don't write it down.** Something that cannot start until a
   soak test finishes or a renewal window opens gets a `readyAt`, not a sentence
   in a description saying "not until March".
