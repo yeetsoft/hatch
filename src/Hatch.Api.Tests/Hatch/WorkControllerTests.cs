@@ -2324,6 +2324,49 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task AWorkTicketWithOpenChildren_NamesTheCountInItsOwnWords()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var work = await h.FileAsync("work", "the work", h.InProgress);
+        await h.FileAsync("story", "shelved", h.Shelved, parentId: work.Id);
+        await h.FileAsync("story", "not started one", h.Todo, parentId: work.Id);
+        await h.FileAsync("story", "not started two", h.Todo, parentId: work.Id);
+        await h.FileAsync("story", "shipped", h.Done, parentId: work.Id);
+
+        const string sentence = "2 of its 3 children are not done - a work ticket is verified once its children are";
+        Assert.Equal(sentence, Value(await h.Work.GetWork(Key(work), null, default)).Blocked);
+
+        var row = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(work));
+        Assert.Equal(sentence, row.Blocked);
+        Assert.Equal(BlockedKinds.Family, row.BlockedKind);
+    }
+
+    [Fact]
+    public async Task AWorkTicketWithOneOpenChildOnly_ReadsItsOnlyChild()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var work = await h.FileAsync("work", "the work", h.InProgress);
+        await h.FileAsync("story", "not started", h.Todo, parentId: work.Id);
+
+        Assert.Equal(
+            "its only child is not done - a work ticket is verified once its children are",
+            Value(await h.Work.GetWork(Key(work), null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task AWorkTicketWithOnlyADeferredChild_IsClear()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var work = await h.FileAsync("work", "the work", h.InProgress);
+        await h.FileAsync("story", "shelved, not closed", h.Shelved, parentId: work.Id);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(work), null, default)).Blocked);
+    }
+
+    [Fact]
     public async Task AnEpicWithNoChildren_IsFolded()
     {
         var h = await NewAsync();

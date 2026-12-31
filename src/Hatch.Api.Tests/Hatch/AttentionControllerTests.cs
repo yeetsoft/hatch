@@ -120,6 +120,23 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Attention_LeavesOutAWorkTicketCloseHopRowWithADoneAndADeferredChild()
+    {
+        var h = await NewAsync();
+        var shelf = await h.ShelfAsync(37);
+        var issue = await h.FileAsync("work", "ready to close itself", h.Review);
+        issue.PreApproval = PreApprovalLevels.PreApproved;
+        await h.Db.SaveChangesAsync();
+        await h.FileAsync("story", "a done child", h.Done, parentId: issue.Id);
+        await h.FileAsync("story", "a deferred child", shelf, parentId: issue.Id);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Empty(attention.Reviews);
+        Assert.Equal(0, attention.InReviewWithoutPullRequest);
+    }
+
+    [Fact]
     public async Task Attention_LeavesOutATaskWaitingOnItsStorysPullRequest_FromInReviewWithoutPullRequest()
     {
         var h = await NewAsync();

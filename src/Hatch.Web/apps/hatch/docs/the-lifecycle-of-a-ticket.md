@@ -92,7 +92,9 @@ crosses.
 ## The hops the board makes
 
 A hop is the board carrying a ticket with no session, on its own say-so. There
-are seven kinds, and each is a condition and a landing column:
+are seven kinds, and each is a condition and a landing column. A work ticket
+with children is an epic wherever they say epic, and one with none is a story
+wherever they say story:
 
 - **express** — an express issue, standing in
   a column ticked **Express skips** with no question unanswered. It is carried

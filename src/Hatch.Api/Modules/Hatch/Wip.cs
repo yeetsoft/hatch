@@ -412,7 +412,7 @@ public static class Wip
                 why = OwnReason(id, row);
                 if (why is null)
                 {
-                    var open = IssueTypeKinds.RunsChildren(row.Type) ? family.EpicOpenChildren(id, statuses) : family.OpenWorkChildren(id);
+                    var open = IssueTypeKinds.RunsChildren(row.Type, family.Children(id).Count > 0) ? family.EpicOpenChildren(id, statuses) : family.OpenWorkChildren(id);
                     if (open.Count > 0 && open.All(child => Judge(child) is not null)) why = WhyChildren;
                 }
             }
