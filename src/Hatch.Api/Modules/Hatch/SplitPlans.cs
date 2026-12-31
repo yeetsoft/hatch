@@ -182,16 +182,11 @@ internal static partial class SplitPlans
         var stuck = new List<SplitStuckDto>();
         if (stuckAt.Count == 0)
         {
-            var now = time.GetUtcNow();
             var parents = rows.ToDictionary(r => r.Key, r => r.Value.ParentId);
-            var claimedLine = Wip.ClaimedLine(claims, tree, parents, now);
-            var reach = await Wip.FleetReach.ReadAsync(db, await dispatch.LiveFleetAsync(ct), statuses, tree, ct);
-            var reason = await Wip.OwnReasonsAsync(db, claims, now, reach, tree, ct);
-
-            // A reason the parent has too is passed down, so only the ticket it starts on is named.
-            foreach (var id in under.Where(id => byId[id].Open && Visible(id) && !claimedLine.Contains(id)))
-                if (reason(id) is { } why && why != reason(rows[id].ParentId!.Value))
-                    stuck.Add(new SplitStuckDto(rows[id].Key, titles[id], why));
+            var why = await SplitStuck.ReadAsync(
+                db, claims, dispatch, time, tree, statuses, parents, under.Where(id => byId[id].Open && Visible(id)), ct);
+            foreach (var id in under.Where(why.ContainsKey))
+                stuck.Add(new SplitStuckDto(rows[id].Key, titles[id], why[id]));
         }
 
         var shown = new SplitPlanDto(
