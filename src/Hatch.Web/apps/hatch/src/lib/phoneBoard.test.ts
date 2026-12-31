@@ -27,6 +27,10 @@ function stubStorage(initial: Record<string, string> = {}, throws = false) {
       if (throws) throw new Error('blocked');
       data[k] = v;
     },
+    removeItem: (k: string) => {
+      if (throws) throw new Error('blocked');
+      delete data[k];
+    },
   };
   vi.stubGlobal('window', { localStorage: storage });
   return data;
@@ -77,6 +81,13 @@ describe('readBoardView / writeBoardView', () => {
     stubStorage();
 
     expect(readBoardView()).toBe('stacked');
+  });
+
+  it('forgets a choice saved under the old name, and removes it', () => {
+    const data = stubStorage({ 'hatch.board.view': 'full' });
+
+    expect(readBoardView()).toBe('stacked');
+    expect(data).not.toHaveProperty(['hatch.board.view']);
   });
 
   it('round-trips both choices', () => {

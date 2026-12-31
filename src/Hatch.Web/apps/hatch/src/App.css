@@ -943,6 +943,13 @@
     cursor: pointer;
     height: var(--facet-h);
   }
+
+  /* On its own row above the full board: at the right edge, and only as wide
+     as its words rather than stretched across the page. */
+  .hatch-board-page > .hatch-board-view-toggle {
+    align-self: flex-end;
+    flex: none;
+  }
 }
 
 /* ---- The board ---- */

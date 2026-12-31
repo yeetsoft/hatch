@@ -35,7 +35,11 @@ export function lotGroups(lot: Lot): (LotCell & { count: number })[] {
 
 /** Where the view choice is persisted - namespaced, the way the theme's own
     hatch.theme is (packages/ui/src/theme/themeStore.ts). */
-export const BOARD_VIEW_STORAGE_KEY = 'hatch.board.view';
+export const BOARD_VIEW_STORAGE_KEY = 'hatch.board.phone-view';
+
+/** The name the choice was saved under before. It is never read, only removed:
+    a saved full board cannot be told from a stray press, so it is forgotten. */
+const OLD_BOARD_VIEW_STORAGE_KEY = 'hatch.board.view';
 
 export type BoardView = 'stacked' | 'full';
 
@@ -44,6 +48,7 @@ export type BoardView = 'stacked' | 'full';
     locked-down context, and the board still has to render. */
 export function readBoardView(): BoardView {
   try {
+    window.localStorage.removeItem(OLD_BOARD_VIEW_STORAGE_KEY);
     return window.localStorage.getItem(BOARD_VIEW_STORAGE_KEY) === 'full' ? 'full' : 'stacked';
   } catch {
     return 'stacked';

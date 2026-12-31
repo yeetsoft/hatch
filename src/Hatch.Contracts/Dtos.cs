@@ -5018,8 +5018,13 @@ public record ExpediteRequest(bool Expedited);
 /// rather than a boolean, for the same reason <see cref="ExpediteRequest"/> is
 /// one required boolean: the same route both marks and unmarks, and the
 /// caller says which it meant.
+///
+/// <paramref name="From"/> is the level the caller believes the issue holds of
+/// its own. Where it is sent and the issue holds another, the write is refused
+/// with a 409 and nothing changes - what a move's <c>fromStatusId</c> is for,
+/// and what an Undo of a parking sends.
 /// </summary>
-public record PriorityRequest(string Priority);
+public record PriorityRequest(string Priority, string? From = null);
 
 /// <summary>
 /// Whether this issue is carried past a column marked <em>Express skips</em>

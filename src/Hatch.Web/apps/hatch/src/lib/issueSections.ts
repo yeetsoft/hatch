@@ -5,7 +5,7 @@
    touches a component. */
 
 /** Where every section's choice is persisted - namespaced, the way
-    hatch.board.view and hatch.project.last are. One entry per section id,
+    hatch.board.phone-view and hatch.project.last are. One entry per section id,
     not one key per section: seven sections are one read and one write. */
 export const ISSUE_SECTIONS_STORAGE_KEY = 'hatch.issue.sections';
 

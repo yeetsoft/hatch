@@ -23,7 +23,7 @@ export const FROM_DATE = 'from';
 export const TO_DATE = 'to';
 
 /** Where the reader's choice is remembered - namespaced, as the board's own
-    `hatch.board.view` is. */
+    `hatch.board.phone-view` is. */
 export const READER_STORAGE_KEY = 'hatch.report.reader';
 
 export const DEFAULT_COVERING: Covering = '2w';
