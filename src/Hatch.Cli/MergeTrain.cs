@@ -600,7 +600,7 @@ public sealed class MergeTrain : IAsyncDisposable
                 try
                 {
                     result = await runtime.QuietBoard.MergedAsync(
-                        issue.Key, new PullRequestMergedRequest(url, runtime.RunnerName), ct);
+                        issue.Key, new PullRequestMergedRequest(url, runtime.RunnerName, Body: answer.Body), ct);
                 }
                 catch (HatchException e)
                 {
@@ -1034,7 +1034,7 @@ public sealed class MergeTrain : IAsyncDisposable
                 try
                 {
                     result = await runtime.QuietBoard.MergedAsync(
-                        issue.Key, new PullRequestMergedRequest(url, runtime.RunnerName, MadeMerge: true), ct);
+                        issue.Key, new PullRequestMergedRequest(url, runtime.RunnerName, MadeMerge: true, Body: pr.Body), ct);
                 }
                 catch (HatchException e)
                 {

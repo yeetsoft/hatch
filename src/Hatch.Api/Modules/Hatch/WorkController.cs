@@ -1669,6 +1669,9 @@ public class WorkController(
         // story's waiting tasks that close here are children and post nothing.
         if (closedNow && chat is not null) await chat.QueueClosedAsync([issue], ct);
 
+        // In the same save, so the report that loses the race writes no comment either.
+        await StageMembersSectionAsync(issue, request.Body, actor, now, ct);
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -1682,6 +1685,31 @@ public class WorkController(
         if (closedNow) await ChangelogTasks.FileForAsync(db, actors, ranks, time, [issue], ct);
 
         return await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct);
+    }
+
+    /// <summary>
+    /// Adds the comment that keeps what members will see: the pull request's
+    /// <see cref="MembersSection"/>, unless the issue's description, its
+    /// Specification or one of its comments already holds all of it. Only the
+    /// issue that records the pull request gets it, not the tasks it carries.
+    /// </summary>
+    private async Task StageMembersSectionAsync(
+        EfHatchIssue issue, string? body, string actor, DateTimeOffset now, CancellationToken ct)
+    {
+        if (MembersSection.Read(body) is not { } section) return;
+        if (MembersSection.IsIn(section, issue.Description) || MembersSection.IsIn(section, issue.Specification)) return;
+
+        var comments = await db.Comments.AsNoTracking()
+            .Where(c => c.IssueId == issue.Id).Select(c => c.Body).ToListAsync(ct);
+        if (comments.Any(c => MembersSection.IsIn(section, c))) return;
+
+        db.Comments.Add(new EfHatchComment
+        {
+            IssueId = issue.Id,
+            Author = actor,
+            Body = $"What members will see, as merged in {issue.PullRequestUrl!.Trim()}:\n\n{MembersSection.Cut(section)}",
+            CreatedAt = now,
+        });
     }
 
     /// <summary>
