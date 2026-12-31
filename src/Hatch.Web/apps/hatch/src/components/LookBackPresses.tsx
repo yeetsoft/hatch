@@ -49,6 +49,9 @@ export function LookBackPresses({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filed, setFiled] = useState<string | null>(null);
+  // Set by an overturn that landed, so the card reads as done where it filed no task (the board's own
+  // human-work question files none: nothing was built).
+  const [overturned, setOverturned] = useState(false);
   const [promoting, setPromoting] = useState(false);
   const [principle, setPrinciple] = useState('');
   const [promoted, setPromoted] = useState<string | null>(null);
@@ -97,6 +100,7 @@ export function LookBackPresses({
     try {
       const result = await overturnQuestion(issueKey, questionId, answer);
       setFiled(result.taskKey);
+      setOverturned(true);
       if (promoting) await promoteAfterAnswer();
     } catch (err) {
       // Never clears `chosen` or `body`: the person's decision stays to be sent again.
@@ -106,7 +110,7 @@ export function LookBackPresses({
     }
   }
 
-  if (filed !== null || answered) {
+  if (filed !== null || overturned || answered) {
     return (
       <div className="hatch-lookback-presses">
         {filed !== null && (
