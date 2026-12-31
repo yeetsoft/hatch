@@ -101,7 +101,10 @@ jobs:
     # which is the one failure mode this service exists to prevent.
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636 # ethos:allow - the image registry's name, not a site host
+        # Docker Hub's official image, through Google's cache of it. Not Amazon's
+        # public registry: its data quota is per address, hosted runners share
+        # addresses, and pulls failed there with "Data limit exceeded".
+        image: mirror.gcr.io/library/postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636 # ethos:allow - the image registry's name, not a site host
         env:
           POSTGRES_USER: hatch
           POSTGRES_PASSWORD: hatch
@@ -364,7 +367,7 @@ jobs:
       HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@localhost:5432/hatch_test
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636 # ethos:allow - the image registry's name, not a site host
+        image: mirror.gcr.io/library/postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636 # ethos:allow - the image registry's name, not a site host
         env:
           POSTGRES_USER: hatch
           POSTGRES_PASSWORD: hatch
@@ -706,7 +709,7 @@ jobs:
       E2E_SHARDS: 8
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636 # ethos:allow - the image registry's name, not a site host
+        image: mirror.gcr.io/library/postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636 # ethos:allow - the image registry's name, not a site host
         env:
           POSTGRES_USER: hatch
           POSTGRES_PASSWORD: hatch

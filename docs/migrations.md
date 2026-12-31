@@ -280,7 +280,7 @@ build reads until a later pull request, after the old build is gone, removes it.
 
 ### Notes
 
-- The job's Postgres is the `api` job's: the same pinned `public.ecr.aws`
+- The job's Postgres is the `api` job's: the same pinned `mirror.gcr.io`
   digest.
 - It adds nothing to `.hatch/dependencies.json`: the script is a single-file C#
   app, and Npgsql is a package the build already restores.

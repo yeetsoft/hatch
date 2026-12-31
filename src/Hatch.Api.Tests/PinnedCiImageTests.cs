@@ -4,8 +4,8 @@ using System.Text.RegularExpressions;
 namespace Hatch.Api.Tests;
 
 /// <summary>
-/// CI pulls its Postgres service from a registry that does not limit anonymous
-/// pulls by address, fixed to a version and a digest, and runs nothing from a
+/// CI pulls its Postgres service from a cache that publishes no pull limit by
+/// address, fixed to a version and a digest, and runs nothing from a
 /// floating tag. A <c>postgres:18</c> or a <c>rhysd/actionlint:latest</c> put
 /// back is a job that can fail on a rate limit before any check runs, or change
 /// under a green build.
@@ -16,7 +16,7 @@ public class PinnedCiImageTests
 {
     private static readonly Regex ImageLine = new(@"^\s*image:\s*(?<ref>\S+)", RegexOptions.Multiline);
 
-    private static readonly Regex PinnedPostgres = new(@"^public\.ecr\.aws/docker/library/postgres:(?<version>[\w.]+)@sha256:[0-9a-f]{64}$");
+    private static readonly Regex PinnedPostgres = new(@"^mirror\.gcr\.io/library/postgres:(?<version>[\w.]+)@sha256:[0-9a-f]{64}$");
 
     private static readonly Regex DockerfileFrom = new(@"^FROM\s+postgres:(?<version>\S+)\s*$", RegexOptions.Multiline);
 
@@ -50,7 +50,7 @@ public class PinnedCiImageTests
             var match = PinnedPostgres.Match(reference);
             Assert.True(
                 match.Success,
-                $".github/workflows/ci.yml names the Postgres image `{reference}`; it must be `public.ecr.aws/docker/library/postgres:<version>@sha256:<64 hex digits>`.");
+                $".github/workflows/ci.yml names the Postgres image `{reference}`; it must be `mirror.gcr.io/library/postgres:<version>@sha256:<64 hex digits>`.");
             Assert.True(
                 match.Groups["version"].Value == from.Groups["version"].Value,
                 $".github/workflows/ci.yml runs Postgres {match.Groups["version"].Value} but containers/hatch-db/Dockerfile.db ships {from.Groups["version"].Value} - bump them together.");
