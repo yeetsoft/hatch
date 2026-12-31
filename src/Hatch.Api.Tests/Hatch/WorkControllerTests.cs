@@ -2324,6 +2324,49 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task AWorkTicketWithOpenChildren_NamesTheCountInItsOwnWords()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var work = await h.FileAsync("work", "the work", h.InProgress);
+        await h.FileAsync("story", "shelved", h.Shelved, parentId: work.Id);
+        await h.FileAsync("story", "not started one", h.Todo, parentId: work.Id);
+        await h.FileAsync("story", "not started two", h.Todo, parentId: work.Id);
+        await h.FileAsync("story", "shipped", h.Done, parentId: work.Id);
+
+        const string sentence = "2 of its 3 children are not done - a work ticket is verified once its children are";
+        Assert.Equal(sentence, Value(await h.Work.GetWork(Key(work), null, default)).Blocked);
+
+        var row = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(work));
+        Assert.Equal(sentence, row.Blocked);
+        Assert.Equal(BlockedKinds.Family, row.BlockedKind);
+    }
+
+    [Fact]
+    public async Task AWorkTicketWithOneOpenChildOnly_ReadsItsOnlyChild()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var work = await h.FileAsync("work", "the work", h.InProgress);
+        await h.FileAsync("story", "not started", h.Todo, parentId: work.Id);
+
+        Assert.Equal(
+            "its only child is not done - a work ticket is verified once its children are",
+            Value(await h.Work.GetWork(Key(work), null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task AWorkTicketWithOnlyADeferredChild_IsClear()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var work = await h.FileAsync("work", "the work", h.InProgress);
+        await h.FileAsync("story", "shelved, not closed", h.Shelved, parentId: work.Id);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(work), null, default)).Blocked);
+    }
+
+    [Fact]
     public async Task AnEpicWithNoChildren_IsFolded()
     {
         var h = await NewAsync();
@@ -22859,46 +22902,42 @@ public class WorkControllerTests
         Assert.Equal((fix.Id, fix.Id, fix.Id), await NamedAsync());
     }
 
+    /// <summary>A failing trunk, and the review row whose own build fails the same check - the one thing the election takes.</summary>
+    private static async Task<(EfHatchTrunkBuild Trunk, Func<Task<TrunkFixElected?>> Elect)> ElectableAsync(Harness h, EfHatchIssue issue)
+    {
+        await h.PreApprovedAsync(issue);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean);
+        await h.BuildAsync(issue, BuildVerdicts.Failed, failing: ["api"]);
+        await h.TrunkBuildAsync("main", new string('c', 40), BuildVerdicts.Failed, failing: [new FailingCheckDto("api")]);
+        var trunk = await h.Db.TrunkBuilds.SingleAsync();
+        return (trunk, () => TrunkFixElection.ElectAsync(h.Db, h.Actors, h.ProjectId, trunk, h.Time.GetUtcNow(), default));
+    }
+
     [Fact]
     public async Task Parked_Project_IsPassedOverByTheTrunkFixElection()
     {
         var h = await NewAsync();
-        var issue = await h.FileAsync("story", "in flight", h.InProgress);
-        await h.PreApprovedAsync(issue);
+        var issue = await h.FileAsync("story", "in flight", h.Review);
+        var (_, elect) = await ElectableAsync(h, issue);
 
-        Task<TrunkFixElected?> ElectAsync() =>
-            TrunkFixElection.ElectAsync(h.Db, h.Actors, h.ProjectId, h.Time.GetUtcNow(), default);
-
-        Assert.Equal(issue.Id, (await ElectAsync())!.Issue.Id);
+        Assert.Equal(issue.Id, (await elect())!.Issue.Id);
 
         await h.SetProjectLevelAsync(ProjectPriorities.Paused);
-        Assert.Null(await ElectAsync());
+        Assert.Null(await elect());
     }
 
     [Fact]
     public async Task ChildlessWorkTicket_IsElectedOnlyWhileItHasNoChildren_TheTrunkFixElection()
     {
         var h = await NewAsync();
-        var work = await h.FileAsync("work", "a work ticket", h.InProgress);
-        await h.PreApprovedAsync(work);
+        var work = await h.FileAsync("work", "a work ticket", h.Review);
+        var (_, elect) = await ElectableAsync(h, work);
 
-        Task<TrunkFixElected?> ElectAsync() =>
-            TrunkFixElection.ElectAsync(h.Db, h.Actors, h.ProjectId, h.Time.GetUtcNow(), default);
-
-        Assert.Equal(work.Id, (await ElectAsync())!.Issue.Id);
-
-        // In review it is elected under the story's judge rule: a conflict means a session is coming.
-        work.StatusId = h.Review;
-        await h.VerdictAsync(work, MergeVerdicts.Conflicted);
-        var inReview = await ElectAsync();
-        Assert.Equal(work.Id, inReview!.Issue.Id);
-        Assert.True(inReview.InReview);
+        Assert.Equal(work.Id, (await elect())!.Issue.Id);
 
         // A child outside the code and review columns, since it inherits the pre-approval.
-        work.StatusId = h.InProgress;
-        await h.Db.SaveChangesAsync();
         await h.FileAsync("task", "a child", h.Todo, parentId: work.Id);
-        Assert.Null(await ElectAsync());
+        Assert.Null(await elect());
     }
 
     private static T Value<T>(ActionResult<T> result) =>

@@ -366,6 +366,30 @@ public class TrunkBuildControllerTests
     }
 
     [Fact]
+    public async Task APassedVerdict_ReopensTheElection_AndClearsWhatTheNameKept()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("a", "b"));
+        var bug = await h.FileBugAsync();
+        await AttachAsync(h, bug.Key);
+        var row = await h.Db.TrunkBuilds.SingleAsync();
+        row.ElectionClosed = true;
+        row.FixWhy = "elected";
+        row.FixNamedAt = row.CheckedAt;
+        row.FixQuietToldAt = row.CheckedAt;
+        await h.Db.SaveChangesAsync();
+
+        await h.PutAsync(Passed());
+
+        var stored = await h.Db.TrunkBuilds.AsNoTracking().SingleAsync();
+        Assert.False(stored.ElectionClosed);
+        Assert.Null(stored.FixIssueId);
+        Assert.Null(stored.FixWhy);
+        Assert.Null(stored.FixNamedAt);
+        Assert.Null(stored.FixQuietToldAt);
+    }
+
+    [Fact]
     public async Task APassedVerdict_WithNobodyNamed_WritesNoEvent()
     {
         var h = await NewAsync();

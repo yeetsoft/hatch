@@ -20,7 +20,7 @@ A brainstorm is a round of ideas for a project, and its session files them as pi
 
 A screening is a read of waiting pitches, the project's own and those from outside, to see which are worth a look. It takes no parent and no children, so the issue page and the New issue dialog draw no Parent field and no child composer for one, and no type hangs under it. The server refuses filing a screening under anything (*a screening takes no parent*), filing anything under a screening, and retyping an issue to a screening while it has a parent or a child. Retyping one with neither works, and so does retyping while the same patch clears the parent. [The board files them](pitches#when-a-screening-is-filed), and one filed by hand is a leaf to the loop, like a parentless task.
 
-A work ticket is a size of work that holds other work, to any depth. It hangs under nothing, another work ticket, an epic or a reflection, and a work ticket, a story, a task or a bug may hang under it, so a work ticket may sit under a work ticket at any depth. The server holds filing, moving and retyping to this, and a refusal says *a work ticket*, never *a work*. Retyping looks both ways when the old type or the new one is work: a story with tasks becomes work, and back; an epic with an epic or a reflection beneath it does not become work, and neither does a task under a story or a bug; work with a work ticket beneath it becomes an epic, never a story, a task or a bug; and work under a work ticket becomes a story, a task or a bug, never an epic. It is filed from the New issue dialog, the issue page, `POST /api/issues` with `type: "work"`, or a chat message that says `type: work`, `file this as work`, `work: ...` or `a work ticket for ...`; the bare word in a message such as *make this work on phones* is just a word. `type = work` finds it in a search, and a closed one is listed in the changelog. Nothing runs one yet: the stock playbook rows name no work ticket, so the board neither breaks one down nor builds it until a row says so.
+A work ticket is a size of work that holds other work, to any depth. It hangs under nothing, another work ticket, an epic or a reflection, and a work ticket, a story, a task or a bug may hang under it, so a work ticket may sit under a work ticket at any depth. The server holds filing, moving and retyping to this, and a refusal says *a work ticket*, never *a work*. Retyping looks both ways when the old type or the new one is work: a story with tasks becomes work, and back; an epic with an epic or a reflection beneath it does not become work, and neither does a task under a story or a bug; work with a work ticket beneath it becomes an epic, never a story, a task or a bug; and work under a work ticket becomes a story, a task or a bug, never an epic. It is filed from the New issue dialog, the issue page, `POST /api/issues` with `type: "work"`, or a chat message that says `type: work`, `file this as work`, `work: ...` or `a work ticket for ...`; the bare word in a message such as *make this work on phones* is just a word. `type = work` finds it in a search, and a closed one is listed in the changelog. A work ticket with children is run as an epic is: the board carries it and what is under it, and holds it until its children are done. One with no children is moved as a story is, but the stock playbook rows name no work ticket, so nothing builds it until a row says so.
 
 A shaping is a draft of an area's next levels, for a person to read. It takes no parent and no children, so the issue page and the New issue dialog draw no Parent field and no child composer for one, and no type hangs under it. The server refuses filing a shaping under anything (*a shaping takes no parent*), filing anything under a shaping, and retyping an issue to a shaping while it has a parent or a child. Retyping one with neither works, and so does retyping while the same patch clears the parent. Nothing files a shaping yet, and no playbook row is written for one: one filed by hand is a leaf to the loop, like a parentless task.
 
@@ -729,6 +729,9 @@ edit](api-reference#issues). Each later change is written to the ticket's histor
 as a `category_changed` event, and setting the category it already holds writes
 nothing. A todo carries no category.
 
+The board's peek says a feature or a bug in its row beside the type, and nothing for `none`.
+The board filters on it too (see [the board](the-board-and-its-columns)).
+
 A search reads it: [`category = bug`](hql#fields). It reads the ticket's own, so
 a `bug`-type ticket at `none` is not among them. `hatch show` prints it on a
 `category:` line.
@@ -809,16 +812,40 @@ held up by a person reads so from across the board. The border goes once that wo
 A human card never wears it; a local card may.
 
 On an issue's page, the Progress section (Epics, on an ambition) and each row in it show which way to
-drill while open human work waits beneath. They wear the same purple, and the section's heading says
-"human work below", which shows when the section is folded. A row says "human work" when it is itself
-open human work, and "human work below" when the work is further down, even under a done story.
-Done, deferred and Local work add nothing.
+drill while ready human work waits beneath: work a person can start now. They wear the same purple,
+and the section's heading says "human work ready below", which shows when the section is folded. A row
+says "human work · ready" when it is itself ready, and "human work ready below" when ready work is
+further down, even under a done story. A row that is blocked human work says "human work · blocked" in
+grey, with no purple, and its tooltip says what it waits on; a blocked row with ready work beneath says
+that too, and keeps the purple edge. Blocked, done, deferred and Local work mark nothing above them.
 
-The issue page also lists that work near the top, above the status bar and after any claim or stall panel: each row is the
-issue's key as a link and its title, five at most, and the last line jumps to the Progress section (Epics, on an
-ambition) with the scope kept in the address. It cannot be folded, and draws nothing when no open human work lies below.
+The issue page also lists the nearest ready human work near the top, above the status bar and after any claim or stall
+panel, under "Human work ready below". Each row is the issue's key as a link and its title, five at most, and the last
+line jumps to the Progress section (Epics, on an ambition) with the scope kept in the address. The list holds ready human
+work only: blocked work is passed through to the ready work beneath it. It cannot be folded, and draws nothing when no
+ready human work lies below.
 
-The card's peek lists the nearest open human work beneath it, five at most, with a line for any more; each row opens its issue.
+The card's peek draws the same list, ready human work only; each row opens its issue.
+
+### Ready or Blocked
+
+An open human-work ticket opens on a strip directly above the status bar, after the open questions, the claim, the
+stall panel and the Human work list. It says whether a person can do the work now. It cannot be folded, and it draws
+nothing on a done, deferred, local or agent ticket.
+
+**Ready** is a purple pill, "◆ Ready", beside "A person can do this now. No runner picks it up." Under it, in grey,
+is why: "It waits on no other ticket.", "The ticket it waits on is done." or "All 3 tickets it waits on are done."
+
+**Blocked** is a red pill, "◇ Blocked", with one line for each reason that applies, in this order: paused, a start
+date, the tickets it waits on. Under the line for the tickets, one row for each that the reader can see: its key as a
+link, its type, its title and its column, as the Depends on section draws them. A ticket it waits on that is itself
+ready human work also says "human work · ready". Where it also waits on a ticket outside the reader's scope, a last
+row says "Waits on an issue in a project outside your scope"; where the reader can see none, that sentence is the whole
+reason. A ticket above this one that the reader cannot see is called "a ticket above this", with no key. Where the
+ticket's own dependencies hold it, the first line ends with a **Depends on ↓** link to that section. The strip has no
+button.
+
+The card's peek leads with the same strip, one size down, in the same words and with no Depends on link.
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
@@ -1189,6 +1216,42 @@ Closing a ticket settles no `merge` question still open on it: the work went
 ahead on the recommended option before you were asked, and the question keeps
 waiting, now as a [look back](questions-and-decisions#looking-back) on the
 Ballot, until you keep it or overturn it.
+
+## Splitting an epic
+
+An epic with one ticket stuck can be split, so the rest finishes. The stuck
+tickets, and whatever waits on them, move under a new epic that is paused and
+carries the question that has to be settled first. What is done, and what is
+free to go on, stays where it was and can close.
+
+A person splits an epic once the read of what would move looks right (see
+[the API reference](api-reference#issues)). A session cannot yet. The read says
+which tickets move, which stay, and which story is cut in two: a story with
+done work and stuck work gets a second story under the new epic for the stuck
+part.
+
+What the split does, in one step or not at all:
+
+- The new epic is filed beside the original, in the same column and under the
+  same parent, filed from it, and paused. It carries the original's settings,
+  so the tickets under it behave as they did.
+- A moved ticket changes nothing but its parent. A priority of its own goes back
+  to inherit, so the pause reaches it.
+- The question goes with the work. One asked on the epic is set aside and asked
+  again on the new epic. One asked on a ticket that moves stays there. Typed
+  words become a new question.
+- The new epic waits on whatever the original still waits on, and whatever
+  waited on the original waits on both, except the tickets you name. A ticket
+  elsewhere that waits on a moved one gets one comment saying so.
+- The original's Specification gains a `## Split off` section naming the date,
+  the question, the new epic and the tickets that moved. The new epic's opens
+  with what it waits for, then carries the original's text. Neither reads as
+  somebody's edit, and no description changes.
+- Every ticket the split touched shows a `split_off` event in its history.
+
+If the board changed since you looked, or two people split the same epic at
+once, the second is refused and asks you to read the plan again. When nothing
+would stay, the epic itself is paused instead and nothing new is made.
 
 ## Import and bulk edit
 

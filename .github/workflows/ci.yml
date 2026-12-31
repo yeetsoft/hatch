@@ -218,16 +218,19 @@ jobs:
           if [ "$took" -gt 180 ]; then
             echo "::warning title=Test step passed half its cap::${took} s of 360 s"
           fi
+          echo "took=$took" > "${{ runner.temp }}/took.txt"
           exit $code
 
       # What this leg ran, of how many cases there are, for the CI job to add
-      # up. Always, so a red leg still says what it held.
+      # up, and how long its tests took. Always, so a red leg still says both.
       - name: Upload the shard report
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: api-shard-${{ matrix.shard }}
-          path: ${{ runner.temp }}/shard.txt
+          path: |
+            ${{ runner.temp }}/shard.txt
+            ${{ runner.temp }}/took.txt
           if-no-files-found: warn
 
       # Only on failure, and only if there is anything: a green run leaves no
@@ -772,11 +775,16 @@ jobs:
               --results-directory "$results/${1%.trx}" \
               -- xUnit.MaxParallelThreads="$3"
           }
+          # Each lane times itself, since the two run side by side. Its code is
+          # caught here so that a red lane still writes its time.
           lane() { # <name> <filter> <classes at once>
+            local start=$SECONDS rc=0
             HATCH_TEST_TRACE=off \
             HATCH_TEST_SHARD="${{ matrix.group }}/$E2E_SHARDS" \
             HATCH_TEST_SHARD_REPORT="$PWD/$1-shard.txt" \
-              run "$1.trx" "$2" "$3"
+              run "$1.trx" "$2" "$3" || rc=$?
+            echo "took=$((SECONDS - start))" > "$PWD/$1-took.txt"
+            return "$rc"
           }
 
           lane phone "FullyQualifiedName~E2e&FullyQualifiedName~Phone" 1 &
@@ -817,6 +825,8 @@ jobs:
           path: |
             phone-shard.txt
             wide-shard.txt
+            phone-took.txt
+            wide-took.txt
           if-no-files-found: warn
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
@@ -1244,6 +1254,10 @@ jobs:
       # `shard=i/n ran=N of=M`: M, the cases there are, is the same on every one,
       # and the N add up to it. Only after they all passed; a red run is already
       # red.
+      #
+      # Each also wrote `took=S`, the seconds its tests took. They are printed
+      # here, with a warning where one suite's slices are uneven. A time never
+      # fails the run.
       - name: Download the api shard reports
         if: needs.api.result == 'success'
         uses: actions/download-artifact@v7
@@ -1292,8 +1306,37 @@ jobs:
                 print "The " count " " suite " shards ran " ran " of " total " cases."
               }' "${files[@]}"
           }
-          if [ "${{ needs.api.result }}" = success ]; then add_up api 4 'api-shard-*/shard.txt'; fi
+          # took <suite> <how many slices> <artifact prefix> <file>: each slice's
+          # seconds, in slice order, and their average. Warns where the slowest
+          # took more than half as long again as the average, which is what a
+          # stale times file looks like.
+          took() {
+            local i line times=""
+            for ((i = 1; i <= $2; i++)); do
+              line=$(cat "$3-$i/$4" 2>/dev/null || true)
+              if [[ "$line" =~ ^took=([0-9]+)$ ]]; then
+                times+="$i ${BASH_REMATCH[1]}"$'\n'
+              else
+                echo "::warning title=No $1 slice time::slice $i left no time"
+              fi
+            done
+            [ -n "$times" ] || return 0
+            printf '%s' "$times" | awk -v suite="$1" '
+              { all = all " " $2; sum += $2; if ($2 + 0 > most) { most = $2 + 0; slice = $1 } }
+              END {
+                average = sum / NR
+                printf "The %s slices took%s s, the average %.0f s\n", suite, all, average
+                if (most > 1.5 * average) printf "::warning title=Uneven %s slices::slice %d took %d s, the average %.0f s\n", suite, slice, most, average
+              }'
+            return 0
+          }
+          if [ "${{ needs.api.result }}" = success ]; then
+            add_up api 4 'api-shard-*/shard.txt'
+            took api 4 api-shard took.txt || true
+          fi
           if [ "${{ needs.e2e.result }}" = success ]; then
             add_up phone 8 'e2e-shard-*/phone-shard.txt'
             add_up wide 8 'e2e-shard-*/wide-shard.txt'
+            took phone 8 e2e-shard phone-took.txt || true
+            took wide 8 e2e-shard wide-took.txt || true
           fi

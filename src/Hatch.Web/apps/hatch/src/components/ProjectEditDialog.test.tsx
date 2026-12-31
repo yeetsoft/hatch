@@ -1070,6 +1070,43 @@ describe('ProjectEditDialog', () => {
       expect(html).toContain('set by Ada on');
     });
 
+    it('gives an owner a level for each grade, each with one choice checked', () => {
+      const html = section(
+        render(
+          project({
+            canAdminister: true,
+            questionClockEasyMinutes: 60,
+            questionClockHardMinutes: 1440,
+            questionClockLevel: 'merge',
+            questionClockHardLevel: 'build',
+          }),
+        ),
+      );
+      const fieldsets = html.match(/<fieldset.*?<\/fieldset>/g) ?? [];
+      const checked = fieldsets.map((f) => f.match(/<input[^>]*checked=""[^>]*\/>([^<]*)/)?.[1]);
+      expect(fieldsets[0]).toContain('<legend>Easy to undo, when the wait ends</legend>');
+      expect(fieldsets[1]).toContain('<legend>Hard to undo, when the wait ends</legend>');
+      expect(checked).toEqual(['Built and merged', 'Built, and the merge waits']);
+      const names = fieldsets.map((f) => f.match(/name="([^"]*)"/)?.[1]);
+      expect(names[0]).not.toBe(names[1]);
+    });
+
+    it('reads anyone else both levels where they differ', () => {
+      const html = section(
+        render(
+          project({
+            questionClockEasyMinutes: 60,
+            questionClockHardMinutes: 1440,
+            questionClockLevel: 'merge',
+            questionClockHardLevel: 'build',
+          }),
+        ),
+      );
+      expect(html).toContain(
+        'An easy question waits 1 hour, then the work is built and merged. A hard one waits 1 day, then the work is built.',
+      );
+    });
+
     it('reads anyone else the sentence and draws no control', () => {
       const html = section(
         render(

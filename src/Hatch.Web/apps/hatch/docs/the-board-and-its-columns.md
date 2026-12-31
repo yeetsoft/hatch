@@ -102,7 +102,8 @@ playbook names the issue types it applies to. Rename **Breakdown** to
 anything you like and it is still a session's; add a column nobody writes a
 playbook for and it is a person's.
 
-The hops the board makes are:
+The hops the board makes are below. A work ticket with children is an epic
+wherever they say epic, and one with none is a story wherever they say story.
 
 - **Express skips** — an express issue is carried past a column ticked
   **Express skips**.
@@ -385,16 +386,20 @@ is remembered in this browser as the types are. A contribution's card wears a
 mark beside its type glyph and names where it came from; see
 [Contribution](issues#contribution). Dropping one into a column that merges pull
 requests asks first. **…** opens the filters kept
-out of the row: **Assignee** and **Filed by**. The button is lit while either
-is set, and the count and **×** include them. **Filed by** lists everyone who
+out of the row: **Category**, **Assignee** and **Filed by**. The button is lit
+while any is set, its tooltip names them, and the count and **×** include them.
+**Category** is *Any*, *Feature*, *Bug* or *None*, and it reads the card's own
+category, never its type, so a bug-type ticket with no category is under
+*None*. An epic that draws its stories inside its own card stays when it or one
+of those stories matches. **Filed by** lists everyone who
 filed a card on the board, hidden cards included, each with the number of cards
 they filed, sorted A-Z. **Only**, **All** and **None** read as they do in
 **Types**, and **None** leaves the board blank with the count reading *0 of N*.
-A name nobody has a card for any more drops out of the choice. Neither is
+A name nobody has a card for any more drops out of the choice. None of the three is
 remembered between visits. **×** returns every filter to its default and is
 drawn only when one is set. On a phone the row folds everything past the search
 box behind **Filters**, a button at the right end of the search box's line. The
-section it opens holds the filters (**Assignee** and **Filed by** stay inline
+section it opens holds the filters (**Category**, **Assignee** and **Filed by** stay inline
 beside the others, and **×** is there), then Go to Work or Pause with its status,
 then the work queue, the flow view, the merge trains, the health strip's button and the view
 switch. While a filter is set the button is tinted and the count (*N of M*) is
@@ -406,7 +411,7 @@ section on a phone, where it spans the row), and it is drawn only while a filter
 is set and at least one card shows: a filter that shows no card, such as **Types**
 or **Filed by** at **None**, has nothing to open. It opens Search in the same tab
 with the filter written in the box as [HQL](hql#the-search-page), in the order
-**Project**, **Types**, the **Search** box, **Assignee**, **Filed by**,
+**Project**, **Types**, **Category**, the **Search** box, **Assignee**, **Filed by**,
 **Contributions**, then the Done column's fold, joined by "and". **Types** at All writes nothing; one type
 reads `type = bug` and several `type in (bug, task)`. A **Search** box holding
 one issue key some card carries or hangs under reads
@@ -414,7 +419,7 @@ one issue key some card carries or hangs under reads
 with terms that hold no letter or digit dropped. Names are quoted, **Project**
 and a key are not. A board that folds old Done cards writes
 `(closed is empty or closed >= -48h)`, so Search finds the same issues. The
-button's tooltip names what stays behind. **Contributions** at **Alone** reads
+button's tooltip names what stays behind. **Category** reads `category = bug`, and *None* reads `category = none`. **Contributions** at **Alone** reads
 `contribution is not empty` and at **Hidden** `contribution is empty`.
 
 One part of the filter stays behind, because Search cannot ask for it:
@@ -426,7 +431,7 @@ the person's own to-do lists can appear when **Types** is **All**, since HQL
 cannot leave them out; and HQL refuses a query over 1,000 characters, so a very
 long box shows Search's sentence about it instead of results. Back returns to the
 board with the whole filter as it was - the box, **Needs a person**,
-**Assignee** and **Filed by** included - kept on that history entry and nowhere
+**Category**, **Assignee** and **Filed by** included - kept on that history entry and nowhere
 else, so it is forgotten once the entry is.
 
 The **Project** picker is drawn only when Hatch has more than one project,
@@ -1061,7 +1066,7 @@ on a column never counts one. With the setting off, the board draws exactly as
 it always has.
 
 The filter bar finds a carried story through its epic. Searching a carried
-story's key or words from its title, the **Needs a person** switch and the Assignee filter
+story's key or words from its title, the **Needs a person** switch, and the Category and Assignee filters
 each draw the epic whose carried story matches. The Types and Project filters
 judge the epic itself. The story is never drawn as a card.
 

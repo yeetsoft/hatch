@@ -17,6 +17,7 @@ AttentionUnelectedDriversTests.cs 2
 AttentionWaitingOnARunnerTests.cs 2
 BallotAnswersInPlaceTests.cs 3
 BoardBacklogOnDemandTests.cs 1
+BoardCategoryTests.cs 2
 BoardDoneOnDemandTests.cs 1
 BoardDreamCloudTests.cs 11
 BoardEscapeBandingTests.cs 1

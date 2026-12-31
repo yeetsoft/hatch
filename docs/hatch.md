@@ -89,6 +89,8 @@ the next heading of the same level and stop.
   who may call each?
   - [What a split would move](#what-a-split-would-move) - What would move if an
     epic were split at its blocker?
+  - [What a split writes](#what-a-split-writes) - What does a split change, and
+    what does it leave alone?
 - [The battery](#the-battery) - How much Claude is left, and when does it
   come back?
 - [What is waiting on you](#what-is-waiting-on-you) - Has the loop stopped on
@@ -4401,7 +4403,7 @@ branch as it stands now. `Verdict` is one of four:
 |---|---|
 | `passed` | Every check on the sha has concluded and none failed. Nothing for an agent to do |
 | `failed` | Every check has concluded and at least one failed. `Failing` names each, with a link |
-| `pending` | Something is still queued or running. A runner waits for every check to conclude before calling the verdict `failed`, so one increment sees every failure at once instead of spending two — but `Failing` already names whatever has failed so far, so a check that fails while others still run is visible before the last one concludes |
+| `pending` | Something is still queued or running; a workflow run that has not started its jobs, such as one waiting its turn behind another run, counts as queued. A runner waits for every check to conclude before calling the verdict `failed`, so one increment sees every failure at once instead of spending two — but `Failing` already names whatever has failed so far, so a check that fails while others still run is visible before the last one concludes |
 | `none` | No check ran on the sha |
 
 A check run fails on `failure`, `timed_out` or `startup_failure`; a commit status
@@ -4500,8 +4502,8 @@ the same pair replaces the first.
 bug* button filed while it was failing (HA-95), until another story lets a
 person name one. Nullable, `SetNull` on the issue's own delete. It stays
 attached across new failing shas, because a fix that fails again is the same
-outage. It is let go in three cases, each writing a `trunk_fix_changed` event on
-the issue let go: a verdict for the pair reading `passed` (`why` `passed`, so the
+outage. It is let go in four cases, each writing a `trunk_fix_changed` event on
+the issue let go (the fourth, `quiet`, is [the sweep's](#when-no-runner-works-the-fix)): a verdict for the pair reading `passed` (`why` `passed`, so the
 next failure offers the button again); the issue moving to a deferred column
 (`deferred`, by whoever moved it); and a `failed` verdict for a sha first heard
 after the issue reached a terminal column — `ShaSince` later than the issue's
@@ -4510,8 +4512,18 @@ follows it is still building: a `pending` verdict never lets it go. A verdict
 lets go as actor `Hatch`. Filing the bug writes the same event on the bug, with
 `from` null and `why` `filed`, as the caller. A key's call that elects an issue in
 flight instead writes it on that issue with `why` `elected`
-([below](#the-trunk-build-that-fails)). A column whose flags are turned to
+([below](#the-trunk-build-that-fails)), and the board's sweep may let it go with `why` `quiet`
+([below](#when-no-runner-works-the-fix)). A column whose flags are turned to
 deferred afterwards does not let the trunk go.
+
+Four more columns keep what the name needs. `FixWhy` is why the issue was named
+(`filed`, `elected` or `ticked`) and `FixNamedAt` when; both are null where none
+is named, or where it was named before they were kept, and a fix with no reason
+counts as a person's. `ElectionClosed` is true once an elected issue was let go
+for want of a runner, so no other is elected for this outage; a `passed` verdict
+clears it. `FixQuietToldAt` is when the people who can act were last told that
+nobody works the named issue, so each quiet spell is told once. Naming and
+letting go set and clear `FixWhy`, `FixNamedAt` and `FixQuietToldAt` together.
 
 `OutageChecks` is every check name that has failed since `FailingSince`, a JSON
 array sorted ordinally: each failing verdict (`failed`, or `pending` with a
@@ -5934,7 +5946,7 @@ none for a set already there), `remanded` (`POST /issues/{key}/remand` shelved
 this issue into a [dream](#dream) - payload `{ dreamId, to, toId, root }`, the
 column named and numbered as `status_changed` does, `root` true on the issue
 the remand was made from; written on the root and on every descendant that
-moved, beside its `status_changed`), `claim_taken`, `claim_lapsed` (a take found a lease that
+moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut` and `second`, `from` and `to` the keys the work left and reached; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
 had already gone quiet past its terms and is taking it over — payload
 `{ from, heardAt }`, the previous holder and when it was last heard from,
 written immediately before the `claim_taken` for the runner taking over),
@@ -5952,7 +5964,7 @@ ticket — payload `{ runner, by }`),
 `{ verdict, playbookId }`, written on every call, a replace under the same claim
 included), `verdict_held` (the apply found a second consecutive fail and moved
 nothing - payload `{ verdict, playbookId }`, `verdict` always `fail`, written
-beside the `asked` for the question it posts), `merge_check_changed`, `build_check_changed`, `trunk_fix_changed` (the issue fixing a failing trunk changed - payload `{ trunk, repository, sha, from, to, why }`, `repository` the canonical remote, `from` and `to` issue keys or null, `why` one of `filed`, `elected`, `passed`, `closed-before-sha`, `deferred`, `ticked`, `unticked`, `replaced`; the issue named reads `from` null, the issue let go reads `to` null; the actor is the caller, or `Hatch` where a verdict let it go), `contribution_filed` (a runner recorded that the issue came from outside - payload `{ pullRequestUrl, headBranch, authorLogin, authorAssociation, originInstance, originProjectKey, originKey }`, each null where the record holds none; written once, by the write that creates the record), `pull_request_state_changed` (the
+beside the `asked` for the question it posts), `merge_check_changed`, `build_check_changed`, `trunk_fix_changed` (the issue fixing a failing trunk changed - payload `{ trunk, repository, sha, from, to, why }`, `repository` the canonical remote, `from` and `to` issue keys or null, `why` one of `filed`, `elected`, `passed`, `closed-before-sha`, `deferred`, `ticked`, `unticked`, `replaced`, `quiet` (an elected issue no runner worked for 30 minutes was let go); the issue named reads `from` null, the issue let go reads `to` null; the actor is the caller, or `Hatch` where a verdict or the sweep let it go), `contribution_filed` (a runner recorded that the issue came from outside - payload `{ pullRequestUrl, headBranch, authorLogin, authorAssociation, originInstance, originProjectKey, originKey }`, each null where the record holds none; written once, by the write that creates the record), `pull_request_state_changed` (the
 forge's last word on the recorded pull request - its merge state, its review
 decision, or the head sha they were read at - differs from what the board
 held, the first read counting; payload `{ from, to }`, each side `{ mergeState,
@@ -6539,7 +6551,7 @@ itself still goes through `IssuesController.CreateIssueAsync`'s internal,
 level-aware overload, so the bug's number, rank, column and `created` event
 are the ordinary ones and the level is set in the same save rather than a
 second write after. The same standing permission lets a key's call carry the fix on an
-issue already in flight instead of filing ([below](#the-issue-in-flight-that-carries-the-fix)):
+issue in review instead of filing ([below](#the-issue-in-flight-that-carries-the-fix)):
 it sets nothing on that issue - no level, no priority, no column - and only names it on the
 trunk build, with a comment and an event, so it takes nothing a person did not already
 approve. Reading the trunk builds themselves stays open to a key,
@@ -6682,6 +6694,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
 | `/issues/{key}/split` | GET | [What a split would move](#what-a-split-would-move). `?blocked=…&stays=…`, both repeatable; writes nothing |
+| `/issues/{key}/split` | POST | [What a split writes](#what-a-split-writes). A person only; `{ blocked, stays, questionId, question, title, stamp, notWaiting, whole }` |
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
 | `/issues/{key}/questions` | GET | `?open=false` for the answered ones too |
@@ -6753,7 +6766,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/build-check` | PUT | Keeps a runner's [build verdict](#build-check) for one repository. `{ remote, branch, sha, verdict, failing?, runner, pushedByIncrement? }`; answers with what it now holds. Refused, in a sentence, for a remote that does not canonicalise, an unknown verdict, no branch or sha, and `failed` with no failing checks; a link that is not `http(s)` is stored as null; `404` on an unknown key. The column is not checked. A verdict that repeats the stored one writes no event, and one that moves the row into failed-and-flagged marks the issue stalled with it |
 | `/trunk-builds` | PUT | Keeps a runner's [trunk build verdict](#trunk-build) for one repository's trunk. `{ remote, trunk, sha, verdict, failing?, runner }`; answers with what it now holds. The same refusals the build check's write takes, naming the trunk rather than the branch. No event and no question — there is no issue to write either on. `passed` lets an attached bug go |
 | `/trunk-builds` | GET | Every stored [trunk verdict](#trunk-build), ordered by canonical then trunk — what a runner's poll reads once a poll, since a trunk carries no issue for the verdict to ride in on |
-| `/trunk-builds/{id}/bug` | POST | No class-level `RequireRole`, the way expedite is cut, but the method itself accepts a key, and is gated again at runtime, since the attribute cannot vary by project — see [the one edge that is deliberately cut](#the-one-edge-that-is-deliberately-cut). Files the bug a failing trunk's *File a bug* button asks for (HA-95), in the project that binds the repository (lowest project id first, else the lowest-id project that binds it at all) — see [what is waiting on you](#what-is-waiting-on-you). A person's own call is unchanged: expedited, no pre-approval, the board's first column, each overridable in the body. **A key's priority, pre-approval level and column come from the project instead, never from the body** — its own `AutoHealBugPriority`, `AutoHealBugPreApproval` and `AutoHealBugStatusId`, written only through the owner-only `PUT .../landing`. `409` once the row is no longer failing; `400` naming the Projects page when no project binds it, or when a key's project has auto-filing off; a second call answers the bug already filed rather than filing another. **A key's call elects first**: where a pre-approved issue in flight in the same project can carry the fix (see [the trunk build that fails](#the-trunk-build-that-fails)) the route files nothing, names that issue on the trunk build, comments on it and answers it with `trunkFixWhy` `elected`; otherwise it files as above and answers `trunkFixWhy` `filed`. A person's call never elects |
+| `/trunk-builds/{id}/bug` | POST | No class-level `RequireRole`, the way expedite is cut, but the method itself accepts a key, and is gated again at runtime, since the attribute cannot vary by project — see [the one edge that is deliberately cut](#the-one-edge-that-is-deliberately-cut). Files the bug a failing trunk's *File a bug* button asks for (HA-95), in the project that binds the repository (lowest project id first, else the lowest-id project that binds it at all) — see [what is waiting on you](#what-is-waiting-on-you). A person's own call is unchanged: expedited, no pre-approval, the board's first column, each overridable in the body. **A key's priority, pre-approval level and column come from the project instead, never from the body** — its own `AutoHealBugPriority`, `AutoHealBugPreApproval` and `AutoHealBugStatusId`, written only through the owner-only `PUT .../landing`. `409` once the row is no longer failing; `400` naming the Projects page when no project binds it, or when a key's project has auto-filing off; a second call answers the bug already filed rather than filing another. **A key's call elects first**: where a pre-approved issue in review in the same project, whose own build fails every check the trunk fails, can carry the fix (see [the trunk build that fails](#the-trunk-build-that-fails)) the route files nothing, names that issue on the trunk build, comments on it and answers it with `trunkFixWhy` `elected`; otherwise it files as above and answers `trunkFixWhy` `filed`. A person's call never elects |
 | `/playbook-files` | GET | Every stored [playbook file](#playbook-file), ordered by canonical then trunk, with the path itself alongside them — what the Playbooks page reads once a load, and what a runner's poll reads once a poll to know whether it has already put this sha |
 | `/playbook-files` | PUT | Keeps a runner's [playbook file](#playbook-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Hashes and parses the content itself rather than trusting a client-sent verdict. The same refusals the trunk build's write takes, naming the trunk, plus content that is not valid base64 or over the parser's own size limit. No event and no question — there is no issue to write either on |
 | `/dependency-files` | GET | Every stored [dependency file](#dependency-file), ordered by canonical then trunk, with the path itself alongside them, each entry's id resolved to its current label |
@@ -6874,6 +6887,55 @@ deferred.
 A `400` names a `blocked` or `stays` key that is not under the split ticket (a
 hidden one reads the same), a `blocked` one that is not open, or one named in
 both.
+
+### What a split writes
+
+`POST /api/issues/{key}/split` makes the split the read shows, in one transaction.
+It is a person's: a key is `403`. The body is the read's `blocked` and `stays`,
+the `stamp` the person saw, and one question: `questionId` (an open question on the
+split ticket or on a ticket that moves) or `question` (words). `title`,
+`notWaiting` and `whole` are optional.
+
+The project row is locked first, so two splits of one epic queue. The plan is read
+again under the lock: a `stamp` that differs, or a named ticket that has since
+moved, is a `409` and nothing is written, as is a plan with a `refusal`. Then:
+
+- **The new epic** is filed in the same project, under the same parent, of the same
+  type and in the same column, filed from the split ticket, at the bottom of the
+  column. It copies the settings the tickets below inherit and the limits on the
+  original, each with who set it, and is set to Paused.
+- **A moved ticket** changes only its parent, to the new epic or to the second half
+  of a story cut in two. A priority of its own goes back to inherit, so the pause
+  reaches it; one already Paused stays. What it waits on is unchanged.
+- **A story cut in two** gets a second story under the new epic, copied the same
+  way. It waits on what the story waits on, and on the story itself where the
+  story shares one branch and a moved task has begun.
+- **The question** on the split ticket is set aside and asked again on the new
+  epic; on a ticket that moves it stays and the new epic points at it; words are
+  a new question on the new epic. The new epic points at it with
+  `WaitsForQuestionId`.
+- **Waiting.** The new epic waits on whatever the split ticket still waits on, and
+  whatever waited on the split ticket waits on both, less the `notWaiting` ones. A
+  ticket elsewhere that waits on a moved ticket gets one comment naming what it
+  waits for and the question.
+- **Texts.** The split ticket's Specification gains a `## Split off` section: the
+  date, the question, the new epic and the tickets that moved. The new epic's opens
+  with what it waits for and its tickets, then the original's text under
+  `## From KEY` (its description where it has no Specification). The board writes
+  both, so neither reads as a person's edit, and no description changes.
+- **History.** A `split_off` event, with the actor, on the split ticket, the new
+  epic, every moved ticket and each story cut and its second half. The payload is
+  `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut` and
+  `second`, and `from` and `to` the keys of the ticket the work left and the one it
+  reached. (`split` is a to-do cut in two, and is another thing.)
+
+With `whole: true`, allowed only where the plan says `whole`, nothing is made: the
+split ticket itself is paused and points at the question.
+
+Before it commits, every ticket that moved, and each new one, is read again as the
+dispatcher reads it. One that does not read as paused rolls everything back, with a
+`409` naming it. The answer is a `SplitResultDto`: `{ key, newKey, title, moved,
+second, questionId, whole }`.
 
 ## The battery
 
@@ -7352,39 +7414,78 @@ it (`TrunkFixElection`). The first candidate is elected: it is named on the
 trunk build (`trunkFixWhy` `elected` in the answer, `why` `elected` on the
 `trunk_fix_changed` event), one comment by the key says that it carries the fix
 and no bug was filed — naming the trunk, the short sha and the failing checks,
-and saying the fix is wanted first — and nothing is created. A call that finds
-no candidate files the bug as above. **A person's press never elects**: it
-files, whatever stands in flight. **A project that lands on the trunk never
-elects** either, since its work has no pull request to ride; it files.
-Auto-filing off still refuses a key, with the same sentence, before any of
-this.
+and saying the fix is wanted first and that the board takes it back if no runner
+works it ([below](#when-no-runner-works-the-fix)) — and nothing is created. A call
+that finds no candidate files the bug as above. **A person's press never
+elects**: it files, whatever stands in flight. **A project that lands on the trunk
+never elects** either, since its work has no pull request to ride; it files.
+**Once an elected issue has been let go for want of a runner, the trunk elects
+no other** until a build passes (`ElectionClosed` on the trunk build), so the
+call files. Auto-filing off still refuses a key, with the same sentence, before
+any of this.
 
 An issue is a candidate when all of these hold:
 
 - It is in the project the bug would be filed in, and is a story, a bug, a task, or a work ticket with no children (one with a child,
   visible to the caller or not, is never a candidate).
-- It stands in the review column, or in a code column — board order from where
-  code is written up to, not including, review.
-- It is not held, has no person assigned (a key assigned is a runner and does
+- It stands in the review column. **An issue in a code column is never chosen**:
+  nothing says a runner is working it, and the first time one was chosen, it was
+  a story waiting on a person, and five pull requests waited behind it.
+- It is not held, **is not stalled**, has no person assigned (a key assigned is a runner and does
   not block), is not waiting on a future ready date, and is not a stopgap with
   no cause linked.
 - Its effective pre-approval is `preapproved` or higher, its priority is not
   paused, it is not human work or dangerous, and it has no open question — each
   read through its ancestors, as the loop reads it. A task that rides its
   story's one pull request is passed over: its fix lands on the story's.
-- Where it is in review, [the review judge](#checking-the-branches-in-review)
-  says a session will work it: its branch conflicts, or its build failed. That
-  session carries the fix. A clean, green row is not a candidate, and nor is a
-  row the judge folds for another reason (its build still running or unread,
-  no branch, no code) — the conservative reading, since nothing is coming to
+- [The review judge](#checking-the-branches-in-review) says a session will work
+  its build: its branch merges cleanly and **its own build, on the branch's tip,
+  failed every check the trunk fails** (it may fail more). A branch that only
+  conflicts is not a candidate, since mending the conflict mends nothing on the
+  trunk; nor is a build that fails other checks, a clean, green row, or a row
+  the judge folds for another reason (its build still running or unread, no
+  branch, no code) — the conservative reading, since nothing is coming to
   work it.
 
-Review rows come first, then code columns left to right; inside a column, rank
-order, then id. An issue elected in a code column carries the fix only when its
-own pull request merges, and its comment says so. The poll prints
+Candidates come in rank order, then id. The poll prints
 `hatch: main build on 1a2b3c4 failed (api) - AER-12 carries the fix`, or
 `- filed AER-99` as before; a runner built before the field reads the older
 words for either.
+
+#### When no runner works the fix
+
+The board checks every failing trunk that names a fix once a minute
+(`TrunkFixSweepJob`). A fix is **quiet** when nobody has worked it for 30
+minutes, counted from the latest of when it was named, its last heartbeat, and
+the last claim taken or let go on it or a child of it. The claim events count
+because letting a claim go clears the heartbeat.
+
+A fix is never quiet while it is moving (`TrunkFixWork`): a runner holds it or a
+child of it; a person is assigned, or it is human work; it is finished or past
+review; or it is in review and its build or its checks are still to be read, its
+build is running, or it only waits to be merged.
+
+The trunk build keeps why the issue was named (`FixWhy`: `filed`,
+`elected` or `ticked`) and when (`FixNamedAt`); a fix named before they were kept
+counts as a person's, and reads its quiet from when the trunk began failing.
+
+- **An elected issue is let go.** The board writes `trunk_fix_changed` on it with
+  `why` `quiet`, as actor `Hatch`, closes the election for this outage, comments on
+  the issue to say so and files the bug in its place, the way a key's call does,
+  from the project's auto-heal settings and as `Hatch`. The bug is named with `why`
+  `filed`. Where the project has since turned auto-filing off, nothing is filed
+  and the comment says so; the next key's call is refused as it is whenever
+  auto-filing is off.
+- **A bug filed for the trunk, or an issue a person named (`ticked`), is never
+  let go by the clock.** It is the board's own bug, or a person's call. When no
+  runner has worked it for 30 minutes the people who can act are told, once for
+  each quiet spell: a problem message in the rooms that carry the project's
+  problems, and a comment by `Hatch` on the issue saying the board does not let
+  it go and a person has to move it or name another. A runner working it again
+  and going quiet again is a new spell.
+
+The election stays closed until a build on the trunk passes, which also clears the
+name's reason, time and notice.
 
 #### The model and effort a trunk bug runs on
 
@@ -10131,6 +10232,14 @@ and the queue says "pre-approved on AER-1, not honoured in OPS - its setter has
 no say there, so a person moves it". Runner tags, a dangerous reason, omitted
 runners, the epic's story limit and the local-model level still cross.
 
+**A [work ticket](#issue) is read by its shape, on every pass.** With something
+filed under it — any child, in any column — it is an epic wherever these kinds
+say epic. With nothing under it, it is a story wherever they say story. The
+shape is never stored, so a ticket that gains its first child is run as a parent
+from the next pass. The kinds keep their names, `epic` and `under`, since they
+are stored on events. A playbook row still matches on the ticket's own type,
+`work`.
+
 1. **express** — an issue that is [express](#pre-approval) and stands in a column
    marked [`ExpressSkips`](#status), with no unanswered question, and that is
    not a [stopgap](#stopgap) with no cause issue - that one waits for a
@@ -10164,7 +10273,8 @@ runners, the epic's story limit and the local-model level still cross.
    and none of whose own [dependencies](#dependency) is unmet, which folds the
    pull instead (HA-1017). Out of the column that feeds the implementation
    column (`Columns.SendBack`) it carries a child only when the parent is not a
-   type that runs children (a task under a story, not a story under an epic)
+   type that runs children (a task under a story, not a story under an epic or
+   a work ticket)
    and the child is not over the `BriefLimit` the implementation column's
    playbook would send it back on; either is analysed instead, so the
    sendback hop never carries a pulled child straight back (AR-52). A
@@ -10582,6 +10692,13 @@ re-deriving either here.
 Setting a board up so this whole path runs for one epic, start to finish,
 with nobody pressing anything but the one drag nothing skips, is [its own
 walkthrough](#a-night-mode-board).
+
+**A work ticket with children runs the same way.** It is carried in, carries
+what is under it, waits for its children and closes as an epic does, at any
+depth. Its own sentences are two: *"a work ticket is verified once its children
+are"*, and, on a ticket filed under one that is not running, *"its parent is not
+running, so nothing pulls it in"*. It counts in no WIP slice yet. One with no
+children is moved as a story is.
 
 ### Running a pass
 
@@ -11167,7 +11284,11 @@ behind it while the others merge — `WorkControllerTests`'
 
 A project's driver also reads its finished CI runs for the
 `Passed on the second try` mark and reports what it finds
-([Second try](#second-try)).
+([Second try](#second-try)), and for a `Nightly run failed` mark, which it
+turns into the project's one bug a failing run's name - filing it, or
+commenting on it where one is already open - in the same look, with no extra
+call to the forge
+([A nightly run that fails](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#a-nightly-run-that-fails)).
 
 A runner's key calling `/api/work/review` or reporting a merge does not make that
 runner live: only its own beats do - see [Runners on the
@@ -12157,7 +12278,9 @@ epic is never itself the thing being implemented. It names how many of the
 epic's counted children are still open — `{n} of its {m} children {is/are} not
 done`, `its only child is not done` for exactly one, or `nothing is filed under
 it` for none at all — each closing with "an epic is verified once its stories
-are".
+are". A [work ticket](#issue) with children is held by the same rule, and its
+sentences close with "a work ticket is verified once its children are". One
+with no children is held by the generic fold, as a story is.
 
 **An ambition's own pass has its own five sentences, from `FamilyGate.PassFold`.**
 Where fewer epics are open than the ambition's own limit allows, it is clear;

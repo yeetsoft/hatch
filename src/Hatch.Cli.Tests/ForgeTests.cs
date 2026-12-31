@@ -23,7 +23,10 @@ public sealed class ForgeTests
     }
 
     private static string Workflows(params (long Suite, long Workflow)[] runs) =>
-        string.Join("\n", runs.Select(r => $$"""{"suite":{{r.Suite}},"workflow":{{r.Workflow}}}"""));
+        Workflows(runs.Select(r => (r.Suite, r.Workflow, "completed")).ToArray());
+
+    private static string Workflows(params (long Suite, long Workflow, string Status)[] runs) =>
+        string.Join("\n", runs.Select(r => $$"""{"suite":{{r.Suite}},"workflow":{{r.Workflow}},"status":"{{r.Status}}"}"""));
 
     // A workflow run with the event that started it; a null event writes none, as an older answer does.
     private static string WorkflowsOn(params (long Suite, long Workflow, string? Event)[] runs) =>
@@ -334,6 +337,41 @@ public sealed class ForgeTests
                   RunIn("build", "completed", "success", 2, 11, 5, "2026-01-01T10:30:00Z")),
             "", Workflows((10, 100), (11, 100)));
 
+        Assert.Equal(BuildVerdicts.Passed, read.Verdict);
+    }
+
+    [Theory]
+    [InlineData("pending")]
+    [InlineData("queued")]
+    [InlineData("requested")]
+    [InlineData("waiting")]
+    public void A_run_waiting_its_turn_with_no_check_run_reads_pending_and_not_none(string status)
+    {
+        var read = GhForge.Classify("", "", Workflows((10, 100, status)));
+
+        Assert.Equal(BuildVerdicts.Pending, read.Verdict);
+    }
+
+    [Fact]
+    public void A_waiting_run_beside_another_workflows_passed_check_runs_reads_pending_and_not_passed()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("build", "completed", "success", 1, 20, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("deploy", "completed", "success", 2, 20, 5, "2026-01-01T10:01:00Z")),
+            "", Workflows((20, 200, "completed"), (10, 100, "pending")));
+
+        Assert.Equal(BuildVerdicts.Pending, read.Verdict);
+        Assert.Empty(read.Failing);
+    }
+
+    [Fact]
+    public void A_run_that_ended_cancelled_with_no_check_run_reads_as_it_did()
+    {
+        Assert.Equal(BuildVerdicts.None, GhForge.Classify("", "", Workflows((10, 100, "completed"))).Verdict);
+
+        var read = GhForge.Classify(
+            RunIn("build", "completed", "success", 1, 20, 5, "2026-01-01T10:00:00Z"),
+            "", Workflows((20, 200, "completed"), (10, 100, "completed")));
         Assert.Equal(BuildVerdicts.Passed, read.Verdict);
     }
 
@@ -1947,7 +1985,7 @@ public sealed class ForgeTests
     }
 
     [Fact]
-    public async Task Marks_are_the_messages_titled_exactly_passed_on_the_second_try_of_the_checks_that_have_annotations()
+    public async Task Marks_are_the_messages_titled_exactly_passed_on_the_second_try_or_nightly_run_failed_of_the_checks_that_have_annotations()
     {
         var runs = new Runs
         {
@@ -1956,6 +1994,8 @@ public sealed class ForgeTests
                 : new GhForge.Ran(0,
                     "{\"title\":\"Passed on the second try\",\"message\":\"A.B.Case\\nit broke\"}\n"
                     + "{\"title\":\"Passed on the second try (again)\",\"message\":\"nope\"}\n"
+                    + "{\"title\":\"Nightly run failed\",\"message\":\"Runner image\\nit broke\"}\n"
+                    + "{\"title\":\"Nightly run failed (x)\",\"message\":\"nope\"}\n"
                     + "{\"title\":null,\"message\":\"untitled\"}\n", ""),
         };
 
@@ -1963,6 +2003,7 @@ public sealed class ForgeTests
 
         Assert.Null(answer.Why);
         Assert.Equal(["A.B.Case\nit broke"], answer.Messages);
+        Assert.Equal(["Runner image\nit broke"], answer.Nightly);
 
         Assert.Equal(2, runs.Calls.Count);
         var suites = runs.Calls[0].Args;
