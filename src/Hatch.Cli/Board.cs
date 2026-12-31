@@ -861,10 +861,10 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
 
     public Task<CommentDto?> AskAsync(
         string key, string body, IReadOnlyList<QuestionOptionDto> options, CancellationToken ct,
-        string? undo = null) =>
+        string? undo = null, string? reason = null) =>
         Client.PostAsync<CommentDto>(
             $"/api/issues/{key}/comments",
-            new CommentCreateRequest(body, Kind: "question", Options: options.Count > 0 ? options : null, Undo: undo),
+            new CommentCreateRequest(body, Kind: "question", Options: options.Count > 0 ? options : null, Undo: undo, Reason: reason),
             ct);
 
     /// <summary>A check session's own verdict on the issue it was looking at - see <see cref="VerdictCreateRequest"/>. The endpoint answers 204, so there is nothing to read back.</summary>

@@ -1634,7 +1634,7 @@ hatch one-pr AER-5                whether the story's tasks share its branch and
 hatch one-pr AER-5 on             ...turn it on for this story (or off, or inherit)
 hatch dangerous AER-12 "why"      flag it: running its work could destabilise a machine
 hatch dangerous AER-12 --clear    ...clear the flag
-hatch ask AER-12 "how should retries be scoped?"     --recommend "Per-node: one budget per node, so a slow node cannot starve"     --option "Global: one budget for the drain, simpler to reason about"
+hatch ask AER-12 "how should retries be scoped?" --reason user-sees     --recommend "Per-node: one budget per node, so a slow node cannot starve"     --option "Global: one budget for the drain, simpler to reason about"
 hatch verdict AER-12 pass|fail ["findings"]
 hatch answer                      answer the open questions, one at a time, here
 hatch api GET /api/issues?statusId=2
@@ -1646,7 +1646,9 @@ hatch api PATCH /api/issues/AER-12 '{"dueAt":"2026-10-01"}'
 
 `hatch ask` is for a choice between things you can name: each `--option`
 becomes something the operator presses, and `--recommend` is the one you would
-take. One question a call, so each can be answered on its own, and then stop:
+take. `--reason` says why the decision is a person's, one of `user-sees`, `money`,
+`privacy-law`, `hard-to-undo` or `person-only`, and the command refuses to ask without
+one. One question a call, so each can be answered on its own, and then stop:
 an open question blocks the ticket from being dispatched at all, and the open
 tickets beneath it with it, bar an ambition's, which holds only what beneath it
 is flagged dangerous (see [questions and decisions](questions-and-decisions)).

@@ -16314,10 +16314,15 @@ side. The rule is: do not guess, and do not quietly take whichever branch is
 cheapest to build. Ask on the ticket, **name the choices**, and stop.
 
 ```
-hatch ask AER-12 "How should drain retries be scoped?" \
+hatch ask AER-12 "How should drain retries be scoped?" --reason user-sees \
     --recommend "Per-node: one budget each, so a slow node cannot starve the rest" \
     --option   "Global: one budget for the drain, simpler to reason about"
 ```
+
+`--reason` is always needed, and is one of `user-sees` (a user sees it or agrees to
+it), `money`, `privacy-law`, `hard-to-undo` (once merged) or `person-only` (a device
+check, a secret, shelving a ticket). If none fits, the decision is yours: take the
+option you would recommend and say which and why in your comment.
 
 The body is the question alone, in a sentence; the tradeoffs go inside the
 options they belong to; and `--recommend` marks the one the asker would take, of

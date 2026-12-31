@@ -1982,7 +1982,7 @@ issue's to fix; see [*The trunk is failing*](what-a-session-is-told#the-trunk-is
 ```
 hatch ask AER-12 "the question" [--option "Label: what it means"]...
                                 [--recommend "Label: what it means"]
-                                [--undo easy|hard] [--chore]
+                                --reason <why> [--undo easy|hard] [--chore]
                                 [--fallback "Label: what it means"]
                                 [--picture <image id or link>]
 ```
@@ -2000,6 +2000,15 @@ on an ambition holds only what beneath it is flagged dangerous).
   the answer's own text.
 - `--recommend "Label: what it means"` is the one you would take, in the same
   form. There may be one of these.
+- `--reason <why>` says why the decision is a person's, and every ask needs one.
+  It is one of five: `user-sees` (a user sees it or agrees to it), `money` (it
+  costs money), `privacy-law` (it touches privacy or the law), `hard-to-undo` (it
+  is hard to undo once merged) or `person-only` (only a person can do it, such as
+  a device check, a secret, or shelving a ticket). The word is trimmed and
+  lower-cased. With none, or any other word, the command is refused with the five
+  and this sentence: if none fits, the decision is yours, so take the option you
+  would recommend and say which and why in your comment. Nothing is sent. The
+  command does not judge whether the reason is true.
 - `--undo easy|hard` says how hard the recommendation is to undo. `easy` is one
   a person could reverse in one change, with nothing outside the repository
   touched; `hard` is anything else. Any other word is refused.
@@ -2019,7 +2028,7 @@ on an ambition holds only what beneath it is flagged dangerous).
   sent. The server checks the picture itself: see [the comment
   route](api-reference#the-thread).
 
-Each of the three is optional. A question asked without them is accepted and
+`--reason` is the exception: it is always needed. Of the other three, each is optional. A question asked without them is accepted and
 reads as nothing said, which the board treats as never settling on its own.
 Each refusal is one sentence with the usage, and nothing is sent.
 
