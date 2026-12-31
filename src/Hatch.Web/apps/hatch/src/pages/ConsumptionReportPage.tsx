@@ -14,6 +14,7 @@ import {
   TYPE,
   capWords,
   consumptionCsvHref,
+  describeCategory,
   emptiness,
   humanDuration,
   readSearch,
@@ -30,7 +31,9 @@ import {
   type ConsumptionFilterQuery,
   type ConsumptionType,
 } from '../lib/consumptionReport';
+import type { Category } from '../lib/category';
 import type { SpendMeasure } from '../lib/leaderboard';
+import { CATEGORY_OPTIONS, resolveCategory, withCategory } from '../lib/reportCategory';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { noProjectWords, reportProjects, withProjects } from '../lib/timeline';
 import { useLoaded } from '../lib/useLoaded';
@@ -274,6 +277,7 @@ function ConsumptionReportReader({ keys }: { keys: string[] }) {
       from,
       to,
       type: resolveType(query),
+      category: resolveCategory(query),
       sort: resolveSort(query),
       limit: TABLE_LIMIT,
       offsetMinutes,
@@ -304,6 +308,7 @@ function ConsumptionReportReader({ keys }: { keys: string[] }) {
 
   const { offered, chosen, narrowed } = reportProjects(params, data.projects, keys);
   const type = resolveType(params);
+  const category = resolveCategory(params);
   const sort = resolveSort(params);
   const columns = boardColumns(statuses ?? []);
   const statusId = resolveStatusId(params);
@@ -318,6 +323,7 @@ function ConsumptionReportReader({ keys }: { keys: string[] }) {
     from,
     to,
     type,
+    category,
     sort,
     offsetMinutes,
     statusId: statusId ? [statusId] : undefined,
@@ -328,7 +334,7 @@ function ConsumptionReportReader({ keys }: { keys: string[] }) {
     <div className="hatch-page">
       <PageHeader
         title="Consumption"
-        description={REPORT_ANSWERS}
+        description={category === null ? REPORT_ANSWERS : `${REPORT_ANSWERS} ${describeCategory(category)}`}
         className="hatch-timeline-header"
         actions={
           <>
@@ -356,6 +362,15 @@ function ConsumptionReportReader({ keys }: { keys: string[] }) {
                   setParams(withType(params, resolveType(new URLSearchParams({ [TYPE]: value }))), {
                     replace: true,
                   })
+                }
+              />
+              <Facet
+                label="Category"
+                lit={category !== null}
+                value={category ?? ''}
+                options={CATEGORY_OPTIONS}
+                onChange={(value) =>
+                  setParams(withCategory(params, value === '' ? null : (value as Category)), { replace: true })
                 }
               />
               <Facet

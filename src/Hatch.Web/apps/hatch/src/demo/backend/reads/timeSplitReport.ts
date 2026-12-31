@@ -16,6 +16,7 @@ import { numbersOf } from '../filters';
 import { wipSection } from '../../sample/project';
 import { get, json, type Route } from '../router';
 import type { DemoState } from '../state';
+import { categoryAsked, inCategory } from './categoryFilter';
 import { chainOf, pausedStretches } from './boardHealth';
 import { columnsOf } from './columns';
 import { childIndexOf } from './rollup';
@@ -151,13 +152,14 @@ function timeSplitOf(state: DemoState, query: URLSearchParams): TimeSplit {
 
   const asked = numbersOf(query, 'projectId');
   const type = query.get('type');
+  const category = categoryAsked(query);
   const ordered = [state.project]
     .filter((project) => asked.length === 0 || asked.includes(project.id))
     .sort((a, b) => a.key.localeCompare(b.key));
 
   const parents = new Set(childIndexOf(state).keys());
   const finished = state.issues
-    .filter((issue) => !parents.has(issue.key) && (type === null || type === '' || issue.type === type))
+    .filter((issue) => !parents.has(issue.key) && (type === null || type === '' || issue.type === type) && inCategory(issue, category))
     .flatMap((issue) => {
       const found = finishedIn(state, issue, start, end);
       return found === null ? [] : [found];

@@ -4,6 +4,7 @@
 import type { Issue, WorkLogEntry, WorkLogTotals } from '../../../types';
 import { isUnder, numbersOf } from '../filters';
 import type { RouteContext } from '../router';
+import { categoryAsked, inCategory } from './categoryFilter';
 import type { DemoState } from '../state';
 
 const DAY = 86_400_000;
@@ -60,9 +61,11 @@ export function filteredSessions(ctx: RouteContext): LoggedSession[] {
   const ancestorKey = query.get('ancestorKey');
   const projectIds = numbersOf(query, 'projectId');
   const outcome = query.get('outcome');
+  const category = categoryAsked(query);
   return allSessions(state).filter(({ entry, issue }) => {
     if (ancestorKey !== null && issue.key !== ancestorKey && !isUnder(state, issue, ancestorKey)) return false;
     if (projectIds.length > 0 && !projectIds.includes(issue.projectId)) return false;
+    if (!inCategory(issue, category)) return false;
     if (outcome !== null && outcome !== '' && (outcome === 'none' ? entry.outcome !== null : entry.outcome !== outcome)) return false;
     return true;
   });
