@@ -349,7 +349,11 @@
    caught halfway, as the word goes, would be measured as what the bar needs
    (lib/useBarMeter.ts). */
 .hatch-topbar .hatch-topbar-new {
-  transition-property: color, background-color, border-color, box-shadow, filter;
+  transition:
+    color var(--transition),
+    background-color var(--transition),
+    border-color var(--transition),
+    box-shadow var(--transition);
 }
 
 /* The plus alone: a square at the bar's facet height, and 44px under a finger. */
