@@ -6137,6 +6137,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
 
+                    b.Property<bool>("ElectionClosed")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset?>("EndedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -6155,6 +6158,16 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<long?>("FixIssueId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("FixNamedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("FixQuietToldAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FixWhy")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("OutageChecks")
                         .HasColumnType("jsonb");
