@@ -131,6 +131,22 @@ internal static class TimeSplitRead
         // Every instant is read to the whole second, so the read begins on one.
         var begin = first.AddTicks(-(first.Ticks % TimeSpan.TicksPerSecond));
 
+        // Parked time is charged to none. A finished ticket's pauses are asked for, and - where its project has
+        // a decisions limit - every issue's of that project, since a parked one owes nothing against the limit.
+        var limited = projects.Where(p => p.Limit is not null).Select(p => p.Id).ToHashSet();
+        var counted = finished
+            .Select(id => rowOf.TryGetValue(id, out var issue) ? issue.Row.ProjectId : 0)
+            .Where(limited.Contains)
+            .ToHashSet();
+        var pausable = finished
+            .Concat(rows.Where(i => counted.Contains(i.Row.ProjectId)).Select(i => i.Row.Id))
+            .Distinct()
+            .ToList();
+        var pauses = (await PauseTrail.StretchesAsync(db, tree, pausable, begin, to, ct))
+            .ToDictionary(
+                p => p.Key,
+                p => (IReadOnlyList<TimeSplitReport.Pause>)p.Value.Select(s => new TimeSplitReport.Pause(s.From, s.To)).ToList());
+
         var moveRows = (await BoardHealthTrail.ReadAsync(db, [EfHatchIssueEvent.StatusChanged], begin, null, null, ct, everyProject: true))
             .Concat(history)
             .GroupBy(e => e.Id).Select(g => g.First())
@@ -227,7 +243,7 @@ internal static class TimeSplitRead
 
         return TimeSplitReport.Fold(
             rows, statuses, moveRows, humanWork, holds, levelChanges, leveled, dangerous, claims, dependencies,
-            readyChanges, builds, preApprovals, records, wip, projects, from, to, projectIds, type);
+            readyChanges, builds, preApprovals, records, wip, projects, from, to, projectIds, type, pauses);
     }
 
     /// <summary>The title of each ticket in <paramref name="result"/>, by issue id: one read.</summary>

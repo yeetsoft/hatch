@@ -245,7 +245,8 @@ week it finished, as it does in the time split report, **Where the time went**. 
 row shows:
 
 - **Hours waited**, with a bar: the hours that week's finished tickets had waited on
-  a person.
+  a person. Time a ticket was parked - paused, outside a deferred column - is not
+  counted.
 - **Finished**: how many tickets finished.
 - **Waited**: how many of them waited on a person at all.
 - **Share of time**: how much of those tickets' time was waiting on a person.
