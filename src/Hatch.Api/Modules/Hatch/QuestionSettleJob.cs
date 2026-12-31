@@ -117,8 +117,8 @@ public class QuestionSettleJob(
                 && (c.Level == null || c.Level == QuestionLevels.HoldName)
                 && c.CreatedAt <= earliest
                 && projectIds.Contains(c.Issue!.ProjectId)
-                && !c.Issue.Status!.IsTerminal && !c.Issue.Status.IsDeferred
-                && !db.Comments.Any(a => a.AnswersId == c.Id))
+                && !c.Issue.Status!.IsTerminal && !c.Issue.Status.IsDeferred)
+            .StillOpen(db.Comments)
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
             .Select(c => new { c.Id, c.CreatedAt, c.Issue!.ProjectId })
             .ToListAsync(ct);
@@ -230,8 +230,8 @@ public class QuestionSettleJob(
                 && c.Undo != null
                 && (c.Level == null || c.Level == QuestionLevels.HoldName)
                 && projectIds.Contains(c.Issue!.ProjectId)
-                && !c.Issue.Status!.IsTerminal && !c.Issue.Status.IsDeferred
-                && !db.Comments.Any(a => a.AnswersId == c.Id))
+                && !c.Issue.Status!.IsTerminal && !c.Issue.Status.IsDeferred)
+            .StillOpen(db.Comments)
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
             .Select(c => c.Id)
             .ToListAsync(ct);

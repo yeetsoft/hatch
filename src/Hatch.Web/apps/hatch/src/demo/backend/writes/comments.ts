@@ -36,6 +36,7 @@ export const routes: Route[] = [
         level: null,
         answeredAfter: false,
         authorKind: 'person',
+        askedAgain: null,
       };
       state.comments[issue.key] = [...(state.comments[issue.key] ?? []), comment];
       addEvent(state, issue.key, 'commented', null, now);

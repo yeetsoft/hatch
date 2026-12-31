@@ -79,8 +79,9 @@ public class IssuePassesController(HatchContext db) : ControllerBase
             : await db.Comments.AsNoTracking()
                 .Where(c => c.IssueId == issue.Id && c.CreatedAt >= earliest && c.CreatedAt <= latest)
                 .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
-                .Select(c => new { c.Id, c.Author, c.Body, c.Kind, c.AnswersId, c.Options, c.Level, c.CreatedAt, c.DeliveredAt, c.DeliveredTo, c.AuthorKind, c.SentAt, c.SentBy })
+                .Select(c => new { c.Id, c.Author, c.Body, c.Kind, c.AnswersId, c.Options, c.Level, c.CreatedAt, c.DeliveredAt, c.DeliveredTo, c.AuthorKind, c.SentAt, c.SentBy, c.AskedAgainId })
                 .ToListAsync(ct);
+        var elsewhere = await QuestionAskedAgain.ReadAsync(db, comments.Select(c => c.AskedAgainId), ct);
 
         var result = new List<AmbitionPassDto>();
         for (var i = 0; i < raw.Count; i++)
@@ -103,7 +104,8 @@ public class IssuePassesController(HatchContext db) : ControllerBase
             var commentDtos = comments
                 .Where(c => c.CreatedAt >= entry.StartedAt && c.CreatedAt <= entry.EndedAt)
                 .Select(c => new CommentDto(c.Id, c.Author, c.Body, c.Kind, c.AnswersId, Questions.ReadOptions(c.Options), c.CreatedAt, c.DeliveredAt, c.DeliveredTo,
-                    c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind, SentAt: c.SentAt, SentBy: c.SentBy))
+                    c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind, SentAt: c.SentAt, SentBy: c.SentBy,
+                    AskedAgain: c.AskedAgainId is { } newer ? elsewhere[newer] : null))
                 .ToList();
 
             result.Add(new AmbitionPassDto(

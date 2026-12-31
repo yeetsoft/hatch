@@ -74,7 +74,8 @@ internal static class QuestionTrail
                 lapseAt[questionId] = e.At;
         }
 
-        var askedQuery = allComments.AsNoTracking().Where(c => c.Kind == EfHatchComment.Question);
+        // One set aside was never decided and is owed by nobody: the question asked in its place is what counts.
+        var askedQuery = allComments.AsNoTracking().Where(c => c.Kind == EfHatchComment.Question && c.AskedAgainId == null);
         if (to is { } askedBefore) askedQuery = askedQuery.Where(c => c.CreatedAt < askedBefore);
         if (from is { } answeredFrom)
             askedQuery = askedQuery.Where(c => !allComments.Any(a => a.AnswersId == c.Id && a.CreatedAt < answeredFrom));

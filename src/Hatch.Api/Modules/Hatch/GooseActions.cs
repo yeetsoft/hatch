@@ -84,7 +84,8 @@ internal static class GooseActions
     {
         // The comment query filter already leaves out a ticket in a project the caller cannot see.
         var asked = db.Comments.AsNoTracking()
-            .Where(c => c.Kind == EfHatchComment.Question && c.OnAnswer == EfHatchComment.OnAnswerHumanWork);
+            .Where(c => c.Kind == EfHatchComment.Question && c.OnAnswer == EfHatchComment.OnAnswerHumanWork
+                && c.AskedAgainId == null);
 
         // Open, or answered since the cutoff. Any answer that late means the latest one is.
         if (cutoff is { } since)

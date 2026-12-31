@@ -668,6 +668,17 @@ public class HatchContext : DbContext, IModuleContext
                 .HasForeignKey(c => c.AnswersId)
                 .OnDelete(DeleteBehavior.NoAction);
 
+            // A question set aside points at the one asked in its place, on any
+            // ticket. SetNull, so deleting the newer question opens the older.
+            e.HasOne(c => c.AskedAgain)
+                .WithMany()
+                .HasForeignKey(c => c.AskedAgainId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // Partial, for the delete's own sake: almost no comment points at one.
+            // Concurrent, since the table holds rows.
+            e.HasIndex(c => c.AskedAgainId).HasFilter("\"AskedAgainId\" IS NOT NULL").IsCreatedConcurrently();
+
             // jsonb for the reason the event payload is - see
             // EfHatchComment.Options.
             e.Property(c => c.Options).HasColumnType("jsonb");

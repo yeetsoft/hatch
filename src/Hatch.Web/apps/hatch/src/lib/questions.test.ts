@@ -90,6 +90,14 @@ describe('openQuestions', () => {
     const question = comment('question', 'decided');
     expect(openQuestions([question, comment('answer', 'yes', question.id)])).toEqual([]);
   });
+
+  it('leaves out a question set aside and asked again elsewhere, whether or not the ticket is named', () => {
+    const named = { ...comment('question', 'later'), askedAgain: { key: 'AER-40' } };
+    const hidden = { ...comment('question', 'elsewhere'), askedAgain: { key: null } };
+
+    expect(openQuestions([named, hidden])).toEqual([]);
+    expect(threadQuestions([named, hidden])).toHaveLength(2);
+  });
 });
 
 const card = (over: Partial<IssueCard> = {}): IssueCard => ({

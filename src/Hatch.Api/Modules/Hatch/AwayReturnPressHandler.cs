@@ -93,7 +93,7 @@ public sealed class AwayReturnPressHandler(
                 $"SELECT pg_advisory_xact_lock({QuestionPresses.LockClass}, {unchecked((int)decision.QuestionId)})", ct);
 
         var question = await db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-            .Where(c => c.Id == decision.QuestionId && c.Kind == EfHatchComment.Question)
+            .Where(c => c.Id == decision.QuestionId && c.Kind == EfHatchComment.Question && c.AskedAgainId == null)
             .Select(c => new
             {
                 c.IssueId, c.Options, c.Level, c.SettledAt, c.SettledOn, c.OverturnedAt,
