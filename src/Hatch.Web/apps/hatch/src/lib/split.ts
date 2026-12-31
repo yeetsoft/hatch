@@ -22,8 +22,10 @@ import type { SplitCut, SplitPlan, SplitRequest, SplitResult, SplitTicket, Statu
 export const canSplit = (type: string, status: Status | undefined, stuck: string | null | undefined): boolean =>
   status !== undefined && !status.isTerminal && !status.isDeferred && (type === 'epic' || !!stuck);
 
-/** The dialog's heading. It is about the epic, wherever the dialog was opened. */
-export const splitHeading = (key: string): string => `Split ${key} at its blocker`;
+/** The dialog's heading. It is about the epic, wherever the dialog was
+    opened, and never the ticket it was opened on: `null` while the first
+    read has not yet said which epic that is. */
+export const splitHeading = (key: string | null): string => (key === null ? 'Split at its blocker' : `Split ${key} at its blocker`);
 
 /** The press: `Park it whole` where nothing would stay to split off from. */
 export const splitPressWord = (plan: SplitPlan | null): string => (plan?.whole ? 'Park it whole' : 'Split and park');

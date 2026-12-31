@@ -54,6 +54,10 @@ describe('the words', () => {
     expect(splitHeading('AER-12')).toBe('Split AER-12 at its blocker');
   });
 
+  it('names no ticket before the first read has said which epic it is', () => {
+    expect(splitHeading(null)).toBe('Split at its blocker');
+  });
+
   it('presses Split and park, or Park it whole where nothing would stay', () => {
     expect(splitPressWord(plan())).toBe('Split and park');
     expect(splitPressWord(null)).toBe('Split and park');

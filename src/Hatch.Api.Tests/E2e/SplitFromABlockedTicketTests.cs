@@ -16,6 +16,10 @@ namespace Hatch.Api.Tests.E2e;
 /// viewport, which also opens the dialog from the epic's peek and leaves it with Escape, and at the
 /// <c>iPhone 14 Pro</c> descriptor in Chromium, where the two lists stack and the presses stay in view.
 ///
+/// <para>HA-4254's acceptance, driven as a third case: a split made from the peek's own Split button leaves
+/// the peek open, and it reads the epic's card again rather than keeping the Specification it loaded with -
+/// the new <c>## Split off</c> section the server adds is what proves the re-read landed.</para>
+///
 /// <para>A screenshot of each state is left in the case's artifact directory.</para>
 /// </summary>
 public class SplitFromABlockedTicketTests(ITestOutputHelper output)
@@ -35,6 +39,9 @@ public class SplitFromABlockedTicketTests(ITestOutputHelper output)
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task ABlockedTicket_SplitsItsEpic_OnThePhone() => RunAsync("SplitFromABlockedTicketOnThePhone", DeviceProfile.IPhone14ProChromium);
 
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ASplitFromThePeek_ReadsTheCardAgain_OnTheDesktop() => RunPeekRereadAsync("SplitFromThePeekRereadsTheCard");
+
     private async Task RunAsync(string name, DeviceProfile? profile)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
@@ -53,17 +60,8 @@ public class SplitFromABlockedTicketTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
-            // An epic with a story that only a person can do, and has a question open; a story that waits on it; and a free one.
-            var project = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("E2E", "E2E"));
-            var epic = await FileAsync(http, project.Id, "epic", "Saved cards", null);
-            var blocked = await FileAsync(http, project.Id, "story", "The account and a first run", epic.Key);
-            var follower = await FileAsync(http, project.Id, "story", "What the first run found", epic.Key);
-            var free = await FileAsync(http, project.Id, "story", "Clearer errors", epic.Key);
-            using (var response = await http.PutAsJsonAsync($"/api/issues/{blocked.Key}/human-work", new HumanWorkRequest(HumanWorkValues.Human), Web))
-                Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
-            await PostAsync<CommentCreateRequest, CommentDto>(http, $"/api/issues/{blocked.Key}/comments", new(Waiting, "question"));
-            using (var response = await http.PostAsJsonAsync($"/api/issues/{follower.Key}/dependencies", new { dependsOnKey = blocked.Key }, Web))
-                Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            var seed = await SeedAsync(http);
+            var (epic, blocked, follower, free) = (seed.Epic, seed.Blocked, seed.Follower, seed.Free);
 
             await harness.OpenAsync(deadline, baseUrl, "/");
             await harness.WaitForFirstColumnAsync(deadline);
@@ -177,6 +175,90 @@ public class SplitFromABlockedTicketTests(ITestOutputHelper output)
             await harness.DisposeAsync();
         }
     }
+
+    /// <summary>
+    /// A split made from the epic's own peek, pressed with nothing else touched: the peek stays open under
+    /// the dialog, and reads the epic's card again once the split lands, rather than keeping the
+    /// Specification it opened with. HA-4254's gap was that it did not - the <c>## Split off</c> section the
+    /// server adds is what the stale read would have missed.
+    /// </summary>
+    private async Task RunPeekRereadAsync(string name)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, null);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+            var seed = await SeedAsync(http);
+
+            await harness.OpenAsync(deadline, baseUrl, "/");
+            await harness.WaitForFirstColumnAsync(deadline);
+            var page = harness.Page!;
+
+            var heading = $"Split {seed.Epic.Key} at its blocker";
+            var dialog = page.Locator("[aria-modal=\"true\"]", new() { HasText = heading });
+            var splitPress = dialog.GetByRole(AriaRole.Button, new() { Name = "Split and park", Exact = true });
+
+            await deadline.BoundAsync("peeking the epic", () =>
+                page.Locator(".hatch-card", new() { HasText = "Saved cards" }).First.ClickAsync());
+            var peek = page.Locator("[aria-modal='true']", new() { HasText = seed.Epic.Key });
+            var peekSplit = peek.GetByRole(AriaRole.Button, new() { Name = "Split", Exact = true });
+            await deadline.BoundAsync("waiting for the peek's press", () => Assertions.Expect(peekSplit).ToBeVisibleAsync());
+            await peekSplit.ClickAsync();
+
+            await deadline.BoundAsync("waiting for the dialog", () => Assertions.Expect(dialog).ToBeVisibleAsync());
+            await deadline.BoundAsync("the press is on", () => Assertions.Expect(splitPress).ToBeEnabledAsync());
+            output.WriteLine("peek dialog: " + await harness.ScreenshotAsync(deadline, "1-peek-dialog"));
+
+            await splitPress.ClickAsync();
+            await deadline.BoundAsync("waiting for the dialog to close", () => Assertions.Expect(dialog).ToBeHiddenAsync());
+
+            // The peek stays open, under the dialog that just closed, and reads the card again.
+            await deadline.BoundAsync("the peek stays", () => Assertions.Expect(peek).ToBeVisibleAsync());
+            await deadline.BoundAsync("the peek reads the epic's card again", () => Assertions.Expect(peek).ToContainTextAsync("Split off"));
+            output.WriteLine("peek re-read: " + await harness.ScreenshotAsync(deadline, "2-peek-split-off"));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>An epic with a story that only a person can do, and has a question open; a story that waits on it; and a free one.</summary>
+    private static async Task<Seed> SeedAsync(HttpClient http)
+    {
+        var project = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("E2E", "E2E"));
+        var epic = await FileAsync(http, project.Id, "epic", "Saved cards", null);
+        var blocked = await FileAsync(http, project.Id, "story", "The account and a first run", epic.Key);
+        var follower = await FileAsync(http, project.Id, "story", "What the first run found", epic.Key);
+        var free = await FileAsync(http, project.Id, "story", "Clearer errors", epic.Key);
+        using (var response = await http.PutAsJsonAsync($"/api/issues/{blocked.Key}/human-work", new HumanWorkRequest(HumanWorkValues.Human), Web))
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        await PostAsync<CommentCreateRequest, CommentDto>(http, $"/api/issues/{blocked.Key}/comments", new(Waiting, "question"));
+        using (var response = await http.PostAsJsonAsync($"/api/issues/{follower.Key}/dependencies", new { dependsOnKey = blocked.Key }, Web))
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return new Seed(project, epic, blocked, follower, free);
+    }
+
+    private sealed record Seed(ProjectDto Project, IssueDto Epic, IssueDto Blocked, IssueDto Follower, IssueDto Free);
 
     private static Task<IssueDto> FileAsync(HttpClient http, int projectId, string type, string title, string? parentKey) =>
         PostAsync<IssueCreateRequest, IssueDto>(

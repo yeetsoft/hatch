@@ -544,3 +544,150 @@ describe('the press', () => {
     expect(session.view().busy).toBe(false);
   });
 });
+
+/** An epic with nothing stuck until S-2 is ticked by hand. */
+const nothingStuckUntilTicked = (over: Partial<SplitReads> = {}) =>
+  board({
+    getSplitPlan: vi.fn(async (_key: string, params: SplitPlanParams) => {
+      const moving = params.blocked.includes('S-2');
+      return plan({ moves: moving ? [ticket('S-2')] : [], stays: moving ? [] : [ticket('S-2')] });
+    }),
+    ...over,
+  });
+
+describe('a later tick', () => {
+  it('fills the question from a ticket that only starts moving on a later tick, not only the one open found', async () => {
+    const { session, reads } = nothingStuckUntilTicked();
+    session.ask({ key: 'E-1' });
+    await settle();
+    expect(session.view().off).toBe('tick');
+
+    session.toggle('S-2');
+    await settle();
+
+    expect(reads.getIssueQuestions).toHaveBeenCalledWith('S-2');
+    expect(session.view().words).toBe('question 4');
+
+    session.confirm();
+    await settle();
+    expect(vi.mocked(reads.postSplit).mock.calls[0][1].questionId).toBe(4);
+  });
+
+  it('keeps typed words and a caller’s question across that toggle', async () => {
+    const { session, reads } = nothingStuckUntilTicked();
+    session.ask({ key: 'E-1', question: { id: 9, issueKey: 'S-9', body: 'Caller asked' } });
+    await settle();
+    expect(session.view().words).toBe('Caller asked');
+
+    session.toggle('S-2');
+    await settle();
+
+    expect(reads.getIssueQuestions).not.toHaveBeenCalled();
+    expect(session.view().words).toBe('Caller asked');
+  });
+
+  it('keeps words typed while the question read for a tick is still out', async () => {
+    const held = later<Question[]>();
+    const { session } = nothingStuckUntilTicked({ getIssueQuestions: vi.fn(() => held.promise) });
+    session.ask({ key: 'E-1' });
+    await settle();
+
+    session.toggle('S-2');
+    await settle(); // the read landed; the question look is out, held
+
+    session.setWords('Typed while reading');
+    held.resolve([question(4, 'S-2', '2026-12-01')]);
+    await settle();
+
+    expect(session.view().words).toBe('Typed while reading');
+  });
+});
+
+describe('leaving during the press', () => {
+  it('still reloads and raises the confirmation when close is pressed while the post is out, and leaves the dialog closed', async () => {
+    const slow = later<SplitResult>();
+    const { session, reload, onSplit } = board({ postSplit: vi.fn(() => slow.promise) });
+    session.ask({ key: 'S-2' });
+    await settle();
+
+    session.confirm();
+    expect(session.view().busy).toBe(true);
+    session.close();
+    expect(session.view().open).toBe(false);
+
+    slow.resolve(result);
+    await settle();
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(onSplit).toHaveBeenCalledWith(result);
+    expect(session.view().open).toBe(false);
+  });
+
+  it('leaves a dialog opened again meanwhile untouched, once the held post answers', async () => {
+    const slow = later<SplitResult>();
+    const { session, reload, onSplit } = board({ postSplit: vi.fn(() => slow.promise) });
+    session.ask({ key: 'S-2' });
+    await settle();
+
+    session.confirm();
+    expect(session.view().busy).toBe(true);
+
+    session.ask({ key: 'E-1' });
+    await settle();
+    expect(session.view().open).toBe(true);
+    const epicAfterReopen = session.view().epic;
+
+    slow.resolve(result);
+    await settle();
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(onSplit).toHaveBeenCalledWith(result);
+    expect(session.view().open).toBe(true);
+    expect(session.view().epic).toBe(epicAfterReopen);
+  });
+});
+
+describe('naming the epic', () => {
+  it('names the epic before the second read for the stuck list answers, opened on the epic', async () => {
+    const held = later<SplitPlan>();
+    let calls = 0;
+    const { session } = board({
+      getSplitPlan: vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) return plan({ key: 'E-1', stuck: [{ key: 'S-2', title: 'S-2 title', why: 'Waiting on a person.' }] });
+        return held.promise;
+      }),
+    });
+
+    session.ask({ key: 'E-1' });
+    await settle();
+    expect(session.view().epic).toBe('E-1');
+    expect(session.view().plan).toBeNull();
+    expect(session.view().opening).toBe(true);
+
+    held.resolve(plan({ moves: [ticket('S-2')] }));
+    await settle();
+    expect(session.view().opening).toBe(false);
+  });
+
+  it('names the epic before the second read for the stuck list answers, opened below it', async () => {
+    const held = later<SplitPlan>();
+    let calls = 0;
+    const { session } = board({
+      getSplitPlan: vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) return plan({ key: 'E-1' });
+        return held.promise;
+      }),
+    });
+
+    session.ask({ key: 'S-2' });
+    await settle();
+    expect(session.view().epic).toBe('E-1');
+    expect(session.view().opening).toBe(true);
+
+    held.resolve(plan({ stuck: [] }));
+    await settle();
+    expect(session.view().opening).toBe(false);
+  });
+});

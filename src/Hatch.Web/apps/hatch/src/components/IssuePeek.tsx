@@ -152,6 +152,7 @@ export function IssuePeek({
   onSplit,
   onDelete,
   onClose,
+  reread,
 }: {
   card: IssueCard | null;
   /** The column it is sitting in, or undefined if the board has moved underneath. */
@@ -200,6 +201,10 @@ export function IssuePeek({
       Delete. */
   onDelete?: (key: string) => Promise<void>;
   onClose: () => void;
+  /** Bumped to read the card again without closing it - a split made from its
+      own Split button leaves a note under `## Split off` that the first read
+      missed (the Ballot passes none). */
+  reread?: number;
 }) {
   const key = card?.key ?? null;
   /* Everything that had to be asked for, and the card it was asked for.
@@ -260,6 +265,7 @@ export function IssuePeek({
           dependsOnKeys: issue.dependsOnKeys,
           pullRequestUrl: issue.pullRequestUrl,
           stuck: issue.stuck ?? null,
+          loadError: undefined,
         }),
       )
       .catch((err: unknown) => apply(key, { loadError: message(err) }));
@@ -269,7 +275,9 @@ export function IssuePeek({
         .then((questions) => apply(key, { questions }))
         .catch((err: unknown) => apply(key, { questionsError: message(err) }));
     }
-  }, [key, apply]);
+    // `asked` is not reset here: the old text stays on screen until the new
+    // text arrives, the same as the first read.
+  }, [key, apply, reread]);
 
   /* Re-reads this card's own questions and reloads the board behind the
      dialog; the dialog itself never closes - a card can carry more than one

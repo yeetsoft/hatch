@@ -170,7 +170,8 @@ describe('SplitDialog', () => {
   it('draws no lists while it opens', () => {
     const out = text(split({ opening: true, plan: null, epic: null }));
 
-    expect(out).toContain('Split AER-20 at its blocker');
+    expect(out).toContain('Split at its blocker');
+    expect(out).not.toContain('Split AER-20');
     expect(out).toContain('Reading what would move');
     expect(out).not.toContain('Moves to a new epic');
   });
