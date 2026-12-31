@@ -729,6 +729,9 @@ edit](api-reference#issues). Each later change is written to the ticket's histor
 as a `category_changed` event, and setting the category it already holds writes
 nothing. A todo carries no category.
 
+The board's peek says a feature or a bug in its row beside the type, and nothing for `none`.
+The board filters on it too (see [the board](the-board-and-its-columns)).
+
 A search reads it: [`category = bug`](hql#fields). It reads the ticket's own, so
 a `bug`-type ticket at `none` is not among them. `hatch show` prints it on a
 `category:` line.
