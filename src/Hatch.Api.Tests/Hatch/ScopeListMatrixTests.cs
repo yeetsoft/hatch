@@ -354,6 +354,7 @@ public class ScopeListMatrixTests
         "IssueShapingController.GetShaping",
         "IssueServesController.GetServes",
         "IssueServesController.PutServes",
+        "IssueSplitController.GetSplit",
         "IssueStallController.PutHold",
         "IssueStallController.PutStall",
         "IssueStopgapController.PutIssueStopgap",

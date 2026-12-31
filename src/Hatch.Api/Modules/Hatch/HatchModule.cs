@@ -110,6 +110,8 @@ public static class HatchModule
         // Wakes a runner's waiting conversation-turns polls at once on this copy; another copy is seen at the next look.
         services.AddSingleton<RunnerWake>();
         services.AddSingleton<ControlGroupReader>();
+        // One per app: the contexts' interceptor (AddModuleContext and Program.cs) and the count ProcessPressure reads.
+        services.AddSingleton<ConnectionTimer>();
         services.AddSingleton<ProcessPressure>();
 
         // The counter the contexts' interceptors move (see AddModuleContext and Program.cs, which hand them the same

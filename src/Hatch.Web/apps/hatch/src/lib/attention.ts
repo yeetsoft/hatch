@@ -341,7 +341,7 @@ export const waitingOnARunnerEmptyWords = (): string => 'Nothing is waiting on a
 export const heldAtProjectLineEmptyWords = (): string => "Nothing is waiting on another project's approver.";
 
 /** The empty state of the "Human work" section. */
-export const humanWorkEmptyWords = (): string => 'No human work is waiting.';
+export const humanWorkEmptyWords = (): string => 'No human work is ready.';
 
 /** A human-work row's note on where its level comes from, or null when the
     issue carries the level itself. One wording for the panel and its test. */

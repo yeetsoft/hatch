@@ -810,7 +810,7 @@ describe('heldAtProjectLineEmptyWords', () => {
 
 describe('humanWorkEmptyWords', () => {
   it('says no human work is waiting', () => {
-    expect(humanWorkEmptyWords()).toBe('No human work is waiting.');
+    expect(humanWorkEmptyWords()).toBe('No human work is ready.');
   });
 });
 
