@@ -85,3 +85,17 @@ describe('the Parking Lot rows', () => {
     expect(declarationsOf('.hatch-lot-cells').display).toBe('contents');
   });
 });
+
+describe('the parked mark and line', () => {
+  it('draws the mark at full ink on the grey the paused pill uses, which reads in both themes', () => {
+    const mark = declarationsOf('.hatch-card-parked');
+    expect(mark.color).toBe('var(--ink)');
+    expect(mark.background).toBe(declarationsOf('.hatch-card-expedited.paused').background);
+  });
+
+  it('draws the line muted, with a dashed edge', () => {
+    const line = declarationsOf('.hatch-parked-line');
+    expect(line.color).toBe('var(--muted)');
+    expect(line.border).toMatch(/^1px dashed/);
+  });
+});
