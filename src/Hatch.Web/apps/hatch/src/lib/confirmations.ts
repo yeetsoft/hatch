@@ -112,7 +112,25 @@ export interface RemandedConfirmation extends Chicklet {
   dreamHref: string;
 }
 
-export type Confirmation = FiledConfirmation | MovedConfirmation | ParkedConfirmation | RemandedConfirmation;
+/**
+ * An epic split at its blocker, or parked whole. Like a remand, it has no undo:
+ * it moved tickets and asked a question, and the board has no way to put them
+ * back, so it has no state and `canUndo` and `newestUndoable` pass over it.
+ * It is about the epic the work moved to, which is the epic itself where it
+ * was parked whole.
+ */
+export interface SplitConfirmation extends Chicklet {
+  kind: 'split';
+  /** What it says: `AER-12 split. AER-40 is parked.` */
+  note: string;
+}
+
+export type Confirmation =
+  | FiledConfirmation
+  | MovedConfirmation
+  | ParkedConfirmation
+  | RemandedConfirmation
+  | SplitConfirmation;
 
 /** What raising a move takes: everything but what the stack owns. */
 export type MoveRaise = Pick<MovedConfirmation, 'issueKey' | 'title' | 'from' | 'to' | 'restore'>;
@@ -162,6 +180,16 @@ export function raiseRemand(
   lifetime: Lifetime,
 ): Confirmation[] {
   return [{ ...remand, id, kind: 'remanded', lifetime, left: lifetime }, ...stack];
+}
+
+/** A split that went through, on the front of the stack. */
+export function raiseSplit(
+  stack: Confirmation[],
+  split: Pick<SplitConfirmation, 'issueKey' | 'title' | 'note'>,
+  id: number,
+  lifetime: Lifetime,
+): Confirmation[] {
+  return [{ ...split, id, kind: 'split', lifetime, left: lifetime }, ...stack];
 }
 
 /** One chicklet closed, and every other one left exactly where it was. An id

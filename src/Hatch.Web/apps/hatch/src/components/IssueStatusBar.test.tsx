@@ -31,7 +31,7 @@ const issue = (over: Partial<Issue> = {}): Issue =>
     ...over,
   }) as Issue;
 
-const render = (i: Issue, d: AssigneeDirectory) =>
+const render = (i: Issue, d: AssigneeDirectory, onSplit?: () => void) =>
   renderToStaticMarkup(
     <IssueStatusBar
       issue={i}
@@ -47,6 +47,7 @@ const render = (i: Issue, d: AssigneeDirectory) =>
       titleLevelBusy={false}
       categoryBusy={false}
       onMove={() => {}}
+      onSplit={onSplit}
       blocked={() => null}
       onPriority={() => {}}
       onPreApproval={() => {}}
@@ -205,5 +206,56 @@ describe('IssueStatusBar, category', () => {
 
     expect(html).toContain('Category: Feature');
     expect(html).toContain('Set HA-14&#x27;s category');
+  });
+
+  describe('Split', () => {
+    const pressed = (html: string) => html.includes('>Split</button>');
+
+    it('is beside the status on an open epic', () => {
+      const html = render(issue({ type: 'epic' }), directory(), () => {});
+
+      expect(pressed(html)).toBe(true);
+      expect(html.indexOf('>Split<')).toBeLessThan(html.indexOf('>Priority<'));
+    });
+
+    it('is on an open ticket the board calls stuck, and not on one that is not', () => {
+      expect(pressed(render(issue({ type: 'story', stuck: 'A person has to answer.' }), directory(), () => {}))).toBe(true);
+      expect(pressed(render(issue({ type: 'story', stuck: null }), directory(), () => {}))).toBe(false);
+      expect(pressed(render(issue({ type: 'story' }), directory(), () => {}))).toBe(false);
+    });
+
+    it('is not on an epic that has stopped, or where the page gave no way to split', () => {
+      const done = { ...status, isTerminal: true } as Status;
+      const html = renderToStaticMarkup(
+        <IssueStatusBar
+          issue={issue({ type: 'epic' })}
+          statuses={[done]}
+          directory={directory()}
+          canApprove={false}
+          priorityBusy={false}
+          preApprovalBusy={false}
+          localModelBusy={false}
+          humanWorkBusy={false}
+          designBusy={false}
+          trunkFixBusy={false}
+          titleLevelBusy={false}
+          categoryBusy={false}
+          onMove={() => {}}
+          onSplit={() => {}}
+          blocked={() => null}
+          onPriority={() => {}}
+          onPreApproval={() => {}}
+          onLocalModel={() => {}}
+          onHumanWork={() => {}}
+          onDesign={() => {}}
+          onTrunkFix={() => {}}
+          onTitleLevel={() => {}}
+          onCategory={() => {}}
+        />,
+      );
+
+      expect(pressed(html)).toBe(false);
+      expect(pressed(render(issue({ type: 'epic' }), directory()))).toBe(false);
+    });
   });
 });
