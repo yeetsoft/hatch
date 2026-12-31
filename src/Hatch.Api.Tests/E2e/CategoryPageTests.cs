@@ -180,6 +180,7 @@ public class CategoryPageTests(ITestOutputHelper output)
     /// <summary>The whole page, once the band and the caret have stopped moving, so the band is in the picture on a phone too.</summary>
     private static async Task SnapAsync(E2eHarness harness, Deadline deadline, string label)
     {
+        // Pause: the band and the caret animate, and nothing on the page says when they have stopped
         await deadline.BoundAsync("letting the band settle", () => harness.Page!.WaitForTimeoutAsync(400));
         await harness.FullPageScreenshotAsync(deadline, label);
     }
