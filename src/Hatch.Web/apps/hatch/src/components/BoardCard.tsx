@@ -271,7 +271,7 @@ export function BoardCard({
   }
 
   const { total, done } = storyCount(stories, statuses, trimmed);
-  const strip = stripLabel(total, done, stories.filter(needsMe).length);
+  const strip = stripLabel(total, done, stories.filter(needsMe).length, stories.some((s) => s.type === 'work'));
 
   return (
     <div ref={setNodeRef} className={classes(true)} style={style}>
@@ -562,7 +562,7 @@ function CardFace({
         </div>
       )}
       {stories.length + trimmed > 0 && showStrip && (
-        <div className="hatch-card-stories" aria-label={stripLabel(total, done, stories.filter(needsMe).length)}>
+        <div className="hatch-card-stories" aria-label={stripLabel(total, done, stories.filter(needsMe).length, stories.some((s) => s.type === 'work'))}>
           <StoryStrip stories={stories} statuses={statuses} trimmed={trimmed} />
         </div>
       )}

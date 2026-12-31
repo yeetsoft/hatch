@@ -16,6 +16,7 @@ import type { LineageCard } from './lineage';
 import { putBack } from './place';
 import type { PriorityOwn } from './priority';
 import { fullCount } from './terminalCounts';
+import { runsAs } from './wip';
 import type { IssueCard, Parked, Project, Status, TerminalCount } from '../types';
 
 /** `parked=` on the board read: how many are parked, or the cards as well. */
@@ -221,7 +222,7 @@ export function lotCards(
   const cells = new Set(lotStatuses(columns).map((status) => status.id));
   const held = new Set(all.map((card) => card.key));
   const strayDot = (card: IssueCard): boolean =>
-    card.type === 'story' &&
+    runsAs(card.type, card.hasChildren ?? false) === 'story' &&
     card.parentKey !== null &&
     !held.has(card.parentKey) &&
     (card.parked == null || card.parked.from === card.parentKey) &&

@@ -2,6 +2,7 @@
    section, lists, and who an issue may be given to. */
 
 import type { AssigneeDirectory, Board, IssueCard, TerminalCount } from '../../../types';
+import { runsAs } from '../../../lib/wip';
 import { wipSection } from '../../sample/project';
 import { cardsOf } from '../cards';
 import { badRequest, get, json, type Route } from '../router';
@@ -19,8 +20,11 @@ function sendApart(
 ): { issues: IssueCard[]; counts: TerminalCount[]; cards?: IssueCard[] } {
   const all = cardsOf(state);
   const byKey = new Map(all.map((card) => [card.key, card]));
+  const parents = new Set(all.map((card) => card.parentKey));
+  const runsAsOf = (card: IssueCard) => runsAs(card.type, parents.has(card.key));
   const isDot = (card: IssueCard): boolean =>
-    card.type === 'story' && state.project.storiesOnEpics && card.parentKey !== null && byKey.get(card.parentKey)?.type === 'epic';
+    runsAsOf(card) === 'story' && state.project.storiesOnEpics && card.parentKey !== null
+    && ['epic', 'work'].includes(byKey.get(card.parentKey)?.type ?? '');
   const leaves = (card: IssueCard): boolean =>
     isDot(card) ? byKey.get(card.parentKey ?? '')?.parked != null : card.parked != null;
   const apart = all.filter(leaves);
