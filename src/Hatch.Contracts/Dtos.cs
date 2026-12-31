@@ -78,7 +78,7 @@ namespace Hatch.Contracts;
 /// <param name="ScreensPitches">Whether runners may read this project's pitches from outside, giving each a yes or a no with a reason - see <see cref="EfHatchProject.ScreensPitches"/>. On by default.</param>
 /// <param name="QuestionClockEasyMinutes">How many minutes an easy question waits before the board settles it, or null where it never does - see <see cref="EfHatchProject.QuestionClockEasyMinutes"/>.</param>
 /// <param name="QuestionClockHardMinutes">How many minutes a hard question waits before the board settles it, or null where it never does - see <see cref="EfHatchProject.QuestionClockHardMinutes"/>.</param>
-/// <param name="QuestionClockLevel">The level a question settles to, <c>build</c> or <c>merge</c>, or null where both waits are null - see <see cref="EfHatchProject.QuestionClockLevel"/>.</param>
+/// <param name="QuestionClockLevel">The level an easy question settles to, <c>build</c> or <c>merge</c>, or null where every wait is null - see <see cref="EfHatchProject.QuestionClockLevel"/>.</param>
 /// <param name="QuestionClockBy">Who last changed the question clock, a clear included, or null until the first change - see <see cref="EfHatchProject.QuestionClockBy"/>.</param>
 /// <param name="QuestionClockAt">When the question clock was last changed, or null until the first change - see <see cref="EfHatchProject.QuestionClockAt"/>.</param>
 /// <param name="QuestionClockAwayEasyMinutes">How many minutes an easy question waits while every owner is away, or null to use the usual wait - see <see cref="EfHatchProject.QuestionClockAwayEasyMinutes"/>.</param>
@@ -88,6 +88,7 @@ namespace Hatch.Contracts;
 /// <param name="AgentAllowancePerDay">How many pitches a day an agent's yes may start, 0 to 100 - see <see cref="EfHatchProject.AgentAllowancePerDay"/>. 0, so agents only advise, until an owner sets it.</param>
 /// <param name="AgentAllowanceSetBy">The name of the owner who set <paramref name="AgentAllowancePerDay"/>. Null where nobody has, and where that person no longer owns the project.</param>
 /// <param name="AgentAllowanceHoldsNothing">True where the person who set the allowance no longer owns the project, so it holds nothing until an owner sets it again.</param>
+/// <param name="QuestionClockHardLevel">The level a hard question settles to, <c>build</c> or <c>merge</c>, or null where <paramref name="QuestionClockLevel"/> is - see <see cref="EfHatchProject.QuestionClockHardLevel"/>.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -126,7 +127,8 @@ public record ProjectDto(
     int AreasClimbingAtOnce = 3,
     // And ProjectAgentAllowance.DefaultPerDay.
     int AgentAllowancePerDay = 0, string? AgentAllowanceSetBy = null, bool AgentAllowanceHoldsNothing = false,
-    bool FilesSecondTryTickets = true, string? FilesSecondTryTicketsBy = null, DateTimeOffset? FilesSecondTryTicketsAt = null)
+    bool FilesSecondTryTickets = true, string? FilesSecondTryTicketsBy = null, DateTimeOffset? FilesSecondTryTicketsAt = null,
+    string? QuestionClockHardLevel = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -619,12 +621,15 @@ public record ProjectDecisionsLimitWriteRequest(int? DecisionsLimit);
 /// <summary>
 /// A write to a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>. Each wait is
 /// null (that grade never settles) or within <see cref="QuestionClock.MinMinutes"/> and
-/// <see cref="QuestionClock.MaxMinutes"/>. The level is <c>build</c> or <c>merge</c>, and null only where both
-/// waits are. All five null clears the clock. The away waits, which apply while every owner is away, take the
-/// same bounds; the request is the whole setting, so a caller that leaves them out clears them.
+/// <see cref="QuestionClock.MaxMinutes"/>. Each level is <c>build</c> or <c>merge</c>: <c>Level</c> for an easy
+/// question, and for a hard one too where <c>HardLevel</c> is left out. A grade with a usual or away wait needs
+/// its level, and with no wait both are null. Everything null clears the clock. The away waits, which apply while
+/// every owner is away, take the same bounds; the request is the whole setting, so a caller that leaves them out
+/// clears them.
 /// </summary>
 public record ProjectQuestionClockWriteRequest(
-    int? EasyMinutes, int? HardMinutes, string? Level, int? AwayEasyMinutes = null, int? AwayHardMinutes = null);
+    int? EasyMinutes, int? HardMinutes, string? Level, int? AwayEasyMinutes = null, int? AwayHardMinutes = null,
+    string? HardLevel = null);
 
 /// <summary>The bounds of a question clock's waits, shared by the API, the board and the web.</summary>
 public static class QuestionClock
@@ -2260,6 +2265,27 @@ public static class QuestionUndo
 }
 
 /// <summary>
+/// Why a question is a person's - see <see cref="EfHatchComment.Reason"/>. One of five:
+/// the question is about what a user sees, about money, about privacy or the law, about
+/// something hard to undo, or about something only a person can do. Nothing said is null,
+/// and the board counts it as none given.
+/// </summary>
+public static class QuestionReasons
+{
+    public const string UserSees = "user-sees";
+    public const string Money = "money";
+    public const string PrivacyLaw = "privacy-law";
+    public const string HardToUndo = "hard-to-undo";
+    public const string PersonOnly = "person-only";
+
+    /// <summary>All five, in the order the decisions report lists them.</summary>
+    public static readonly IReadOnlyList<string> All = [UserSees, Money, PrivacyLaw, HardToUndo, PersonOnly];
+
+    /// <summary>Whether <paramref name="reason"/> is one of the five, as written.</summary>
+    public static bool IsValid(string? reason) => reason is not null && All.Contains(reason);
+}
+
+/// <summary>
 /// The three levels an issue's local-model preference can sit at - see
 /// <see cref="EfHatchIssue.LocalModel"/>.
 /// </summary>
@@ -3457,6 +3483,10 @@ public record QuestionOptionDto(
 /// How hard the recommendation is to undo, on a question only - one of
 /// <see cref="QuestionUndo"/>. Trimmed and lower-cased; blank is nothing said.
 /// </param>
+/// <param name="Reason">
+/// Why the question is a person's, on a question only - one of <see cref="QuestionReasons"/>.
+/// Trimmed and lower-cased; blank is none given. Never required.
+/// </param>
 public record CommentCreateRequest(
     string Body,
     string? Kind = null,
@@ -3465,7 +3495,8 @@ public record CommentCreateRequest(
     string? Level = null,
     AskedByRequest? AskedBy = null,
     string? Meeting = null,
-    string? Undo = null);
+    string? Undo = null,
+    string? Reason = null);
 
 /// <summary>
 /// A question and whatever has been said back to it - what the CLI walks
@@ -3500,6 +3531,10 @@ public record CommentCreateRequest(
 /// <param name="Undo">
 /// How hard the recommendation is to undo: <c>easy</c>, <c>hard</c>, or null
 /// where the asker said nothing. Null is read as never settling on its own.
+/// </param>
+/// <param name="Reason">
+/// Why the question is a person's: one of <see cref="QuestionReasons"/>, or null where the asker
+/// gave none.
 /// </param>
 /// <param name="SettledAt">
 /// When the board settled the question, moving it to its project's question-clock level after it
@@ -3545,7 +3580,8 @@ public record QuestionDto(
     DateTimeOffset? OverturnedAt = null,
     QuestionSettleDto? Settle = null,
     long ParkedSeconds = 0,
-    AskedAgainDto? AskedAgain = null);
+    AskedAgainDto? AskedAgain = null,
+    string? Reason = null);
 
 /// <summary>
 /// When an open question will settle, and on which option, or why it never will - what
@@ -3593,9 +3629,10 @@ public record QuestionOverturnRequest(string? Answer);
 
 /// <summary>
 /// What overturning a look-back question answers with: the question, now
-/// answered, and the key of the task filed to bring the work in line.
+/// answered, and the key of the task filed to bring the work in line - or null for
+/// the board's own human-work question, where nothing was built and so no task is filed.
 /// </summary>
-public record QuestionOverturnDto(QuestionDto Question, string TaskKey);
+public record QuestionOverturnDto(QuestionDto Question, string? TaskKey);
 
 /// <summary>
 /// The sentence to promote into a principle - an answer's own words, or
@@ -7878,6 +7915,11 @@ public record DecisionsOwedStepDto(
 /// <param name="AnsweredBy">Who wrote those answers, with counts.</param>
 /// <param name="Approved">Pull requests approved in the window: moved out of review into a protected column.</param>
 /// <param name="ApprovedBy">Who approved them, with counts.</param>
+/// <param name="Reasons">
+/// The questions asked in the window, by reason: always six entries, the five of
+/// <see cref="QuestionReasons.All"/> in order and then <c>null</c> for none given, zeros included.
+/// They add up to <paramref name="Asked"/>.
+/// </param>
 public record DecisionsOwedWindowDto(
     int Asked,
     int Answered,
@@ -7888,7 +7930,13 @@ public record DecisionsOwedWindowDto(
     long? P90WaitSeconds,
     IReadOnlyList<DecisionActorDto> AnsweredBy,
     int Approved,
-    IReadOnlyList<DecisionActorDto> ApprovedBy);
+    IReadOnlyList<DecisionActorDto> ApprovedBy,
+    IReadOnlyList<DecisionReasonDto> Reasons);
+
+/// <summary>How many questions were asked for one reason.</summary>
+/// <param name="Reason">One of <see cref="QuestionReasons"/>, or null for the questions that gave none.</param>
+/// <param name="Count">Questions asked in the window for it.</param>
+public record DecisionReasonDto(string? Reason, int Count);
 
 /// <summary>One project's decisions owed, or the board's.</summary>
 /// <param name="ProjectId">Null on the board row.</param>
@@ -11333,7 +11381,7 @@ public record GooseFindingDto(
 /// </summary>
 /// <param name="Kind"><c>pause</c> or <c>question</c>.</param>
 /// <param name="At">When the pause began, or when the question was asked.</param>
-/// <param name="State"><c>standing</c> or <c>ended</c> for a pause; <c>open</c> or <c>answered</c> for a question.</param>
+/// <param name="State"><c>standing</c> or <c>ended</c> for a pause; <c>open</c>, <c>answered</c> or <c>settled</c> (the board settled it and nobody answered) for a question.</param>
 /// <param name="Line">One line saying what it is: the pause's reason, or the question's first line.</param>
 /// <param name="Runner">The runner a pause is on, or null for a question.</param>
 /// <param name="Where">The checkout a pause is at, or null for a question.</param>
@@ -11341,8 +11389,8 @@ public record GooseFindingDto(
 /// <param name="IssueKey">The ticket a question is about, or null for a pause.</param>
 /// <param name="IssueTitle">That ticket's title, or null for a pause.</param>
 /// <param name="Runners">The runners a question quotes, or null for a pause.</param>
-/// <param name="Answer">The latest answer to a question, or null while it is open.</param>
-/// <param name="AnsweredBy">Who gave that answer, or null while it is open.</param>
+/// <param name="Answer">The latest answer to a question, or what the board settled it on where <c>settled</c>, or null while it is open.</param>
+/// <param name="AnsweredBy">Who gave that answer, or the board where <c>settled</c>, or null while it is open.</param>
 public record GooseActionDto(
     string Kind, DateTimeOffset At, string State, string Line, string? Runner, string? Where, DateTimeOffset? EndedAt,
     string? IssueKey, string? IssueTitle, IReadOnlyList<string>? Runners, string? Answer, string? AnsweredBy);

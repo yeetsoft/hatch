@@ -17,8 +17,11 @@ internal static class HumanWorkWrites
     /// stages nothing and does not move <c>UpdatedAt</c>. The caller saves.
     /// <paramref name="local"/> is the mark beside <paramref name="value"/> true:
     /// it is kept in step here, so setting any other name clears it.
+    /// <paramref name="questionId"/> is the question whose settling made the change, where one did; it is written
+    /// on the event so a later overturn of that question can find the mark.
     /// </summary>
-    public static bool Stage(EfHatchIssue issue, bool? value, string actor, DateTimeOffset now, bool local = false)
+    public static bool Stage(
+        EfHatchIssue issue, bool? value, string actor, DateTimeOffset now, bool local = false, long? questionId = null)
     {
         local &= value == true;
         if (value == issue.HumanWork && local == (issue.HumanWorkLocal == true)) return false;
@@ -27,11 +30,18 @@ internal static class HumanWorkWrites
         {
             Actor = actor,
             Kind = EfHatchIssueEvent.HumanWorkChanged,
-            Payload = JsonSerializer.Serialize(new
-            {
-                from = HumanWorkValues.Name(issue.HumanWork, issue.HumanWorkLocal == true),
-                to = HumanWorkValues.Name(value, local),
-            }),
+            Payload = questionId is { } asked
+                ? JsonSerializer.Serialize(new
+                {
+                    from = HumanWorkValues.Name(issue.HumanWork, issue.HumanWorkLocal == true),
+                    to = HumanWorkValues.Name(value, local),
+                    questionId = asked,
+                })
+                : JsonSerializer.Serialize(new
+                {
+                    from = HumanWorkValues.Name(issue.HumanWork, issue.HumanWorkLocal == true),
+                    to = HumanWorkValues.Name(value, local),
+                }),
             At = now,
         });
 

@@ -16,7 +16,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 /// <remarks>
 /// <para>Asked at <see cref="QuestionLevels.HoldName"/>, so <c>Dispatch.QuestionFold</c> keeps every runner off
-/// the ticket until a person answers. The first option carries the action: <see cref="EfHatchComment.OnAnswer"/>
+/// the ticket until a person answers or the project's easy wait passes (<see cref="QuestionSettleJob"/>). The first option carries the action: <see cref="EfHatchComment.OnAnswer"/>
 /// and <see cref="EfHatchComment.OnAnswerOption"/> are written here, and <see cref="QuestionAnswers"/> acts on
 /// them whichever way the answer arrives.</para>
 ///
@@ -86,6 +86,9 @@ internal static class HumanWorkAsks
             ]),
             OnAnswer = EfHatchComment.OnAnswerHumanWork,
             OnAnswerOption = 0,
+            // Easy to undo, so the project's easy wait applies: when it passes with nobody answering, the board
+            // settles it on the first option, which is the one that carries the action.
+            Undo = QuestionUndo.Easy,
             CreatedAt = now,
         };
         db.Comments.Add(question);

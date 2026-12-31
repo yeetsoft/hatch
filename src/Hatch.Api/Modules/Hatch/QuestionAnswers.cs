@@ -73,12 +73,28 @@ public sealed class QuestionAnswers(
     {
         // Same issue, and actually a question. A cross-issue link would put
         // an answer on a thread nobody reading the question can see.
-        var question = await db.Comments.AsNoTracking()
+        Task<QuestionRow?> ReadQuestion() => db.Comments.AsNoTracking()
             .Where(c => c.Id == questionId && c.IssueId == issueId && c.Kind == EfHatchComment.Question)
-            .Select(c => new { c.Id, c.Body, c.Options, c.Level, c.OnAnswer, c.OnAnswerOption, c.AskedAgainId })
+            .Select(c => new QuestionRow(
+                c.Id, c.Body, c.Options, c.Level, c.OnAnswer, c.OnAnswerOption, c.AskedAgainId, c.SettledAt))
             .FirstOrDefaultAsync(ct);
 
+        var question = await ReadQuestion();
         if (question is null || question.AskedAgainId is not null) return null;
+
+        // A question with an action races the sweep that settles it, and the sweep does the same action. Both take
+        // the question's row lock, and the facts are read again under it, so whichever came second sees the other's
+        // answer or settling and writes no second mark. A caller that already holds a transaction holds its own lock.
+        await using var transaction = question.OnAnswer is not null && db.Database.IsRelational()
+            && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        if (transaction is not null)
+        {
+            await QuestionRowLock.AcquireAsync(db, question.Id, ct);
+            question = await ReadQuestion();
+            if (question is null || question.AskedAgainId is not null) return null;
+        }
 
         var now = time.GetUtcNow();
 
@@ -95,7 +111,10 @@ public sealed class QuestionAnswers(
         db.Comments.Add(comment);
 
         var effect = AnswerEffect.None;
+        // Once the board has settled the question it has done the action, so a person's answer, a Keep, does not do
+        // it again: that would overwrite a human-work choice a person made since.
         if (question.OnAnswer == EfHatchComment.OnAnswerHumanWork
+            && question.SettledAt is null
             && question.OnAnswerOption is { } place
             && Questions.ReadOptions(question.Options) is { } offered
             && place >= 0 && place < offered.Count
@@ -109,6 +128,10 @@ public sealed class QuestionAnswers(
             else
             {
                 var issue = await db.Issues.FirstAsync(i => i.Id == issueId, ct);
+                // A caller may have read it before the lock; read it as it stands under the lock. One with unsaved
+                // changes of its own is left as it is.
+                if (transaction is not null && db.Entry(issue).State == EntityState.Unchanged)
+                    await db.Entry(issue).ReloadAsync(ct);
                 if (HumanWorkWrites.Stage(issue, true, by.Name, now)) effect = AnswerEffect.HumanWorkSet;
             }
         }
@@ -143,6 +166,11 @@ public sealed class QuestionAnswers(
         }
 
         await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
         return new AnswerWritten(comment, effect);
     }
+
+    private sealed record QuestionRow(
+        long Id, string Body, string? Options, string? Level, string? OnAnswer, int? OnAnswerOption,
+        long? AskedAgainId, DateTimeOffset? SettledAt);
 }

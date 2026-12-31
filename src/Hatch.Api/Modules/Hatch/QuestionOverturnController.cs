@@ -22,6 +22,9 @@ namespace Hatch.Api.Modules.Hatch;
 ///
 /// <para>The answer, its event and the task are one <c>SaveChanges</c>, so a
 /// question is never answered against the loop with no rework filed.</para>
+///
+/// <para>The board's own human-work question is the exception: nothing was built, so overturning it files no
+/// task. It takes the board's mark off the ticket instead, and only a person may (<see cref="NotAPersonToLiftSentence"/>).</para>
 /// </remarks>
 [ApiController]
 [Route("api/issues/{key}")]
@@ -75,6 +78,11 @@ public class QuestionOverturnController(
             c => c.Id == id && c.IssueId == issue.Id && c.Kind == EfHatchComment.Question, ct);
         if (question is null) return BadRequest($"comment {id} is not a question on {key}");
 
+        // Lifting the board's human-work mark is a person's call, whatever else is true of the question.
+        var liftsHumanWork = question.OnAnswer == EfHatchComment.OnAnswerHumanWork;
+        if (liftsHumanWork && await caller.IsProgramAsync(ct))
+            return StatusCode(StatusCodes.Status403Forbidden, NotAPersonToLiftSentence);
+
         // One the board settled would otherwise read as a decision to look back on.
         if (question.AskedAgainId is not null && await QuestionAskedAgain.ForAsync(db, issue.Id, id, ct) is { } gone)
             return Conflict(QuestionAskedAgain.Sentence(gone.Key));
@@ -98,6 +106,8 @@ public class QuestionOverturnController(
 
             return BadRequest($"{key} has not closed, so question {id} is not yet a look back - answer it the ordinary way");
         }
+
+        if (liftsHumanWork) return await OverturnHumanWorkAsync(issue, question, id, answer, answers.Select(a => a.AuthorKind).ToList(), ct);
 
         var status = await FilingColumnAsync(ct);
         if (status is null) return Conflict("this board has no columns to put an issue in");
@@ -204,6 +214,95 @@ public class QuestionOverturnController(
 
             var read = (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct, time: time))[0];
             return Ok(new QuestionOverturnDto(read, IssueKey.Format(project.Key, taskNumber)));
+        }
+    }
+
+    /// <summary>
+    /// The 403's sentence for a key that tries to overturn the board's human-work question: lifting human work is
+    /// a person's, as setting it is (<see cref="IssueHumanWorkController.NotAPersonSentence"/>).
+    /// </summary>
+    internal const string NotAPersonToLiftSentence = "lifting human work is a person's call, not an agent's";
+
+    /// <summary>
+    /// A person overturns the board's human-work question. Nothing was built, so no task is filed and no number is
+    /// minted: the answer, its event and <see cref="EfHatchComment.OverturnedAt"/> are one save. The mark comes off
+    /// only where it is still the board's: the issue's newest human-work event was the board's, for this question,
+    /// and the issue still holds <c>human</c>. A person's own later choice stands.
+    /// </summary>
+    private async Task<ActionResult<QuestionOverturnDto>> OverturnHumanWorkAsync(
+        EfHatchIssue issue, EfHatchComment question, long id, string answer, IReadOnlyList<string?> priorKinds, CancellationToken ct)
+    {
+        var key = IssueKey.Format(issue.Project!.Key, issue.Number);
+        var actor = await caller.ActorNameAsync(ct);
+        var now = time.GetUtcNow();
+
+        if (chatOutbox is not null && links is not null)
+        {
+            var lookBack = Questions.IsLookBack(
+                question.Level, issue.Status!.IsTerminal, [..priorKinds, ActorKind.Person]);
+            var content = QuestionChatContent.Build(
+                links, id, key, issue.Title, question.Body, Questions.ReadOptions(question.Options),
+                QuestionLevels.Normalise(question.Level), actor, answer, lookBack);
+            await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{id}", issue.ProjectId, content, ct);
+        }
+
+        db.Comments.Add(new EfHatchComment
+        {
+            IssueId = issue.Id,
+            Author = actor,
+            AuthorKind = ActorKind.Person,
+            Body = answer,
+            Kind = EfHatchComment.Answer,
+            AnswersId = id,
+            CreatedAt = now,
+        });
+        db.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = issue.Id,
+            Actor = actor,
+            Kind = EfHatchIssueEvent.Answered,
+            Payload = JsonSerializer.Serialize(IssueEventPayload.Answered(id)),
+            At = now,
+        });
+        question.OverturnedAt = now;
+
+        if (await BoardsMarkAsync(issue, id, ct) is { } restore)
+            HumanWorkWrites.Stage(issue, restore.Value, actor, now, restore.Local);
+
+        await db.SaveChangesAsync(ct);
+
+        var read = (await Questions.ProjectAsync(db, db.Comments.AsNoTracking().Where(c => c.Id == id), ct, time: time))[0];
+        return Ok(new QuestionOverturnDto(read, null));
+    }
+
+    /// <summary>
+    /// What to put back where the issue's human work is still the board's mark for <paramref name="questionId"/>,
+    /// else null. Still the board's means the issue's newest <c>human_work_changed</c> event is the board's with
+    /// this question's id, and the issue's own value is still <c>human</c>.
+    /// </summary>
+    private async Task<(bool? Value, bool Local)?> BoardsMarkAsync(EfHatchIssue issue, long questionId, CancellationToken ct)
+    {
+        if (HumanWorkValues.Name(issue.HumanWork, issue.HumanWorkLocal == true) != HumanWorkValues.Human) return null;
+
+        var newest = await db.IssueEvents.AsNoTracking()
+            .Where(e => e.IssueId == issue.Id && e.Kind == EfHatchIssueEvent.HumanWorkChanged)
+            .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
+            .FirstOrDefaultAsync(ct);
+        if (newest is null || newest.Actor != DecisionsReport.BoardName || newest.Payload is null) return null;
+
+        try
+        {
+            using var payload = JsonDocument.Parse(newest.Payload);
+            var root = payload.RootElement;
+            if (!root.TryGetProperty("questionId", out var asked) || asked.ValueKind != JsonValueKind.Number
+                || asked.GetInt64() != questionId) return null;
+
+            var from = root.TryGetProperty("from", out var f) && f.ValueKind == JsonValueKind.String ? f.GetString() : null;
+            return HumanWorkValues.TryParse(from, out var value, out var local) ? (value, local) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

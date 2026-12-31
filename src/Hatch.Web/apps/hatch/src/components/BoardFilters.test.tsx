@@ -118,6 +118,19 @@ describe('BoardFilters', () => {
     expect(html).not.toContain('More filters');
   });
 
+  it('puts Category before Assignee in the Filters section on a phone, and behind More filters on a desktop', () => {
+    const phone = render(DEFAULT_FILTER, true);
+    const inside = section(phone);
+    expect(inside).toContain('hatch-facet__label">Category');
+    expect(inside.indexOf('hatch-facet__label">Category')).toBeLessThan(inside.indexOf('hatch-facet__label">Assignee'));
+    expect(render()).not.toContain('hatch-facet__label">Category');
+  });
+
+  it('counts a chosen category as filtering, and offers Reset', () => {
+    const html = render({ ...DEFAULT_FILTER, category: 'bug' });
+    expect(html).toContain('Reset filters');
+  });
+
   it('keeps Filed by inside the Filters section on a phone, and not inline on a desktop', () => {
     const phone = render(DEFAULT_FILTER, true, { cards: filed });
     expect(section(phone)).toContain('hatch-facet__label">Filed by');

@@ -64,7 +64,7 @@ public class BoardFiledByTests(ITestOutputHelper output)
             await harness.ClickAsync(deadline, MoreFilters);
             await harness.WaitForVisibleAsync(deadline, Panel);
             await harness.WaitForFunctionAsync(
-                deadline, "waiting for the Filed by headings", "() => document.querySelectorAll('.hatch-more-filters-title').length === 2");
+                deadline, "waiting for the Filed by headings", "() => document.querySelectorAll('.hatch-more-filters-title').length === 3");
             Assert.Equal(3, await TotalAsync(harness, deadline));
             await harness.ScreenshotAsync(deadline, "desktop-open");
 

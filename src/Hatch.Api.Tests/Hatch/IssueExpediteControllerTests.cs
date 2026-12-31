@@ -95,6 +95,49 @@ public class IssueExpediteControllerTests
     }
 
     [Fact]
+    public async Task Pausing_ClearsTheQuestionTheIssueWasWaitingFor()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.WaitForAQuestionAsync(issue.Key);
+
+        await h.PriorityAsync(issue.Key, PriorityLevels.PausedName);
+
+        var row = await h.RowAsync(issue.Key);
+        Assert.Equal(PriorityLevels.Paused, row.Priority);
+        Assert.Null(row.WaitsForQuestionId);
+    }
+
+    [Fact]
+    public async Task SettingNormal_LeavesTheQuestionAlone()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.PriorityAsync(issue.Key, PriorityLevels.PausedName);
+        var asked = await h.WaitForAQuestionAsync(issue.Key);
+
+        await h.PriorityAsync(issue.Key, PriorityLevels.NormalName);
+
+        Assert.Equal(asked, (await h.RowAsync(issue.Key)).WaitsForQuestionId);
+    }
+
+    [Fact]
+    public async Task PausingAPausedIssue_ChangesNothing_AndKeepsTheQuestion()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.PriorityAsync(issue.Key, PriorityLevels.PausedName);
+        var asked = await h.WaitForAQuestionAsync(issue.Key);
+
+        var was = (await h.ReadAsync(issue.Key)).UpdatedAt;
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.PriorityAsync(issue.Key, PriorityLevels.PausedName);
+
+        Assert.Equal(was, (await h.ReadAsync(issue.Key)).UpdatedAt);
+        Assert.Equal(asked, (await h.RowAsync(issue.Key)).WaitsForQuestionId);
+    }
+
+    [Fact]
     public async Task APausedIssue_RoundTripsBackToExpeditedAndToNormal()
     {
         var h = await NewAsync();
@@ -597,6 +640,27 @@ public class IssueExpediteControllerTests
         {
             IssueKey.TryParse(key, out var projectKey, out var number);
             return await Db.Issues.AsNoTracking().WithKey(projectKey, number).FirstAsync();
+        }
+
+        /// <summary>Asks a question on the issue and makes the issue wait for it, as the row, not a route, would.</summary>
+        public async Task<long> WaitForAQuestionAsync(string key)
+        {
+            var row = await RowAsync(key);
+            var question = new EfHatchComment
+            {
+                IssueId = row.Id,
+                Author = "hatch-agent",
+                Body = "Which way?",
+                Kind = EfHatchComment.Question,
+                CreatedAt = Now,
+            };
+            Db.Comments.Add(question);
+            await Db.SaveChangesAsync();
+
+            var tracked = await Db.Issues.FirstAsync(i => i.Id == row.Id);
+            tracked.WaitsForQuestionId = question.Id;
+            await Db.SaveChangesAsync();
+            return question.Id;
         }
 
         /// <summary>The level's own events, oldest first.</summary>

@@ -23,7 +23,7 @@ describe('HumanWorkBelow', () => {
 
   it('draws a row for each card with the glyph, link and title', () => {
     const html = render(cards(2));
-    expect(html).toContain('Human work below');
+    expect(html).toContain('Human work ready below');
     expect(html).toContain('href="/issues/AER-10"');
     expect(html).toContain('href="/issues/AER-11"');
     expect(html).toContain('Person task 10');

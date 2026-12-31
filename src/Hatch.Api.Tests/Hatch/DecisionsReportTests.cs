@@ -96,8 +96,8 @@ public class DecisionsReportTests
     private static FlowReport.Question Question(
         long id, DateTimeOffset asked, DateTimeOffset? answered = null, DateTimeOffset? lapsed = null,
         string? by = null, string? kind = null, DateTimeOffset? settled = null, DateTimeOffset? overturned = null,
-        long issue = 1) =>
-        new(issue, id, asked, answered, lapsed, by, kind, settled, overturned);
+        long issue = 1, string? reason = null) =>
+        new(issue, id, asked, answered, lapsed, by, kind, settled, overturned, reason);
 
     [Fact]
     public void Questions_AnsweredByAPerson_AByAKey_AndOneLapsed_AreCountedApart()
@@ -125,6 +125,88 @@ public class DecisionsReportTests
         Assert.Equal(45 * 60, row.Steps[0].OldestWaitSeconds);   // the lapsing one, asked 10:15
         Assert.Equal(105 * 60, row.Steps[1].OldestWaitSeconds);  // the same, at 12:00
         Assert.Null(row.Steps[2].OldestWaitSeconds);
+    }
+
+    private static readonly string?[] SixReasons = [.. QuestionReasons.All, null];
+
+    [Fact]
+    public void QuestionsAsked_AreCountedByReason_EachOfTheFiveAndNone_AndTheSixAddUpToAsked()
+    {
+        var questions = new[]
+        {
+            Question(1, At(10, 1), reason: "user-sees"),
+            Question(2, At(10, 2), reason: "money"),
+            Question(3, At(10, 3), reason: "money"),
+            Question(4, At(10, 4), reason: "privacy-law"),
+            Question(5, At(10, 5), reason: "hard-to-undo"),
+            Question(6, At(10, 6), reason: "person-only"),
+            Question(7, At(10, 7)),
+            Question(8, At(10, 8)),
+            Question(9, At(10, 9)),
+        };
+
+        var window = Fold([Issue(1, 3, At(1))], questions).Projects.Single().Window;
+
+        Assert.Equal(SixReasons, window.Reasons.Select(r => r.Reason));
+        Assert.Equal([1, 2, 1, 1, 1, 3], window.Reasons.Select(r => r.Count));
+        Assert.Equal(window.Asked, window.Reasons.Sum(r => r.Count));
+    }
+
+    [Fact]
+    public void WithNoQuestions_TheSixReasonsAreStillThere_AllZero()
+    {
+        var window = Fold([Issue(1, 3, At(1))]).Projects.Single().Window;
+
+        Assert.Equal(SixReasons, window.Reasons.Select(r => r.Reason));
+        Assert.All(window.Reasons, r => Assert.Equal(0, r.Count));
+    }
+
+    [Fact]
+    public void AStoredReasonOfNoneOfTheFive_CountsAsNone_SoTheSixStillAddUpToAsked()
+    {
+        var questions = new[] { Question(1, At(10, 1), reason: "feelings"), Question(2, At(10, 2), reason: "money") };
+
+        var window = Fold([Issue(1, 3, At(1))], questions).Projects.Single().Window;
+
+        Assert.Equal(2, window.Asked);
+        Assert.Equal(1, window.Reasons.Single(r => r.Reason is null).Count);
+        Assert.Equal(1, window.Reasons.Single(r => r.Reason == "money").Count);
+        Assert.Equal(window.Asked, window.Reasons.Sum(r => r.Count));
+    }
+
+    [Fact]
+    public void AQuestionAskedOutsideTheWindow_IsNotCountedByReason()
+    {
+        var questions = new[]
+        {
+            Question(1, At(9), reason: "money"),            // before the window
+            Question(2, At(14), reason: "money"),           // at its end: the window is half open
+            Question(3, At(11), reason: "user-sees"),
+        };
+
+        var window = Fold([Issue(1, 3, At(1))], questions).Projects.Single().Window;
+
+        Assert.Equal(1, window.Asked);
+        Assert.Equal([1, 0, 0, 0, 0, 0], window.Reasons.Select(r => r.Count));
+    }
+
+    [Fact]
+    public void TheBoardRowsReasons_AreTheProjectsAdded()
+    {
+        var questions = new[]
+        {
+            Question(1, At(10, 1), reason: "money"),
+            Question(2, At(10, 2), reason: "person-only", issue: 2),
+            Question(3, At(10, 3), issue: 2),
+            Question(4, At(10, 4), reason: "money", issue: 2),
+        };
+
+        var result = Fold([Issue(1, 3, At(1)), Issue(2, 3, At(1), key: "OPS")], questions, projects: [Ha, Ops]);
+
+        Assert.Equal([0, 1, 0, 0, 0, 0], result.Projects[0].Window.Reasons.Select(r => r.Count));
+        Assert.Equal([0, 1, 0, 0, 1, 1], result.Projects[1].Window.Reasons.Select(r => r.Count));
+        Assert.Equal([0, 2, 0, 0, 1, 1], result.Board.Window.Reasons.Select(r => r.Count));
+        Assert.Equal(result.Board.Window.Asked, result.Board.Window.Reasons.Sum(r => r.Count));
     }
 
     [Fact]

@@ -69,10 +69,14 @@ public sealed record FinishedRun(long Id, long Suite, int Attempt, string Url, s
 /// <param name="Why">One line, for a sentence. Null where <paramref name="Runs"/> was read.</param>
 public sealed record FinishedRunsAnswer(IReadOnlyList<FinishedRun>? Runs, string? Why);
 
-/// <summary>The messages of a run's <c>Passed on the second try</c> annotations, or why they could not be read.</summary>
-/// <param name="Messages">One per annotation. Null where they were not read.</param>
+/// <summary>
+/// The messages of a run's <c>Passed on the second try</c> and <c>Nightly run failed</c> annotations, or why
+/// neither could be read - one read of the run's checks answers both.
+/// </summary>
+/// <param name="Messages">One per <c>Passed on the second try</c> annotation. Null where they were not read.</param>
 /// <param name="Why">One line, for a sentence. Null where <paramref name="Messages"/> was read.</param>
-public sealed record RunMarksAnswer(IReadOnlyList<string>? Messages, string? Why);
+/// <param name="Nightly">One per <c>Nightly run failed</c> annotation. Null where they were not read - the same as <paramref name="Messages"/>, since one read answers both.</param>
+public sealed record RunMarksAnswer(IReadOnlyList<string>? Messages, string? Why, IReadOnlyList<string>? Nightly = null);
 
 /// <summary>
 /// What a forge answered about every open pull request of a checkout at once: the
@@ -222,8 +226,9 @@ public interface IForge
     Task<FinishedRunsAnswer> ReadFinishedRunsAsync(CancellationToken ct);
 
     /// <summary>
-    /// The messages of every annotation titled <see cref="GhForge.SecondTryTitle"/> on the checks of check suite
-    /// <paramref name="suite"/>. Any call of the several it takes failing fails the whole answer.
+    /// The messages of every annotation titled <see cref="GhForge.SecondTryTitle"/> or
+    /// <see cref="GhForge.NightlyTitle"/> on the checks of check suite <paramref name="suite"/>, in the one
+    /// look. Any call of the several it takes failing fails the whole answer.
     /// </summary>
     Task<RunMarksAnswer> ReadRunMarksAsync(long suite, CancellationToken ct);
 
@@ -381,7 +386,7 @@ public sealed partial class GhForge(
         var flows = await RunAsync([
             "api", "--paginate", .. hostArgs,
             $"repos/{{owner}}/{{repo}}/actions/runs?head_sha={sha}&per_page=100",
-            "--jq", ".workflow_runs[] | {suite:.check_suite_id,workflow:.workflow_id,event:.event}",
+            "--jq", ".workflow_runs[] | {suite:.check_suite_id,workflow:.workflow_id,event:.event,status}",
         ], ct);
         var workflows = flows.Code == 0 ? flows.Out : "";
 
@@ -459,6 +464,9 @@ public sealed partial class GhForge(
     /// <summary>The title a case's annotation carries when it failed its first try and passed its second.</summary>
     public const string SecondTryTitle = "Passed on the second try";
 
+    /// <summary>The title CI's own annotation carries when a nightly run fails - see <c>NightlyRunBugs</c>.</summary>
+    public const string NightlyTitle = "Nightly run failed";
+
     /// <summary>The most runs one <see cref="ReadFinishedRunsAsync"/> asks for - one page, with no <c>--paginate</c>.</summary>
     public const int FinishedRunLimit = 100;
 
@@ -525,6 +533,7 @@ public sealed partial class GhForge(
         if (checks.Code != 0) return new RunMarksAnswer(null, Why(checks));
 
         var messages = new List<string>();
+        var nightly = new List<string>();
         try
         {
             var annotated = new List<long>();
@@ -553,8 +562,11 @@ public sealed partial class GhForge(
                 {
                     using var doc = JsonDocument.Parse(line);
                     var o = doc.RootElement;
-                    if (o.ValueKind == JsonValueKind.Object && Text(o, "title") == SecondTryTitle && Text(o, "message") is { } message)
-                        messages.Add(message);
+                    if (o.ValueKind != JsonValueKind.Object || Text(o, "message") is not { } message) continue;
+
+                    var title = Text(o, "title");
+                    if (title == SecondTryTitle) messages.Add(message);
+                    else if (title == NightlyTitle) nightly.Add(message);
                 }
             }
         }
@@ -563,7 +575,7 @@ public sealed partial class GhForge(
             return new RunMarksAnswer(null, "gh answered with something that is not a list of annotations");
         }
 
-        return new RunMarksAnswer(messages, null);
+        return new RunMarksAnswer(messages, null, nightly);
     }
 
     /// <summary>
@@ -1111,7 +1123,7 @@ public sealed partial class GhForge(
     /// The verdict over what the three calls printed: one JSON object a line, each
     /// check run <c>{id,name,status,conclusion,url,suite,app,started}</c>, each
     /// status <c>{context,state,url}</c> and each workflow run
-    /// <c>{suite,workflow,event}</c>.
+    /// <c>{suite,workflow,event,status}</c>.
     /// </summary>
     /// <remarks>
     /// Only the <c>statuses</c> list counts, and never the endpoint's own
@@ -1128,7 +1140,11 @@ public sealed partial class GhForge(
     /// refused, or none on the sha - every failed run counts. A check from a
     /// workflow run whose event is <c>schedule</c> does not count at all, whether
     /// it failed, passed or is running; a run started by hand, or with no event,
-    /// still counts. A status counts at the endpoint's latest per context.
+    /// still counts. A status counts at the endpoint's latest per context. A
+    /// workflow run that has not completed and has no check run in its suite
+    /// yet - one waiting its turn in a concurrency group has started no jobs -
+    /// counts as queued: the verdict is pending, whatever word the forge uses
+    /// for the wait. A scheduled run is left out here too.
     /// </remarks>
     public static BuildRead Classify(string checkRuns, string statuses, string workflowRuns = "")
     {
@@ -1141,6 +1157,7 @@ public sealed partial class GhForge(
         // before they can set pending, failing or any.
         var suites = new Dictionary<long, long>();
         var scheduled = new HashSet<long>();
+        var unfinished = new HashSet<long>();
         foreach (var line in Lines(workflowRuns))
         {
             using var doc = JsonDocument.Parse(line);
@@ -1148,6 +1165,7 @@ public sealed partial class GhForge(
             {
                 suites[suite] = workflow;
                 if (Text(doc.RootElement, "event") == "schedule") scheduled.Add(suite);
+                else if (Text(doc.RootElement, "status") is { } state && state != "completed") unfinished.Add(suite);
             }
         }
 
@@ -1161,6 +1179,14 @@ public sealed partial class GhForge(
             runs.Add(new CheckRun(
                 Text(o, "name") ?? "unnamed check", Text(o, "status"), Text(o, "conclusion"), Text(o, "url"),
                 Int(o, "id"), Int(o, "suite"), Int(o, "app"), Started(o)));
+        }
+
+        // A run waiting its turn has started no jobs, so its suite holds no check
+        // run yet: the sha is still being built.
+        if (unfinished.Any(s => !runs.Any(r => r.Suite == s)))
+        {
+            pending = true;
+            any = true;
         }
 
         // The newest run of each check in each workflow is the one that judges.

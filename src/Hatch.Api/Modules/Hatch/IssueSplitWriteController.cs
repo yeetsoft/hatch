@@ -1,0 +1,474 @@
+using System.Text.Json;
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
+using Hatch.Api.Services.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>
+/// Splits an epic in one call: the blocked tickets move under a new parked epic, which is paused and carries the
+/// question, or - where nothing would stay - the epic itself is paused. Everything is written in one transaction, or
+/// nothing is. What moves is <see cref="SplitRule"/>'s and is read again here by <see cref="SplitPlans"/>, the same
+/// read <see cref="IssueSplitController"/> shows; see docs/hatch.md, "What a split would move".
+/// </summary>
+/// <remarks>
+/// A class of its own, with no key accepted, as <see cref="IssueChangeDecisionController"/> is: a split is a person's
+/// call until a key is let into it.
+/// </remarks>
+[ApiController]
+[Route("api/issues/{key}/split")]
+public class IssueSplitWriteController(
+    HatchContext db,
+    IActorDirectory actors,
+    IssueClaims claims,
+    Dispatch dispatch,
+    RankService ranks,
+    ICallerIdentity caller,
+    TimeProvider time) : ControllerBase
+{
+    /// <summary>
+    /// Makes the split <paramref name="request"/> asks for. Refused, in order, with nothing written: a key that names
+    /// nothing the caller may see (<c>404</c>); a request that names both a question and words, or neither where
+    /// something stays, or a blank or long title, or a <c>notWaiting</c> ticket that does not wait on the epic, or a
+    /// question that is not open on the epic or a ticket that moves (<c>400</c>); a plan that is a refusal, a stamp
+    /// that no longer matches, or <c>whole</c> against a plan that says otherwise (<c>409</c>).
+    /// </summary>
+    /// <remarks>
+    /// The project row is locked first, so two splits queue and the number is not raced; the second reads a plan
+    /// that has already changed and is refused as stale. The mint is never retried inside the transaction, since
+    /// Postgres ends it on its first error. Where a ticket the split should have paused does not read as paused
+    /// once it is written, everything is rolled back.
+    /// </remarks>
+    [HttpPost]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<SplitResultDto>> PostSplit(string key, SplitRequest request, CancellationToken ct)
+    {
+        if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
+        var asked = await db.Issues.AsNoTracking().BoardsOnly().WithKey(projectKey, number)
+            .Select(i => new { i.ProjectId }).FirstOrDefaultAsync(ct);
+        if (asked is null) return NotFound();
+
+        request ??= new SplitRequest(null, null, null, null, null, "", null, false);
+
+        var words = string.IsNullOrWhiteSpace(request.Question) ? null : request.Question.Trim();
+        if (request.QuestionId is not null && words is not null)
+            return BadRequest("name a question or type one, not both");
+        if (request.QuestionId is null && words is null && !request.Whole)
+            return BadRequest("a split needs the question the new ticket waits for: name one, or type it");
+        if (words is { Length: > EfHatchComment.MaxBodyLength })
+            return BadRequest($"a question is at most {EfHatchComment.MaxBodyLength} characters");
+
+        string? title = null;
+        if (request.Title is not null)
+        {
+            title = request.Title.Trim();
+            if (title.Length == 0) return BadRequest("a title cannot be blank");
+            if (title.Length > EfHatchIssue.MaxTitleLength)
+                return BadRequest($"a title is at most {EfHatchIssue.MaxTitleLength} characters");
+        }
+
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+
+        await LockAsync(asked.ProjectId, ct);
+        var read = await SplitPlans.ReadAsync(db, actors, claims, dispatch, time, key, request.Blocked, request.Stays, ct);
+
+        // The split ticket can sit in another project than the one asked about. Its number is the one minted, so its
+        // project is locked too, and the plan is read again where it is what decides.
+        if (!read.NotFound && read.BadRequest is null && read.SplitId != 0)
+        {
+            var splitProject = await db.Issues.AsNoTracking().Where(i => i.Id == read.SplitId)
+                .Select(i => (int?)i.ProjectId).FirstOrDefaultAsync(ct);
+            if (splitProject is { } other && other != asked.ProjectId)
+            {
+                await LockAsync(other, ct);
+                read = await SplitPlans.ReadAsync(db, actors, claims, dispatch, time, key, request.Blocked, request.Stays, ct);
+            }
+        }
+
+        if (read.NotFound) return NotFound();
+        if (read.BadRequest is { } why)
+        {
+            // A ticket the person named may have moved under another split, or closed, since they read the plan. The
+            // board answers for that by its stamp, which does not depend on the names: changed means stale, not wrong.
+            var board = await SplitPlans.ReadAsync(db, actors, claims, dispatch, time, key, null, null, ct);
+            return board.Plan is { Stamp: { Length: > 0 } stamp } shown && stamp != request.Stamp
+                ? Conflict($"{shown.Key} changed since the plan was read: {why}. Read it again.")
+                : BadRequest(why);
+        }
+
+        var plan = read.Plan!;
+        if (plan.Refusal is { } refusal) return Conflict(refusal);
+        if (plan.Stamp != request.Stamp)
+            return Conflict(
+                $"{plan.Key} changed since the plan was read: it now moves {read.Moved.Count} tickets and keeps {plan.Stays.Count}. Read it again.");
+        if (request.Whole && !plan.Whole)
+            return Conflict($"{plan.Key} would keep tickets, so it cannot be paused whole. Read the plan again.");
+        if (!request.Whole && plan.Whole)
+            return Conflict($"Nothing would stay on {plan.Key}, so it is paused whole: send whole.");
+
+        // Who waits on the epic, by key, and which of them a person asked to leave out.
+        var waitOnEpic = read.WaitOnEpic.Where(read.Visible).ToDictionary(id => read.Rows[id].Key, id => id, StringComparer.Ordinal);
+        var cutWaiters = read.Waiters.Where(w => read.Cut.Contains(w.DependsOnId) && read.Visible(w.IssueId))
+            .Select(w => w.IssueId).Distinct().ToDictionary(id => read.Rows[id].Key, id => id, StringComparer.Ordinal);
+        var notWaiting = new HashSet<long>();
+        foreach (var text in request.NotWaiting ?? [])
+        {
+            var named = IssueKey.TryParse(text, out var p, out var n) ? IssueKey.Format(p, n) : text;
+            if (waitOnEpic.TryGetValue(named, out var id) || cutWaiters.TryGetValue(named, out id)) notWaiting.Add(id);
+            else return BadRequest($"{text} does not wait on {plan.Key}");
+        }
+
+        // ---- Load what is written, tracked ----
+
+        var original = await db.Issues.Include(i => i.Project).SingleAsync(i => i.Id == read.SplitId, ct);
+        var movedOrder = read.Under.Where(read.Moved.ContainsKey).ToList();
+        var movedIds = movedOrder.ToList();
+        var moved = (await db.Issues.Where(i => movedIds.Contains(i.Id)).ToListAsync(ct)).ToDictionary(i => i.Id);
+        // Top down, so a story cut under another finds its parent already made.
+        var cutOrder = read.Under.Where(read.Cut.Contains).OrderBy(id => Depth(id, read)).ToList();
+        var cuts = (await db.Issues.Include(i => i.Project).Where(i => cutOrder.Contains(i.Id)).ToListAsync(ct)).ToDictionary(i => i.Id);
+
+        var writer = await IssueTextWriters.CallerAsync(caller, ct);
+        var actor = writer.Name;
+        var setBy = await SetterAuthority.CallerAsync(actors, ct);
+        var now = time.GetUtcNow();
+        var originalKey = plan.Key!;
+
+        // ---- The question, judged before anything is staged ----
+
+        EfHatchComment? old = null;
+        if (request.QuestionId is { } questionId)
+        {
+            old = await db.Comments.FirstOrDefaultAsync(c => c.Id == questionId && c.Kind == EfHatchComment.Question, ct);
+            if (old is null) return BadRequest($"there is no question {questionId}");
+            if (old.IssueId != original.Id && !moved.ContainsKey(old.IssueId))
+                return BadRequest($"question {questionId} is not on {originalKey} or on a ticket that moves");
+            if (old.AskedAgainId is not null || await db.Comments.AnyAsync(a => a.AnswersId == old.Id, ct))
+                return BadRequest($"question {questionId} is already answered or set aside");
+        }
+
+        var question = old?.Body ?? words;
+
+        try
+        {
+            return request.Whole
+                ? await WholeAsync(read, plan, original, moved, old, words, actor, writer.Kind, setBy, now, transaction, ct)
+                : await SplitAsync(
+                    read, plan, original, movedOrder, moved, cutOrder, cuts, old, words, question, title, notWaiting,
+                    actor, writer.Kind, setBy, now, transaction, ct);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict("could not write the split - try again");
+        }
+        catch (InvalidOperationException e) when (e.Message.Contains("question", StringComparison.Ordinal))
+        {
+            // The question was answered, or set aside, between the read above and the lock on its row.
+            return Conflict(e.Message);
+        }
+    }
+
+    // The epic itself is the parked one: paused, and pointing at the question.
+    private async Task<ActionResult<SplitResultDto>> WholeAsync(
+        SplitRead read, SplitPlanDto plan, EfHatchIssue original, Dictionary<long, EfHatchIssue> moved,
+        EfHatchComment? old, string? words, string actor, string actorKind, Guid? setBy, DateTimeOffset now,
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction, CancellationToken ct)
+    {
+        var originalKey = plan.Key!;
+
+        PriorityWrites.Stage(original, PriorityLevels.Paused, setBy, actor, now);
+        original.UpdatedAt = now;
+        foreach (var id in read.Under.Where(moved.ContainsKey))
+            ClearOwnPriority(moved[id], actor, now);
+
+        // Nothing is made, so there is no ticket to ask the question on but this one.
+        EfHatchComment? waits = old;
+        if (old is null && words is not null)
+        {
+            waits = QuestionAsks.Stage(db, original.Id, actor, actorKind, words, null, null, null, null, now);
+        }
+
+        original.WaitsForQuestion = waits;
+        original.Events.Add(SplitEvent(actor, "original", originalKey, originalKey, now));
+
+        CommentWaiters(read, originalKey, null, waits is null ? null : (old?.Body ?? words), actor, now);
+
+        await db.SaveChangesAsync(ct);
+
+        var paused = new List<long> { original.Id };
+        paused.AddRange(moved.Keys);
+        if (await UnpausedAsync(paused, read, ct) is { } unpaused) return Conflict(unpaused);
+
+        if (transaction is not null) await transaction.CommitAsync(ct);
+
+        return Created(
+            new Uri($"/api/issues/{originalKey}", UriKind.Relative),
+            new SplitResultDto(originalKey, originalKey, original.Title, [], [], waits?.Id, true));
+    }
+
+    private async Task<ActionResult<SplitResultDto>> SplitAsync(
+        SplitRead read, SplitPlanDto plan, EfHatchIssue original, List<long> movedOrder, Dictionary<long, EfHatchIssue> moved,
+        List<long> cutOrder, Dictionary<long, EfHatchIssue> cuts, EfHatchComment? old, string? words, string? question,
+        string? title, HashSet<long> notWaiting, string actor, string actorKind, Guid? setBy, DateTimeOffset now,
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction, CancellationToken ct)
+    {
+        var originalKey = plan.Key!;
+        var bottoms = new ColumnBottoms(ranks);
+
+        // Read before anything is written: where a task shares its story's branch decides whether a second story waits.
+        var tree = cutOrder.Count == 0 ? null : await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+
+        // ---- The new epic, and a second story for each story cut in two ----
+
+        async Task<EfHatchIssue> StageCopyAsync(EfHatchIssue source, string name)
+        {
+            var project = source.Project!;
+            var copy = new EfHatchIssue
+            {
+                ProjectId = source.ProjectId,
+                Number = project.NextIssueNumber++,
+                Type = source.Type,
+                Title = name,
+                StatusId = source.StatusId,
+                Rank = await bottoms.NextAsync(source.StatusId, ct),
+                FiledFromId = source.Id,
+                CreatedBy = actor,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            await SplitCopies.StageAsync(db, source, copy, ct);
+            copy.Events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.Created, new { type = copy.Type, title = copy.Title }, now));
+            db.Issues.Add(copy);
+            return copy;
+        }
+
+        var epic = await StageCopyAsync(original, title ?? plan.Title!);
+        var epicKey = IssueKey.Format(original.Project!.Key, epic.Number);
+        PriorityWrites.Stage(epic, PriorityLevels.Paused, setBy, actor, now);
+
+        var seconds = new Dictionary<long, EfHatchIssue>();
+        foreach (var id in cutOrder)
+        {
+            var cut = cuts[id];
+            seconds[id] = await StageCopyAsync(cut, SplitPlans.TitleFor(cut.Title));
+        }
+
+        string SecondKey(long id) => IssueKey.Format(cuts[id].Project!.Key, seconds[id].Number);
+
+        // ---- The texts, written by the board ----
+
+        var movedKeys = movedOrder.Select(id => read.Rows[id].Key).ToList();
+        var carried = string.IsNullOrWhiteSpace(original.Specification) ? original.Description : original.Specification;
+
+        var blockers = read.Unmet.Where(e => e.IssueId == original.Id).Select(e => e.DependsOnId).Distinct().ToList();
+        var waitsFor = new System.Text.StringBuilder();
+        waitsFor.Append("Paused until this is decided: ").Append(question);
+        if (blockers.Count > 0)
+            waitsFor.Append("\n\nIt also waits on ").Append(string.Join(", ", blockers.Select(id => read.Rows[id].Key))).Append('.');
+
+        epic.Specification = SplitTexts.NewEpic(
+            waitsFor.ToString(), movedOrder.Select(id => (read.Rows[id].Key, moved[id].Title)).ToList(), originalKey, carried);
+        epic.SpecificationWrittenBy = null;
+        epic.SpecificationWrittenByKind = null;
+        IssueTextWriters.RecordFiled(db, epic);
+
+        original.Specification = SplitTexts.OriginalSection(original.Specification, now, question!, epicKey, movedKeys);
+        original.SpecificationWrittenBy = null;
+        original.SpecificationWrittenByKind = null;
+        original.UpdatedAt = now;
+        if (await db.IssueBreakdowns.FirstOrDefaultAsync(b => b.IssueId == original.Id, ct) is { } breakdown)
+            breakdown.Specification = original.Specification;
+
+        // The ids. The mint is not retried: Postgres has ended the transaction on a first error.
+        await db.SaveChangesAsync(ct);
+
+        // A second story hangs under the new epic, or under the second half of the story it sat under.
+        foreach (var id in cutOrder)
+            seconds[id].ParentId = cuts[id].ParentId is { } above && seconds.TryGetValue(above, out var parentSecond) ? parentSecond.Id : epic.Id;
+
+        // ---- Moves ----
+
+        // The ticket the work left, and the one it reached, for a moved ticket: the split ticket or the story cut above it.
+        (long From, string To) Left(long id)
+        {
+            var at = read.Rows[id].ParentId;
+            while (at is { } above && above != original.Id && !cuts.ContainsKey(above))
+                at = read.Rows[above].ParentId;
+
+            return at is { } cut && cuts.ContainsKey(cut) ? (cut, SecondKey(cut)) : (original.Id, epicKey);
+        }
+
+        foreach (var id in movedOrder)
+        {
+            var t = moved[id];
+            if (t.ParentId == original.Id)
+            {
+                t.ParentId = epic.Id;
+                t.UpdatedAt = now;
+            }
+            else if (t.ParentId is { } above && seconds.TryGetValue(above, out var second))
+            {
+                t.ParentId = second.Id;
+                t.UpdatedAt = now;
+            }
+
+            ClearOwnPriority(t, actor, now);
+
+            var (left, reached) = Left(id);
+            t.Events.Add(SplitEvent(actor, "moved", read.Rows[left].Key, reached, now));
+        }
+
+        // ---- The question ----
+
+        EfHatchComment? waits;
+        if (old is not null && old.IssueId == original.Id)
+            waits = await QuestionSetAside.StageAsync(db, old, epic.Id, actor, actorKind, now, ct);
+        else if (old is not null)
+            waits = old;
+        else
+            waits = QuestionAsks.Stage(db, epic.Id, actor, actorKind, words!, null, null, null, null, now);
+
+        epic.WaitsForQuestion = waits;
+
+        // ---- What waits on what ----
+
+        var added = new HashSet<(long, long)>();
+        void Wait(long waiting, long on, string onKey)
+        {
+            if (!added.Add((waiting, on))) return;
+
+            db.Dependencies.Add(new EfHatchIssueDependency { IssueId = waiting, DependsOnId = on, CreatedBy = actor, CreatedAt = now });
+            db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = waiting,
+                Actor = actor,
+                Kind = EfHatchIssueEvent.DependencyAdded,
+                Payload = JsonSerializer.Serialize(new { from = (string?)null, to = onKey }),
+                At = now,
+            });
+        }
+
+        // The new epic still waits on whatever the original still waits on, and what waited on the original waits on both.
+        foreach (var blocker in blockers) Wait(epic.Id, blocker, read.Rows[blocker].Key);
+        foreach (var waiter in read.WaitOnEpic)
+            if (!notWaiting.Contains(waiter)) Wait(waiter, epic.Id, epicKey);
+
+        // A story cut in two is done the same way for its second half.
+        foreach (var id in cutOrder)
+        {
+            var second = seconds[id];
+            var secondKey = SecondKey(id);
+
+            foreach (var blocker in read.Unmet.Where(e => e.IssueId == id).Select(e => e.DependsOnId).Distinct())
+                Wait(second.Id, blocker, read.Rows[blocker].Key);
+            foreach (var waiter in read.Waiters.Where(w => w.DependsOnId == id).Select(w => w.IssueId).Distinct())
+                if (!notWaiting.Contains(waiter)) Wait(waiter, second.Id, secondKey);
+
+            // Work begun on the shared branch has to land before the second half starts on top of it.
+            if (tree is not null && moved.Values.Any(t => t.StartedAt is not null && tree.SharedStoryOf(t.Id) == id))
+                Wait(second.Id, id, read.Rows[id].Key);
+        }
+
+        // ---- History ----
+
+        original.Events.Add(SplitEvent(actor, "original", originalKey, epicKey, now));
+        epic.Events.Add(SplitEvent(actor, "new", originalKey, epicKey, now));
+        foreach (var id in cutOrder)
+        {
+            cuts[id].Events.Add(SplitEvent(actor, "cut", read.Rows[id].Key, SecondKey(id), now));
+            seconds[id].Events.Add(SplitEvent(actor, "second", read.Rows[id].Key, SecondKey(id), now));
+        }
+
+        CommentWaiters(read, epicKey, moved, question, actor, now);
+
+        await db.SaveChangesAsync(ct);
+
+        // Everything that moved has to read as paused, or none of it is written.
+        var paused = new List<long> { epic.Id };
+        paused.AddRange(seconds.Values.Select(s => s.Id));
+        paused.AddRange(moved.Keys);
+        if (await UnpausedAsync(paused, read, ct) is { } unpaused) return Conflict(unpaused);
+
+        if (transaction is not null) await transaction.CommitAsync(ct);
+
+        return Created(
+            new Uri($"/api/issues/{epicKey}", UriKind.Relative),
+            new SplitResultDto(
+                originalKey, epicKey, epic.Title, movedKeys,
+                cutOrder.Select(id => new SplitSecondDto(read.Rows[id].Key, SecondKey(id))).ToList(),
+                waits.Id, false));
+    }
+
+    /// <summary>One comment on each unfinished ticket elsewhere that waits on something that moves, as a deferral writes its own.</summary>
+    private void CommentWaiters(
+        SplitRead read, string epicKey, Dictionary<long, EfHatchIssue>? moved, string? question, string actor, DateTimeOffset now)
+    {
+        var first = read.Waiters.GroupBy(w => w.IssueId).Select(g => g.First()).ToList();
+        var parked = question is null ? $"{epicKey} is paused." : $"{epicKey} is paused until this is decided: {question}";
+
+        foreach (var (waiter, on) in first)
+        {
+            var blocker = read.Rows[on].Key;
+            var body = read.Cut.Contains(on)
+                ? $"Part of {blocker} moved under {epicKey}. This ticket waits on {blocker}, so it now waits on that part too. {parked}"
+                : moved is null
+                    ? $"{blocker} is on hold. This ticket waits on it. {parked}"
+                    : $"{blocker} moved under {epicKey}. This ticket waits on {blocker}, so it now waits for {epicKey}'s work. {parked}";
+
+            db.Comments.Add(new EfHatchComment { IssueId = waiter, Author = actor, Body = body, CreatedAt = now });
+        }
+    }
+
+    /// <summary>
+    /// Reads the tree as written and names the first of <paramref name="ids"/> that does not read as paused, or null
+    /// where all do. The caller rolls back on a sentence.
+    /// </summary>
+    private async Task<string?> UnpausedAsync(List<long> ids, SplitRead read, CancellationToken ct)
+    {
+        var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        foreach (var id in ids)
+        {
+            if (tree.Pause(id) is not null) continue;
+
+            var name = read.Rows.TryGetValue(id, out var row) ? row.Key : tree.KeyOf(id);
+            return $"{name} would not read as paused, so nothing was written.";
+        }
+
+        return null;
+    }
+
+    /// <summary>A priority of its own other than paused goes back to inherit, so the pause above it reaches it.</summary>
+    private static void ClearOwnPriority(EfHatchIssue issue, string actor, DateTimeOffset now)
+    {
+        if (issue.Priority is { } level && level != PriorityLevels.Paused)
+            PriorityWrites.Stage(issue, null, null, actor, now);
+    }
+
+    private static EfHatchIssueEvent SplitEvent(string actor, string role, string from, string to, DateTimeOffset now) =>
+        IssueMoves.Event(actor, EfHatchIssueEvent.SplitOff, new { role, from, to }, now);
+
+    private static int Depth(long id, SplitRead read)
+    {
+        var depth = 0;
+        var at = read.Rows[id].ParentId;
+        while (at is { } above && above != read.SplitId && read.Rows.ContainsKey(above) && depth < 1000)
+        {
+            depth++;
+            at = read.Rows[above].ParentId;
+        }
+
+        return depth;
+    }
+
+    private async Task LockAsync(int projectId, CancellationToken ct)
+    {
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM hatch.\"Projects\" WHERE \"Id\" = {projectId} FOR UPDATE", ct);
+        }
+    }
+}
