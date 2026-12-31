@@ -374,6 +374,30 @@ describe('IssuePeek human work below', () => {
   });
 });
 
+describe('IssuePeek, the Ready or Blocked strip', () => {
+  const blocked = { ready: false, startsAt: null, waitsOn: ['AER-7'], waitsOnFrom: null, waitsOnBeyondScope: false };
+
+  it('leads a blocked human card, before the human work below and the title', () => {
+    stubWindow();
+    const html = render(noop, { humanWork: 'human', humanWorkState: blocked }, [
+      card({ key: 'AER-10', humanWork: 'human' }),
+    ]);
+    const at = html.indexOf('hatch-humanstate');
+    expect(at).toBeGreaterThan(-1);
+    expect(html).toContain('hatch-humanstate--blocked hatch-humanstate--compact');
+    expect(html).toContain('Waits on 1 ticket that is not done.');
+    expect(at).toBeLessThan(html.indexOf('hatch-humanbelow'));
+    expect(at).toBeLessThan(html.indexOf('hatch-peek-title'));
+    // The page's own Depends on section is not in a dialog to go to.
+    expect(html).not.toContain('#depends-on');
+  });
+
+  it('draws none on an agent card', () => {
+    stubWindow();
+    expect(render(noop, { humanWork: 'agent', humanWorkState: null })).not.toContain('hatch-humanstate');
+  });
+});
+
 describe('IssuePeek, parked', () => {
   const parked = { pause: 'own' as const, from: null, since: new Date(Date.now() - 12 * 86_400_000).toISOString(), by: 'Cass Nebula' };
 

@@ -43,6 +43,14 @@ internal static class PriorityWrites
 
         issue.Priority = level;
         issue.PrioritySetBy = level is null ? null : setBy;
+
+        // A new pause is not the old one: an earlier question is never shown for it. Lifting a pause leaves it.
+        if (level == PriorityLevels.Paused)
+        {
+            issue.WaitsForQuestionId = null;
+            issue.WaitsForQuestion = null;
+        }
+
         issue.UpdatedAt = now;
         return true;
     }

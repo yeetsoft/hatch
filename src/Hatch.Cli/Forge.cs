@@ -69,10 +69,14 @@ public sealed record FinishedRun(long Id, long Suite, int Attempt, string Url, s
 /// <param name="Why">One line, for a sentence. Null where <paramref name="Runs"/> was read.</param>
 public sealed record FinishedRunsAnswer(IReadOnlyList<FinishedRun>? Runs, string? Why);
 
-/// <summary>The messages of a run's <c>Passed on the second try</c> annotations, or why they could not be read.</summary>
-/// <param name="Messages">One per annotation. Null where they were not read.</param>
+/// <summary>
+/// The messages of a run's <c>Passed on the second try</c> and <c>Nightly run failed</c> annotations, or why
+/// neither could be read - one read of the run's checks answers both.
+/// </summary>
+/// <param name="Messages">One per <c>Passed on the second try</c> annotation. Null where they were not read.</param>
 /// <param name="Why">One line, for a sentence. Null where <paramref name="Messages"/> was read.</param>
-public sealed record RunMarksAnswer(IReadOnlyList<string>? Messages, string? Why);
+/// <param name="Nightly">One per <c>Nightly run failed</c> annotation. Null where they were not read - the same as <paramref name="Messages"/>, since one read answers both.</param>
+public sealed record RunMarksAnswer(IReadOnlyList<string>? Messages, string? Why, IReadOnlyList<string>? Nightly = null);
 
 /// <summary>
 /// What a forge answered about every open pull request of a checkout at once: the
@@ -222,8 +226,9 @@ public interface IForge
     Task<FinishedRunsAnswer> ReadFinishedRunsAsync(CancellationToken ct);
 
     /// <summary>
-    /// The messages of every annotation titled <see cref="GhForge.SecondTryTitle"/> on the checks of check suite
-    /// <paramref name="suite"/>. Any call of the several it takes failing fails the whole answer.
+    /// The messages of every annotation titled <see cref="GhForge.SecondTryTitle"/> or
+    /// <see cref="GhForge.NightlyTitle"/> on the checks of check suite <paramref name="suite"/>, in the one
+    /// look. Any call of the several it takes failing fails the whole answer.
     /// </summary>
     Task<RunMarksAnswer> ReadRunMarksAsync(long suite, CancellationToken ct);
 
@@ -459,6 +464,9 @@ public sealed partial class GhForge(
     /// <summary>The title a case's annotation carries when it failed its first try and passed its second.</summary>
     public const string SecondTryTitle = "Passed on the second try";
 
+    /// <summary>The title CI's own annotation carries when a nightly run fails - see <c>NightlyRunBugs</c>.</summary>
+    public const string NightlyTitle = "Nightly run failed";
+
     /// <summary>The most runs one <see cref="ReadFinishedRunsAsync"/> asks for - one page, with no <c>--paginate</c>.</summary>
     public const int FinishedRunLimit = 100;
 
@@ -525,6 +533,7 @@ public sealed partial class GhForge(
         if (checks.Code != 0) return new RunMarksAnswer(null, Why(checks));
 
         var messages = new List<string>();
+        var nightly = new List<string>();
         try
         {
             var annotated = new List<long>();
@@ -553,8 +562,11 @@ public sealed partial class GhForge(
                 {
                     using var doc = JsonDocument.Parse(line);
                     var o = doc.RootElement;
-                    if (o.ValueKind == JsonValueKind.Object && Text(o, "title") == SecondTryTitle && Text(o, "message") is { } message)
-                        messages.Add(message);
+                    if (o.ValueKind != JsonValueKind.Object || Text(o, "message") is not { } message) continue;
+
+                    var title = Text(o, "title");
+                    if (title == SecondTryTitle) messages.Add(message);
+                    else if (title == NightlyTitle) nightly.Add(message);
                 }
             }
         }
@@ -563,7 +575,7 @@ public sealed partial class GhForge(
             return new RunMarksAnswer(null, "gh answered with something that is not a list of annotations");
         }
 
-        return new RunMarksAnswer(messages, null);
+        return new RunMarksAnswer(messages, null, nightly);
     }
 
     /// <summary>

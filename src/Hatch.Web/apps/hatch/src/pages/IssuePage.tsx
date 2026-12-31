@@ -95,6 +95,7 @@ import { StatusMeter } from '../components/StatusMeter';
 import { StatusPicker } from '../components/StatusPicker';
 import { StatusPill } from '../components/StatusPill';
 import { HumanWorkBelow } from '../components/HumanWorkBelow';
+import { HumanWorkStrip } from '../components/HumanWorkStrip';
 import { IssueStatusBar } from '../components/IssueStatusBar';
 import { HumanNote } from '../components/HumanNote';
 import { ContributionBadge } from '../components/ContributionMark';
@@ -1541,6 +1542,8 @@ export function IssuePage() {
      lands after the issue, so the set grows and is read again. */
   const { byKey: relatives } = useBoardCards([
     ...(issue?.dependsOnKeys ?? []),
+    /* An ancestor's dependencies, which the human work strip lists and the issue's own do not. */
+    ...(issue?.humanWorkState?.waitsOn ?? []),
     ...(issue?.dependentKeys ?? []),
     ...(issue?.filedKeys ?? []),
     ...(issue?.filedFromKey ? [issue.filedFromKey] : []),
@@ -1671,6 +1674,16 @@ export function IssuePage() {
       <NeedsSubtree cards={subtree} error={subtreeError} id="human-work" title="Human work" quiet when={subtreeError === null}>
         {(below) => <HumanWorkAtop cards={below} statuses={statuses} issueKey={key} scopeKeys={scope.keys} />}
       </NeedsSubtree>
+
+      {/* Whether a person can do this now, or what it waits on. Draws nothing
+          unless the ticket is open human work, and is not an IssueSection for
+          the same reason as the blocks around it. */}
+      <HumanWorkStrip
+        subject={issue}
+        cards={relatives}
+        statuses={statuses}
+        dependsOnKeys={issue.dependsOnKeys}
+      />
 
       {/* Not an IssueSection either, the same reason as Waiting and ClaimPanel
           above it: the column this ticket is in right now is not content to
@@ -2341,7 +2354,7 @@ export function Dependencies({
 
   return (
     <>
-      <IssueSection id="depends-on" title="Depends on" count={issue.dependsOnKeys.length}>
+      <IssueSection id="depends-on" domId="depends-on" title="Depends on" count={issue.dependsOnKeys.length}>
         <p className="hatch-section-hint text-muted">
           Done before this is implemented. Everything to the left of that still moves.
         </p>
