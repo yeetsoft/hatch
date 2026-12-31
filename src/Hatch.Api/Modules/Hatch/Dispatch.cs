@@ -707,6 +707,7 @@ public sealed class Dispatch(
                         DeadEnd: blocking.DeadEnd,
                         WaitsOnApprover: sentence is not null && blocking.WaitsOnApprover,
                         Stuck: sentence is not null && blocking.Stuck,
+                        HumanWork: sentence is not null && blocking.HumanWork,
                         Changing: changing,
                         Design: sentence is null && designStands ? DesignStages.Designing
                             : issue.Design && issue.DesignDoneAt is not null ? DesignStages.Designed
@@ -3852,10 +3853,33 @@ public sealed class Dispatch(
         if (gate.EffectiveHumanWork(issue.Id) is { Human: true } human)
         {
             // Local is human work with a mark: same kind, same place, its own words.
-            var words = gate.EffectiveHumanWorkIsLocal(issue.Id) ? LocalWorkWords : HumanWorkWords;
+            if (gate.EffectiveHumanWorkIsLocal(issue.Id))
+                return new Blocking(human.FromKey is null
+                    ? LocalWorkWords.Own
+                    : LocalWorkWords.From(human.FromKey), BlockedKinds.Person) { Stuck = false, HumanWork = true };
+
+            // Human work that cannot be started yet says what it waits on, in the words an
+            // agent's row gets for the same hold, behind "human work, ". Still held, so no
+            // runner is offered it. The rule is HumanWorkStates', the one the card reads
+            // (the pause is folded above). A named dispatch takes no loop and so judges no date.
+            var reading = HumanWorkStates.Read(
+                gate, issue.Id, issue.ReadyAt, issue.ReadyAtHasTime, paused: false,
+                loop?.Today ?? long.MaxValue, loop?.OffsetMinutes ?? 0);
+            if (reading.StartsAt is not null)
+                return new Blocking($"human work, not workable until {reading.StartsAt}", BlockedKinds.Other) { Stuck = false, HumanWork = true };
+
+            if (reading.Unmet.Count > 0)
+            {
+                var waiting = Blocking.Waiting(
+                    "human work, " + WaitingOn(reading.Unmet), BlockedKinds.Dependency,
+                    reading.Unmet.Select(e => e.BlockerId).ToList(), anyOf: false, stuck: false);
+                return waiting with { HumanWork = true };
+            }
+
+            var humanWords = HumanWorkWords;
             return new Blocking(human.FromKey is null
-                ? words.Own
-                : words.From(human.FromKey), BlockedKinds.Person) { Stuck = false };
+                ? humanWords.Own
+                : humanWords.From(human.FromKey), BlockedKinds.Person) { Stuck = false, HumanWork = true };
         }
 
         if (loop is not null)
@@ -5319,7 +5343,7 @@ public sealed record ScanRow(
     IReadOnlyList<long>? WaitsOn = null, bool AnyOf = false, bool Deadlocked = false,
     string? ProjectLevel = null, bool ModelIsLocal = false, AcrossLine? Across = null,
     AnswerQuestions.Candidate? Answering = null, bool DeadEnd = false, bool WaitsOnApprover = false,
-    WorkOutChanges.Candidate? Changing = null, string? Design = null, bool Stuck = false);
+    WorkOutChanges.Candidate? Changing = null, string? Design = null, bool Stuck = false, bool HumanWork = false);
 
 /// <summary>
 /// What <see cref="Dispatch.WipFoldOf"/> found: the fold's sentence and the issues
@@ -5368,6 +5392,13 @@ public sealed record Blocking(string? Sentence, string? Kind, IReadOnlyList<long
     /// fails the build.
     /// </summary>
     public required bool Stuck { get; init; }
+
+    /// <summary>
+    /// True where the human-work fold answered, whatever kind it gave: a ready ticket says
+    /// <see cref="BlockedKinds.Person"/>, a blocked one the kind of what it waits on. Readers
+    /// that mean human work ask this, not the kind.
+    /// </summary>
+    public bool HumanWork { get; init; }
 
     /// <summary>A fold on a list that could in principle be empty: empty means it waits on no issue, so null.</summary>
     public static Blocking Waiting(string sentence, string kind, IReadOnlyList<long> ids, bool anyOf, bool stuck) =>

@@ -750,7 +750,10 @@ WIP section and holds the trunk-fix election the same way. A child under a
 A `human` ticket — its own value or the nearest ancestor's — is refused by
 `work/next`, `work/queue`, `work/{key}` and a hop with a kind sentence: "human
 work - a person does this one, and no runner picks it up", or "human work
-from `HA-12` - ..." when the value is inherited. A `local` ticket gets
+from `HA-12` - ..." when the value is inherited. That is the sentence of ready human work. One
+that cannot start yet says what it waits on, with "human work, " in front: "human work, `HA-12` is
+not done, and this cannot be implemented until it is", or "human work, not workable until ..." for a
+start date ahead. In the flow view only ready human work wears Needs you. A `local` ticket gets
 "worked locally - somebody is working this outside the runners, and no runner
 picks it up", or "worked locally from `HA-12` - ...". Moving it by hand, on the
 board or with `hatch move`, is unaffected — the override is dispatch's own

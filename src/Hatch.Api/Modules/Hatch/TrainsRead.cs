@@ -838,7 +838,7 @@ internal static class TrainsRead
                         issue.Contribution?.PreApprovedFor is not null));
                 facts = new ReviewFacts(
                     null, WaitingPullRequest.Has(issue) && string.IsNullOrWhiteSpace(issue.PullRequestUrl),
-                    row.HopKind, judged, row.BlockedKind, waitsOnKeys);
+                    row.HopKind, judged, row.HumanWork ? BlockedKinds.Person : row.BlockedKind, waitsOnKeys);
                 sentence = row.Blocked ?? row.ClearNote ?? judged.Fold ?? judged.Work ?? "";
                 flips.Add(MergeWork.NextFlip(built, issue.PullRequestHeadSince, issue.PullRequestHeadSha, now));
             }

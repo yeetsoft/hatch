@@ -756,6 +756,31 @@ describe('flowBand', () => {
     expect(flowBand(row, card({ statusId: 1 }))).toEqual({ kind: 'person', words: 'Needs you' });
   });
 
+  it('says Dependency, and not Needs you, for human work waiting on a ticket', () => {
+    const row = entry({
+      fromStatus: status({ id: 1 }),
+      blocked: 'human work, AER-12 is not done, and this cannot be implemented until it is',
+      blockedKind: 'dependency',
+    });
+    const here = card({ statusId: 1 });
+
+    expect(flowBand(row, here)).toEqual({ kind: 'dependency', words: 'Dependency' });
+    expect(isBlocked(row, here)).toBe(false);
+    expect(needsPerson(row, here)).toBe(false);
+  });
+
+  it('says Needs you for human work that is ready', () => {
+    const row = entry({
+      fromStatus: status({ id: 1 }),
+      blocked: 'human work - a person does this one, and no runner picks it up',
+      blockedKind: 'person',
+    });
+    const here = card({ statusId: 1 });
+
+    expect(flowBand(row, here)).toEqual({ kind: 'person', words: 'Needs you' });
+    expect(needsPerson(row, here)).toBe(true);
+  });
+
   it('says Blocked for an other block', () => {
     const row = entry({ fromStatus: status({ id: 1 }), blocked: 'something else', blockedKind: 'other' });
 
