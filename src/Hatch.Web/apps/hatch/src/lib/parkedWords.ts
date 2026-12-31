@@ -7,7 +7,7 @@
 */
 import { formatSpan } from './cardAge';
 import { agoPhrase } from './claim';
-import type { IssueCard } from '../types';
+import type { IssueCard, Parked } from '../types';
 
 export interface ParkedWords {
   /** The first words on the card, after the pause glyph: `12d`, `with AER-12`, `with its project`. */
@@ -16,6 +16,12 @@ export interface ParkedWords {
   hover: string;
   /** The sentence and what brings the ticket back, for the peek and the issue page. */
   line: string;
+  /**
+   * Present only where the ticket waits for a question: the parts of `line`, so a screen can link the question.
+   * `lead` is the line before the clause; `label` is what introduces it; `body` and `key` are the question and
+   * the ticket it is asked on, both null where the reader may not see that ticket.
+   */
+  waits?: { lead: string; label: string; body: string | null; key: string | null };
 }
 
 const DAY = 86_400_000;
@@ -30,6 +36,23 @@ export function parkedAgo(since: string, now: Date): string {
   return `${Math.floor(days / 30)} months ago`;
 }
 
+const WAITS_HIDDEN = 'Waiting for a decision on a ticket you cannot see.';
+
+/** Adds the wait to the sentence and the line, and leaves both alone where the ticket waits for nothing. */
+function withWait(words: ParkedWords, waitsFor: Parked['waitsFor']): ParkedWords {
+  if (!waitsFor) return words;
+
+  const body = waitsFor.body?.trim() || null;
+  const label = body ? 'Waiting for:' : WAITS_HIDDEN;
+  const clause = body ? `${label} ${body}` : label;
+  return {
+    ...words,
+    hover: `${words.hover}. ${clause}`,
+    line: `${words.line} ${clause}`,
+    waits: { lead: words.line, label, body, key: body ? (waitsFor.issueKey ?? null) : null },
+  };
+}
+
 /** Null where the card is not parked. */
 export function parkedWords(
   card: Pick<IssueCard, 'parked' | 'projectKey'>,
@@ -37,7 +60,10 @@ export function parkedWords(
 ): ParkedWords | null {
   const parked = card.parked;
   if (!parked) return null;
+  return withWait(pauseWords(parked, card.projectKey, now), parked.waitsFor);
+}
 
+function pauseWords(parked: Parked, projectKey: string, now: Date): ParkedWords {
   const ago = parkedAgo(parked.since, now);
   const by = parked.by ? ` by ${parked.by}` : '';
 
@@ -62,7 +88,7 @@ export function parkedWords(
     };
   }
 
-  const hover = `Parked with project ${card.projectKey}, ${ago}${by}`;
+  const hover = `Parked with project ${projectKey}, ${ago}${by}`;
   return {
     mark: 'with its project',
     hover,

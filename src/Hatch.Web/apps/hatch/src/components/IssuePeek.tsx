@@ -500,7 +500,7 @@ export function IssuePeek({
         </div>
 
         <p className="hatch-peek-title">{card.title}</p>
-        <ParkedLine card={card} />
+        <ParkedLine card={card} clamp />
 
         {/* The same control the issue page draws, so a card's level changes
             without leaving the board. The card's own value until the server has

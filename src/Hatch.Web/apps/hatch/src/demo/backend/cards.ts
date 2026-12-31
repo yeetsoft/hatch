@@ -2,7 +2,7 @@
    source facts, so what a card adds - the open questions, when it entered its
    column - is read off the sample's own questions and events here. */
 
-import type { Issue, IssueCard, Parked, Question } from '../../types';
+import type { Issue, IssueCard, Parked, ParkedWaitsFor, Question, SplitLineage } from '../../types';
 import { humanWorkStateOf } from './humanWorkState';
 import type { DemoState } from './state';
 
@@ -42,12 +42,45 @@ export function parkedOf(state: DemoState, issue: Issue): Parked | null {
   const began = (state.events[from] ?? [])
     .filter((event) => event.kind === 'priority_changed' && event.payload?.to === 'paused')
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id - a.id)[0];
+  const asked = waitsForOf(state, from);
   return {
     pause: own ? 'own' : 'ancestor',
     from: own ? null : from,
     since: floor(began?.at ?? source?.createdAt ?? issue.createdAt),
     by: began?.actor ?? null,
+    ...(asked === null ? {} : { waitsFor: asked }),
   };
+}
+
+/**
+ * Each split of `issue`, oldest first, read off its `split_off` events as the server reads them: `original` and
+ * `cut` name the rest in `to`, `new` and `second` name what it was split from in `from`. A whole park names the
+ * same ticket twice and has no other half, and `moved` has none either.
+ */
+export function splitLineageOf(state: DemoState, issue: Issue): SplitLineage[] {
+  const lineage: SplitLineage[] = [];
+  const events = [...(state.events[issue.key] ?? [])].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id);
+  for (const event of events) {
+    if (event.kind !== 'split_off') continue;
+    const { role, from, to } = event.payload ?? {};
+    if (typeof from !== 'string' || typeof to !== 'string') continue;
+    if ((role === 'original' || role === 'cut') && to !== from) lineage.push({ kind: 'to', at: event.at, otherKey: to });
+    else if (role === 'new' || role === 'second') lineage.push({ kind: 'from', at: event.at, otherKey: from });
+  }
+  return lineage;
+}
+
+/**
+ * The question a pausing ticket waits for: its newest unanswered question, on that ticket. The server reads the
+ * link a split wrote; the sample has none, so it reads the same thing off the comments and shows nothing where
+ * the pausing ticket has no open question.
+ */
+function waitsForOf(state: DemoState, source: string): ParkedWaitsFor | null {
+  const comments = state.comments[source] ?? [];
+  const open = comments
+    .filter((comment) => comment.kind === 'question' && !comments.some((other) => other.answersId === comment.id))
+    .sort((a, b) => b.id - a.id)[0];
+  return open === undefined ? null : { issueKey: source, body: open.body };
 }
 
 /** Whether any issue of the sample names `issue` as its parent. */

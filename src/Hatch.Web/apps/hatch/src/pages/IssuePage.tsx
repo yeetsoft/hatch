@@ -150,6 +150,7 @@ import { message } from '../lib/errors';
 import { agoPhrase } from '../lib/claim';
 import { DatedAt } from '../components/DatedAt';
 import { ParkedLine } from '../components/ParkedMark';
+import { SplitLineageLines } from '../components/SplitLineageLines';
 import { heldBy } from '../lib/stall';
 import { claimMessages, messageState, watchEvery, watching } from '../lib/messages';
 import { mayRefresh } from '../lib/refresh';
@@ -1637,6 +1638,8 @@ export function IssuePage() {
 
       {/* A block beside the subheader, which sits inside a <p>. */}
       <ParkedLine card={issue} />
+      {/* From history, so it stays once the ticket is closed and no longer parked. */}
+      <SplitLineageLines lineage={issue.splitLineage} />
 
       <IssueScopeNotice projectKey={issue.projectKey} />
 

@@ -315,9 +315,17 @@ words: the time it has been parked (`12d`) where the ticket was paused itself,
 project was. Where the ticket above is one you may not see, the mark reads
 `with a ticket above it` and shows no key. Hovering or focusing the mark gives
 the whole sentence, such as *Parked 12 days ago by Cass Nebula*, and leaves out
-*by* where nobody is recorded. The peek and the issue page say the
+*by* where nobody is recorded. Where the ticket was parked to wait for a
+decision, the sentence ends with it: *Parked 12 days ago by Cass Nebula.
+Waiting for: Has the payments provider approved our account?* The mark itself
+stays as short as it was, and a ticket parked under an epic says the same,
+naming the epic as it always did. Where the question is on a ticket you may not
+see, the sentence says *Waiting for a decision on a ticket you cannot see* and
+shows no key or words. The peek and the issue page say the
 same in one line under the title, and add what brings the ticket back: set its
 priority, resume the ticket above it, or ask an owner to resume the project.
+The question there is a link to the ticket it is asked on; the peek holds it to
+one line and the issue page shows it whole.
 A ticket that is not parked has no such line.
 
 A parked card wears no age chip and no aged tint, and a due date on it is drawn

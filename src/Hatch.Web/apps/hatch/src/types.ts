@@ -1270,6 +1270,8 @@ export interface Issue {
   trunkFixWhy?: 'filed' | 'elected' | null;
   /** The issues filed from this one, in key order. See IssueDto.FiledKeys. */
   filedKeys?: string[];
+  /** Each split this ticket was part of, oldest first. Only the single issue read fills it. See IssueDto.SplitLineage. */
+  splitLineage?: SplitLineage[];
   /** The todos tied to this issue in the lists the caller is in. Only the single issue read carries them. See IssueDto.Todos. */
   todos?: LinkedTodo[];
   /** See IssueDto.ReleaseNote. */
@@ -1917,6 +1919,7 @@ export type IssueEventKind =
   | 'title_level_changed'
   | 'category_changed'
   | 'texts_split'
+  | 'split_off'
   | 'texts_put_back'
   | 'question_level_changed'
   | 'question_clock_stopped'
@@ -2203,6 +2206,23 @@ export interface Parked {
   since: string;
   /** Who set it, a name, or null where nobody is recorded or the ancestor is not the reader's to see. */
   by: string | null;
+  /** The question it waits for, where its pause was made by a split that named one. Both fields are null where the reader may not see the ticket the question is asked on. Mirrors ParkedWaitsForDto. */
+  waitsFor?: ParkedWaitsFor | null;
+}
+
+/** The question a parked ticket waits for, and the ticket it is asked on. */
+export interface ParkedWaitsFor {
+  issueKey: string | null;
+  body: string | null;
+}
+
+/** One split of a ticket, read off history. `to`: this ticket stayed and the rest waits in `otherKey`. `from`: this ticket is the rest. Mirrors SplitLineageDto. */
+export interface SplitLineage {
+  kind: 'to' | 'from';
+  /** ISO 8601. */
+  at: string;
+  /** The other half, or null where the reader may not see it. */
+  otherKey: string | null;
 }
 
 /** Whether open human work is ready: not paused, no start date ahead and

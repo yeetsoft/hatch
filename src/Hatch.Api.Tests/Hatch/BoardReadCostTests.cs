@@ -278,13 +278,13 @@ public class BoardReadCostTests(ITestOutputHelper output)
     private const int LimitedCards = 30;
 
     /// <summary>
-    /// Parked tickets (HA-4120): a board with some paused costs at most two statements more than the pinned
-    /// board with none - the priority changes of the tickets whose level it is, and the paused projects' rows -
-    /// whichever way `parked` is asked. The seed has no paused ticket, so this one pauses some, and gives half
+    /// Parked tickets (HA-4120, HA-4145): a board with some paused costs at most three statements more than the
+    /// pinned board with none - the priority changes of the tickets whose level it is, the question they wait
+    /// for, and the paused projects' rows - whichever way `parked` is asked. The seed has no paused ticket, so this one pauses some, and gives half
     /// of them a change to read.
     /// </summary>
     [SkippableFact]
-    public async Task TheBoardRead_WithParkedTickets_CostsAtMostTwoStatementsMore()
+    public async Task TheBoardRead_WithParkedTickets_CostsAtMostThreeStatementsMore()
     {
         Skip.IfNot(
             HatchDatabase.Available,
@@ -325,8 +325,8 @@ public class BoardReadCostTests(ITestOutputHelper output)
             output.WriteLine($"parked={parked ?? "(none)"}: {measured.Cost.Statements} statements, {held} parked cards, read: {measured.Cost.Read}");
 
             if (held == 0) failures.Add($"parked={parked}: the seed paused tickets and the board holds no parked card");
-            if (measured.Cost.Statements > baseline + 2)
-                failures.Add($"parked={parked}: {measured.Cost.Statements} statements, over {baseline} and two more");
+            if (measured.Cost.Statements > baseline + 3)
+                failures.Add($"parked={parked}: {measured.Cost.Statements} statements, over {baseline} and three more");
         }
 
         if (failures.Count > 0) Assert.Fail(string.Join(Environment.NewLine, failures));

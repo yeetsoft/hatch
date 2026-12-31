@@ -1518,6 +1518,7 @@ public record IssueClaimDto(
 /// <param name="CodingPickBy">Who last changed the coding pick, or null.</param>
 /// <param name="Parked">Why the ticket is parked, or null where it is not. See <see cref="ParkedDto"/>. Only the single issue read carries it.</param>
 /// <param name="HumanWorkState">Whether open human work is ready, and what blocks it; null on every other issue. See <see cref="HumanWorkStateDto"/>. Only the single issue read carries it.</param>
+/// <param name="SplitLineage">Each split this ticket was part of, oldest first, read off history so it outlives a pause. Only the single issue read fills it; every other read sends an empty list. See <see cref="SplitLineageDto"/>.</param>
 /// <param name="Stuck">The sentence saying why the board calls this open ticket stuck, by the rule the split plan uses, or null. Set only on an open ticket under an epic, and only the single issue read carries it: a scan, a card and the board leave it null.</param>
 public record IssueDto(
     string Key,
@@ -1640,7 +1641,8 @@ public record IssueDto(
     ParkedDto? Parked = null,
     HumanWorkStateDto? HumanWorkState = null,
     string? Category = null,
-    string? Stuck = null)
+    string? Stuck = null,
+    IReadOnlyList<SplitLineageDto> SplitLineage = null!)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1652,6 +1654,7 @@ public record IssueDto(
     public IReadOnlyList<RunnerOmissionDto> OmittedRunners { get; init; } = OmittedRunners ?? [];
     public IReadOnlyList<string> FromBeyondScope { get; init; } = FromBeyondScope ?? [];
     public IReadOnlyList<string> FiledKeys { get; init; } = FiledKeys ?? [];
+    public IReadOnlyList<SplitLineageDto> SplitLineage { get; init; } = SplitLineage ?? [];
     public IReadOnlyList<LinkedTodoDto> Todos { get; init; } = Todos ?? [];
 }
 
@@ -4602,7 +4605,31 @@ public record BoardDto(
 /// <param name="From">The key of the ancestor whose pause it is. Null for any other pause, and for an ancestor the reader may not see.</param>
 /// <param name="Since">When that pause began, and never before the ticket was filed. A ticket filed already paused was parked when it was filed.</param>
 /// <param name="By">Who set that pause, as a name. Null where nobody is recorded, and for an ancestor the reader may not see.</param>
-public record ParkedDto(string Pause, string? From, DateTimeOffset Since, string? By);
+/// <param name="WaitsFor">The question the ticket waits for, where its pause was made by a split that named one. Null where it waits for nothing. Trailing and defaulted.</param>
+public record ParkedDto(string Pause, string? From, DateTimeOffset Since, string? By, ParkedWaitsForDto? WaitsFor = null);
+
+/// <summary>
+/// The question a parked ticket waits for. Both are null where the reader may not see the ticket the question
+/// is asked on: the wait exists, and no more is said of it.
+/// </summary>
+/// <param name="IssueKey">The key of the ticket the question is asked on.</param>
+/// <param name="Body">The question, as it was asked.</param>
+public record ParkedWaitsForDto(string? IssueKey, string? Body);
+
+/// <summary>
+/// One split of a ticket, read off history, so it outlives the pause.
+/// </summary>
+/// <param name="Kind"><c>to</c>: this ticket stayed and the rest waits in <paramref name="OtherKey"/>. <c>from</c>: this ticket is the rest, split from <paramref name="OtherKey"/>.</param>
+/// <param name="At">When the split happened.</param>
+/// <param name="OtherKey">The key of the other half. Null where the reader may not see it.</param>
+public record SplitLineageDto(string Kind, DateTimeOffset At, string? OtherKey);
+
+/// <summary>The names <see cref="SplitLineageDto.Kind"/> takes.</summary>
+public static class SplitLineageKinds
+{
+    public const string To = "to";
+    public const string From = "from";
+}
 
 /// <summary>
 /// Whether open human work can be started, and every reason it cannot. Open human work is an issue whose

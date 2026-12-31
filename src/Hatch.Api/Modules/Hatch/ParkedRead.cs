@@ -11,14 +11,17 @@ namespace Hatch.Api.Modules.Hatch;
 /// reading for the board, the cards and the issue, so they cannot disagree about it.
 /// </summary>
 /// <remarks>
-/// A ticket that is not parked reads nothing. Parked tickets cost two statements for the whole batch at
-/// most: the priority changes of the tickets whose level it is, and the paused projects' own rows. Who set a
+/// A ticket that is not parked reads nothing. Parked tickets cost three statements for the whole batch at
+/// most: the priority changes of the tickets whose level it is, the question those tickets wait for, and the
+/// paused projects' own rows. Who set a
 /// level is resolved through the actor directory, which a read already holds.
 /// </remarks>
 internal static class ParkedRead
 {
     /// <summary>One parked ticket as read: the key of the ancestor is still here, for <see cref="Shown"/> to hide from a reader who may not see it.</summary>
-    internal sealed record Raw(string Pause, string? FromKey, DateTimeOffset Since, string? By);
+    internal sealed record Raw(
+        string Pause, string? FromKey, DateTimeOffset Since, string? By,
+        string? WaitsForBody = null, string? WaitsForIssueKey = null, bool WaitsFor = false);
 
     /// <summary>What the read needs of a ticket: its id, its column and when it was filed.</summary>
     internal readonly record struct Subject(long Id, int StatusId, DateTimeOffset CreatedAt);
@@ -53,6 +56,16 @@ internal static class ParkedRead
             ? Enumerable.Empty<PauseHistory.Change>().ToLookup(c => c.IssueId)
             : await PauseTrail.ReadAsync(db, sources, ct);
 
+        // The question each of those tickets waits for: its words and the ticket it is asked on. Read past the
+        // reader's scope as the trail is, and hidden by Shown where the reader may not see the ticket it is on.
+        var questionRows = sources.Count == 0
+            ? []
+            : await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+                .Where(i => sources.Contains(i.Id) && i.WaitsForQuestionId != null)
+                .Select(i => new { i.Id, i.WaitsForQuestion!.Body, i.WaitsForQuestion!.IssueId })
+                .ToListAsync(ct);
+        var questions = questionRows.ToDictionary(q => q.Id, q => (q.Body, Key: tree.KeyOf(q.IssueId)));
+
         var projectIds = parked.Where(p => p.Pause.IssueId is null).Select(p => tree.ProjectOf(p.Subject.Id)).Distinct().ToList();
         var projects = projectIds.Count == 0
             ? []
@@ -68,6 +81,8 @@ internal static class ParkedRead
             DateTimeOffset since;
             string? by;
             string? fromKey = null;
+            var waits = false;
+            string? waitsBody = null, waitsKey = null;
 
             if (pause.IssueId is not { } source)
             {
@@ -89,11 +104,13 @@ internal static class ParkedRead
                     ? actor.Name
                     : began?.By;
                 if (pause.Kind == ParkedPauses.Ancestor) fromKey = tree.KeyOf(source);
+                if (questions.TryGetValue(source, out var question))
+                    (waits, waitsBody, waitsKey) = (true, question.Body, question.Key);
             }
 
             // Never before the ticket was filed: an ancestor's pause may be older than the ticket.
             if (since < subject.CreatedAt) since = subject.CreatedAt;
-            result[subject.Id] = new Raw(pause.Kind, fromKey, since, string.IsNullOrWhiteSpace(by) ? null : by);
+            result[subject.Id] = new Raw(pause.Kind, fromKey, since, string.IsNullOrWhiteSpace(by) ? null : by, waitsBody, waitsKey, waits);
         }
 
         return result;
@@ -101,14 +118,24 @@ internal static class ParkedRead
 
     /// <summary>
     /// What this reader is told of a parked ticket. An ancestor the reader may not see is still named as the
-    /// pause, with no key and no name: what leaves is that it is paused, never whose it is.
+    /// pause, with no key and no name: what leaves is that it is paused, never whose it is. The same goes for
+    /// the question it waits for: where the reader may not see the ticket the question is asked on, only that
+    /// it waits leaves - no key, no words.
     /// </summary>
     public static ParkedDto? Shown(Raw? raw, Disclosure disclosed)
     {
         if (raw is null) return null;
-        if (raw.Pause != ParkedPauses.Ancestor) return new ParkedDto(raw.Pause, null, raw.Since, raw.By);
+        var waitsFor = WaitsForShown(raw, disclosed);
+        if (raw.Pause != ParkedPauses.Ancestor) return new ParkedDto(raw.Pause, null, raw.Since, raw.By, waitsFor);
 
         var from = disclosed.Key(DisclosedValues.Parked, raw.FromKey);
-        return new ParkedDto(raw.Pause, from, raw.Since, from is null && raw.FromKey is not null ? null : raw.By);
+        return new ParkedDto(raw.Pause, from, raw.Since, from is null && raw.FromKey is not null ? null : raw.By, waitsFor);
+    }
+
+    private static ParkedWaitsForDto? WaitsForShown(Raw raw, Disclosure disclosed)
+    {
+        if (!raw.WaitsFor) return null;
+        var key = disclosed.Key(DisclosedValues.WaitsFor, raw.WaitsForIssueKey);
+        return key is null ? new ParkedWaitsForDto(null, null) : new ParkedWaitsForDto(key, raw.WaitsForBody);
     }
 }

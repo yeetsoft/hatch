@@ -74,6 +74,16 @@ public class ParkedBoardReadTests
             await Db.SaveChangesAsync();
         }
 
+        /// <summary>Asks a question on <paramref name="on"/> and makes <paramref name="waiting"/> wait for it, as a split's dialog does.</summary>
+        public async Task WaitsForAsync(EfHatchIssue waiting, EfHatchIssue on, string body)
+        {
+            var question = new EfHatchComment { IssueId = on.Id, Author = "nimbus", Body = body, Kind = EfHatchComment.Question, CreatedAt = Now };
+            Db.Comments.Add(question);
+            await Db.SaveChangesAsync();
+            waiting.WaitsForQuestionId = question.Id;
+            await Db.SaveChangesAsync();
+        }
+
         public async Task PauseProjectAsync(DateTimeOffset at, string by, int? projectId = null)
         {
             var project = await Db.Projects.SingleAsync(p => p.Id == (projectId ?? ProjectId));
@@ -265,6 +275,108 @@ public class ParkedBoardReadTests
         Assert.Equal(new ParkedDto(ParkedPauses.Ancestor, null, Now, null), ParkedRead.Shown(raw, hidden));
         Assert.Equal(new ParkedDto(ParkedPauses.Ancestor, "HID-1", Now, "Ann"), ParkedRead.Shown(raw, seen));
         Assert.Null(ParkedRead.Shown(null, hidden));
+    }
+
+    // ---- What it waits for (HA-4145) ----
+
+    private const string Question = "Has the payments provider approved our account?";
+
+    [Fact]
+    public async Task AParkedTicket_NamesTheQuestionItWaitsFor_AndTheTicketItIsAskedOn()
+    {
+        var h = await NewAsync();
+        var waiting = await h.IssueAsync("bug", h.Todo);
+        var below = await h.IssueAsync("task", h.Todo);
+        await h.PausedAsync(waiting, Now.AddDays(-3));
+        await h.WaitsForAsync(waiting, below, Question);
+
+        var parked = Assert.Single(Value(await h.Board.GetBoard(default)).Issues, i => i.Key == h.KeyOf(waiting)).Parked!;
+
+        Assert.Equal(new ParkedWaitsForDto(h.KeyOf(below), Question), parked.WaitsFor);
+    }
+
+    [Fact]
+    public async Task ATicketUnderAParkedEpic_SaysWhatTheEpicWaitsFor_AndNamesTheEpicAsBefore()
+    {
+        var h = await NewAsync();
+        var epic = await h.IssueAsync("epic", h.Todo);
+        var story = await h.IssueAsync("story", h.Todo, parentId: epic.Id);
+        await h.PausedAsync(epic, Now.AddDays(-2));
+        await h.WaitsForAsync(epic, epic, Question);
+
+        var parked = (await h.CardAsync(story)).Parked!;
+
+        Assert.Equal(ParkedPauses.Ancestor, parked.Pause);
+        Assert.Equal(h.KeyOf(epic), parked.From);
+        Assert.Equal(new ParkedWaitsForDto(h.KeyOf(epic), Question), parked.WaitsFor);
+    }
+
+    [Fact]
+    public async Task APauseWithNoQuestion_AndAProjectPause_HaveNoWaitsFor()
+    {
+        var h = await NewAsync();
+        var byHand = await h.IssueAsync("bug", h.Todo);
+        await h.PausedAsync(byHand, Now.AddDays(-3));
+
+        Assert.Null((await h.CardAsync(byHand)).Parked!.WaitsFor);
+
+        var other = await h.IssueAsync("bug", h.Todo);
+        await h.PauseProjectAsync(Now.AddDays(-1), "Bea");
+
+        var inProject = (await h.CardAsync(other)).Parked!;
+        Assert.Equal(ParkedPauses.Project, inProject.Pause);
+        Assert.Null(inProject.WaitsFor);
+    }
+
+    [Fact]
+    public async Task AReaderWhoMayNotSeeTheTicketTheQuestionIsOn_IsToldItWaits_AndNoMore()
+    {
+        var h = await NewAsync();
+        var hidden = await h.AddProjectAsync("HID");
+        var waiting = await h.IssueAsync("bug", h.Todo);
+        var elsewhere = await h.IssueAsync("task", h.Todo, projectId: hidden);
+        await h.PausedAsync(waiting, Now.AddDays(-3));
+        await h.WaitsForAsync(waiting, elsewhere, Question);
+
+        await using var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var card = Assert.Single(Value(await new BoardController(
+            scoped, new StubActorDirectory(), TestClaims.With(), new FakeTimeProvider(Now), TestClaims.DoneHorizon(48)).GetBoard(default)).Issues);
+
+        Assert.Equal(new ParkedWaitsForDto(null, null), card.Parked!.WaitsFor);
+        Assert.DoesNotContain("HID", System.Text.Json.JsonSerializer.Serialize(card.Parked));
+        Assert.DoesNotContain("payments", System.Text.Json.JsonSerializer.Serialize(card.Parked));
+    }
+
+    [Fact]
+    public async Task AReaderWhoMayNotSeeTheParkedAncestor_IsToldItWaits_AndNoMore()
+    {
+        var h = await NewAsync();
+        var hidden = await h.AddProjectAsync("HID");
+        var ann = h.Actors.AddPerson("Ann");
+        var epic = await h.IssueAsync("epic", h.Todo, projectId: hidden);
+        var story = await h.IssueAsync("story", h.Todo, parentId: epic.Id);
+        // A level set in another project is honoured only while the person who set it is live.
+        await h.PausedAsync(epic, Now.AddDays(-2), setter: ann.Id);
+        await h.WaitsForAsync(epic, epic, Question);
+
+        await using var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var card = Assert.Single(Value(await new BoardController(
+            scoped, h.Actors, TestClaims.With(), new FakeTimeProvider(Now), TestClaims.DoneHorizon(48)).GetBoard(default)).Issues);
+
+        Assert.Null(card.Parked!.From);
+        Assert.Equal(new ParkedWaitsForDto(null, null), card.Parked.WaitsFor);
+    }
+
+    [Fact]
+    public void Shown_HidesTheQuestionWhereItsTicketIsHidden_AndOnlyThere()
+    {
+        var raw = new ParkedRead.Raw(ParkedPauses.Own, null, Now, "Ann", Question, "HID-1", true);
+        var hidden = new Disclosure(["AER-1"], false, false);
+        var seen = new Disclosure(["AER-1", "HID-1"], false, false);
+
+        Assert.Equal(new ParkedWaitsForDto(null, null), ParkedRead.Shown(raw, hidden)!.WaitsFor);
+        Assert.Equal(new ParkedWaitsForDto("HID-1", Question), ParkedRead.Shown(raw, seen)!.WaitsFor);
+        Assert.Null(ParkedRead.Shown(raw with { WaitsFor = false }, seen)!.WaitsFor);
     }
 
     // ---- The board read ----

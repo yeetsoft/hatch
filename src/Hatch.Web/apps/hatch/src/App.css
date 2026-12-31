@@ -15273,6 +15273,37 @@ button.hatch-steer-bar__item[aria-current='true'] {
   line-height: var(--lh-tight);
 }
 
+/* The question a parked ticket waits for. On the peek it is held to one line; on the issue page it is whole. */
+.hatch-parked-waits-clamped {
+  display: -webkit-inline-box;
+  vertical-align: bottom;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+/* A link in these lines reads as the text around it, underlined so it is still found. */
+.hatch-parked-line a,
+.hatch-split-lineage a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* The lines that say where the rest of a split is: one for each split, under the parked line. */
+.hatch-split-lineage-lines {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.hatch-split-lineage {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-label);
+  line-height: var(--lh-tight);
+}
+
 /* The pill, on the issue page and in the summary: pixel for pixel what
    `ExpediteControl`'s button drew at rest, now opening a band instead of
    cycling - see PriorityControl. Each level owns one class and one face

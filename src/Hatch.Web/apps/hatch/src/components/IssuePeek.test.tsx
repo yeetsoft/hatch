@@ -430,6 +430,17 @@ describe('IssuePeek, parked', () => {
     expect(html.indexOf('hatch-peek-title')).toBeLessThan(html.indexOf('hatch-parked-line'));
   });
 
+  it('names what it waits for, linked, and held to one line', () => {
+    stubWindow();
+    const html = render(noop, {
+      parked: { ...parked, waitsFor: { issueKey: 'AER-40', body: 'Has the payments provider approved our account?' } },
+    });
+
+    expect(html).toContain('Waiting for:');
+    expect(html).toContain('<a href="/issues/AER-40" data-discover="true">Has the payments provider approved our account?</a>');
+    expect(html).toContain('hatch-parked-waits-clamped');
+  });
+
   it('draws no line for a ticket that is not parked', () => {
     stubWindow();
     expect(render(noop, { parked: null })).not.toContain('hatch-parked-line');
