@@ -51,8 +51,7 @@ public sealed class ConversationTurnProofTests(ITestOutputHelper log)
             // A hatch that writes down what it was asked and answers nothing.
             var calls = Path.Combine(dir.FullName, "hatch-calls.txt");
             var stub = Path.Combine(stubs, "hatch");
-            File.WriteAllText(stub, $"#!/bin/sh\necho \"$@\" >> '{calls}'\n");
-            File.SetUnixFileMode(stub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            RunnableFile.Script(stub, $"#!/bin/sh\necho \"$@\" >> '{calls}'\n");
 
             File.WriteAllText(Path.Combine(repo, ".env"), "HATCH_KEY=SECRET-MARKER-4471\n");
 
