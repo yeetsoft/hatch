@@ -1146,6 +1146,7 @@ an `IssueCardDto` carries it, not just this one.
 | POST | `/issues/bulk` | One edit applied to many issues by key, `category` among its fields, which a person or a key may set; a **person** may also set `priority`, `preApproval` and `humanWork` in bulk, and a key naming any of the three is refused |
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
 | POST | `/issues/{key}/move` | The drag: a column and the neighbours it landed between |
+| POST | `/issues/{key}/split/seen` | **person** - **Leave it parked** on the Ballot card for a split a session made: takes the unseen mark off the ticket the split made and answers `204`. The question stays open and the pause stands. It writes one `split_seen` event where the ticket was marked, and nothing where it was not, so a second press adds nothing. `404` for no such ticket; `403` from a key |
 | GET | `/issues/{key}/split` | How this ticket would be split at its blocker, as `SplitPlanDto`; it writes nothing. `blocked` and `stays` name tickets and both repeat. The ticket split is this one if it is an epic, else the nearest epic above, else the topmost ticket above, and a `{key}` below it counts as blocked. A key may read it. `400` for a `blocked` or `stays` key that is not under the split ticket, a `blocked` one that is not open, or one named in both. The rule and the shape are in `docs/hatch.md`, "What a split would move" |
 | POST | `/issues/{key}/split` | **person** - splits the epic [as the read above shows it](issues#splitting-an-epic), in one transaction: `{ blocked?, stays?, questionId?, question?, title?, stamp, notWaiting?, whole? }` answers `201` with `SplitResultDto` `{ key, newKey, title, moved, second, questionId, whole }`. It files the new epic, moves the blocked tickets under it, pauses it and puts the question on it, or writes nothing. `blocked` and `stays` are the read's. One of `questionId` (an open question on the split ticket or on one that moves) or `question` (words) is needed, and not both; with `whole` neither is. `stamp` is the read's, and `notWaiting` names tickets that wait on the split ticket and should not wait on the new one. `400` for both questions or neither, a question on a ticket that stays or already answered or set aside, a blank or over-300 `title`, a `notWaiting` ticket that does not wait on the split one, and a `blocked` or `stays` key the read refuses; `404` for no such ticket; `409` for a plan that is a refusal, a `stamp` that no longer matches (two splits at once: the second), `whole` where the plan does not say so, or a ticket that would not read as paused once written. `403` from a key |
 
@@ -1696,7 +1697,7 @@ the list. An issue linking none carries an empty list.
 `questions` is the same waiting questions as one list, in the order to answer
 them, narrowed by `?projectId=` as `roots` is. Each `BallotQuestionDto` is
 `Question` (a `QuestionDto`), `Holds`, `Pictures` (of the issue the question is
-on, as a node carries them), and five look-back fields, null on a
+on, as a node carries them), `Split` (below), and five look-back fields, null on a
 question that is not a look-back. `Holds` is the issue the question is on and
 every issue beneath it outside a terminal or deferred column, and then every open issue
 that waits on any of those by `depends`, with the open issues beneath it, followed to the end - the same
@@ -1704,12 +1705,21 @@ count `GET /waiting` makes. A question on an open leaf with nothing waiting on i
 look-back on a closed issue with nothing open beneath it holds none. It is read across the whole house, so a
 reader whose scope is narrowed has the issues they cannot see counted, as a number and never a name. The order is the questions that are not look-backs
 first, by `Holds` descending, then by level with `hold` before `build` before
-`merge`, then oldest asked first; look-backs follow, oldest first. A look-back
+`merge`, then oldest asked first; those carrying a `Split` follow, the oldest split
+first; look-backs follow, oldest first. A look-back
 also carries `WentAheadOn` (the first line of a key's answer, else the option the
 board settled on, else the recommended option's label, null when there is none of
 these), `IssueStatus` (the issue's column name), `ClosedAt`, `Merged` (whether
 a status change marked `merged` is on its trail) and `Landings` (each a
 `BallotLandingDto`: `Canonical` and `Sha`, empty when none is recorded).
+
+`Split` is null but on a question that is listed only because a session split a
+ticket, parked part of it and no person has seen that yet (see [parked
+tickets](questions-and-decisions#parked-tickets)). It is a `BallotSplitDto`:
+`Key` (the parked ticket the split made), `FromKey` (the ticket it was split
+from, null where the reader cannot see it), `By` (who split it) and `SetAside`
+(how many tickets the split moved under `Key`). Such a question carries no
+look-back field, even where a session's answer makes it a look-back.
 
 `GET /waiting` answers one ranked list of what waits on a person: `{ items: [...] }`,
 a `WaitingDto` of `WaitingItemDto`s. A ticket is one item. Where it waits for several reasons, the first
@@ -4651,7 +4661,7 @@ API](deployment-overview#sizing-the-api) says how to read it.
 | GET | `/reports/consumption` | What each issue matching the filter - and everything beneath it - consumed in a window: tokens, notional USD and runner time, as `{ from, to, type, sort, limit, matched, totals, firstSessionAt, lastSessionAt, rows, history }`. `type` is one of the issue types or `all` (default `epic`); `sort` is `activity` (default, `lastSessionAt` descending), `tokens`, `cost` (rows with nothing priced last) or `time`; `limit` is 1-500 (default 100) and caps `rows` only - `matched`, `totals`, `firstSessionAt` and `lastSessionAt` cover the whole filter. `statusId` and `projectId` are repeatable. A row's own `totals` is its subtree's in-window sum; a sub-epic is its own row and inside its parent's, and `totals`/`history` count each session once. `400`s, in order: a bad range bound, an offset outside +-1440 minutes, an unrecognised `type`, `sort` or an id in `statusId` or `projectId` that does not exist, or a `limit` outside 1-500. Open to a key |
 | GET | `/reports/consumption.csv` | The same filter as `/reports/consumption`, with no `limit` at all - every matching row, uncapped, as `consumption-<from date>-<to date>.csv`: UTF-8 with a byte-order mark, a header row, CRLF line ends, RFC 4180 quoting. Columns: `key, title, type, project, statusId, parentKey, sessions, errors, inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens, totalTokens, costUsd, unpricedSessions, runnerMs, firstSessionAt, lastSessionAt`; `costUsd` is empty rather than `0` on a row with nothing priced. The same `400`s as the JSON route, in the same order, minus the limit step. Open to a key |
 | GET | `/utilization` | The caller's own Claude headroom - the battery in the nav strip |
-| GET | `/attention` | What the loop is waiting on a person for, in one request. Among its lists, `standingTrains` holds the key of every project whose merge train is standing, by key, for the projects the caller may see: the projects `GET /trains` gives the lamp `standing`, decided by the same function. It adds to no count and lights the control for nothing; the train button's pip reads it. Empty, not absent, on every board shape, and absent from a board that predates it. It folds one scan load and one issue tree that it shares with `GET /work/queue` for up to `Hatch:ReviewShareSeconds` (default 5; `0` turns sharing off), until a write to anything either reads, so the work-in-progress meter may trail a claim by that long; the claim lineage and the playbooks are laid over it for the caller afterwards. A claim take and `GET /work/next` never use the shared copy. `part` is the board's part as `GET /parts/board` gives its `state` (`{ on, stopped, why, lastLookAt, lastPassAt }`), for an admin whose scope is every project, and `null` for everybody else; it adds to no count here, and is absent from a board that predates it. |
+| GET | `/attention` | What the loop is waiting on a person for, in one request. Among its lists, `standingTrains` holds the key of every project whose merge train is standing, by key, for the projects the caller may see: the projects `GET /trains` gives the lamp `standing`, decided by the same function. It adds to no count and lights the control for nothing; the train button's pip reads it. Empty, not absent, on every board shape, and absent from a board that predates it. It folds one scan load and one issue tree that it shares with `GET /work/queue` for up to `Hatch:ReviewShareSeconds` (default 5; `0` turns sharing off), until a write to anything either reads, so the work-in-progress meter may trail a claim by that long; the claim lineage and the playbooks are laid over it for the caller afterwards. A claim take and `GET /work/next` never use the shared copy. `part` is the board's part as `GET /parts/board` gives its `state` (`{ on, stopped, why, lastLookAt, lastPassAt }`), for an admin whose scope is every project, and `null` for everybody else; it adds to no count here, and is absent from a board that predates it. `splitsUnseen` is how many questions are on the Ballot only because a session split a ticket nobody has seen; they are not among `questions`, and only the **Answer on the Ballot** row counts them. |
 
 All nine a key's. `timeline` takes `from`, `to` (default the ninety days
 ending now), a repeatable `projectId` and `createdBy`; `cumulative-flow`

@@ -24,7 +24,7 @@ public sealed class QuestionCommandsTests
         using var h = new CliHarness();
         h.Wire.Json("POST", Comments, Asked());
 
-        Assert.Equal(0, await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default));
+        Assert.Equal(0, await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", "user-sees"], default));
 
         var sent = h.Wire.To("POST", Comments).Single().Read<CommentCreateRequest>();
         Assert.Equal("Which way?", sent.Body);
@@ -40,7 +40,7 @@ public sealed class QuestionCommandsTests
 
         await new QuestionCommands(h.Cli).AskAsync(
             [
-                "AER-12", "How should retries be scoped?",
+                "AER-12", "How should retries be scoped?", "--reason", "user-sees",
                 "--recommend", "Per-node: one budget each, so a slow node cannot starve the rest",
                 "--option", "Global: one budget for the drain, simpler to reason about",
             ],
@@ -92,7 +92,7 @@ public sealed class QuestionCommandsTests
         using var h = new CliHarness();
         h.Wire.Json("POST", Comments, Asked(id: 9));
 
-        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", "user-sees"], default);
 
         Assert.Contains("asked question #9 on AER-12 as hatch", h.Said);
         Assert.Contains("AER-12 will not be dispatched again until it is answered:", h.Said);
@@ -107,7 +107,7 @@ public sealed class QuestionCommandsTests
         using var h = new CliHarness();
         h.Wire.Json("POST", Comments, Asked());
 
-        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", "user-sees"], default);
 
         Assert.Contains("level: hold - nothing is dispatched on AER-12 until a person answers", h.Said);
         Assert.EndsWith("level: hold - nothing is dispatched on AER-12 until a person answers", h.Said.TrimEnd());
@@ -121,7 +121,7 @@ public sealed class QuestionCommandsTests
         using var h = new CliHarness();
         h.Wire.Json("POST", Comments, Asked(alsoHolds: Keys(2)));
 
-        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", "user-sees"], default);
 
         var lines = h.Said.TrimEnd().Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
         Assert.StartsWith("level: hold", lines[^2]);
@@ -134,7 +134,7 @@ public sealed class QuestionCommandsTests
         using var h = new CliHarness();
         h.Wire.Json("POST", Comments, Asked(alsoHolds: Keys(1)));
 
-        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", "user-sees"], default);
 
         Assert.Contains("it also holds 1 open ticket beneath AER-12: AER-13", h.Said);
     }
@@ -145,7 +145,7 @@ public sealed class QuestionCommandsTests
         using var h = new CliHarness();
         h.Wire.Json("POST", Comments, Asked(alsoHolds: Keys(13)));
 
-        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", "user-sees"], default);
 
         Assert.Contains(
             "it also holds 13 open tickets beneath AER-12: AER-13, AER-14, AER-15, AER-16, AER-17, AER-18, AER-19, AER-20, AER-21, AER-22, and 3 more",
@@ -158,7 +158,7 @@ public sealed class QuestionCommandsTests
         using var h = new CliHarness();
         h.Wire.Json("POST", Comments, Asked(alsoHolds: Keys(10)));
 
-        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", "user-sees"], default);
 
         Assert.Contains("it also holds 10 open tickets beneath AER-12: AER-13,", h.Said);
         Assert.DoesNotContain("more", h.Said);
@@ -172,7 +172,7 @@ public sealed class QuestionCommandsTests
             using var h = new CliHarness();
             h.Wire.Json("POST", Comments, Asked(alsoHolds: none));
 
-            await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+            await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", "user-sees"], default);
 
             Assert.DoesNotContain("it also holds", h.Said);
             Assert.EndsWith("level: hold - nothing is dispatched on AER-12 until a person answers", h.Said.TrimEnd());
@@ -216,7 +216,7 @@ public sealed class QuestionCommandsTests
 
         Assert.Equal(0, await new QuestionCommands(h.Cli).AskAsync(
             [
-                "AER-12", "Which way?",
+                "AER-12", "Which way?", "--reason", "money",
                 "--recommend", "run-it: run the command by hand",
                 "--undo", "easy", "--chore",
                 "--fallback", "skip: leave it out",
@@ -243,7 +243,7 @@ public sealed class QuestionCommandsTests
         h.Wire.Json("POST", Comments, Asked());
 
         await new QuestionCommands(h.Cli).AskAsync(
-            ["AER-12", "Which way?", "--recommend", "One: first", "--option", "Two: second"], default);
+            ["AER-12", "Which way?", "--reason", "user-sees", "--recommend", "One: first", "--option", "Two: second"], default);
 
         var sent = h.Wire.To("POST", Comments).Single().Read<CommentCreateRequest>();
         Assert.Null(sent.Undo);
@@ -256,7 +256,7 @@ public sealed class QuestionCommandsTests
         using var h = new CliHarness();
         h.Wire.Json("POST", Comments, Asked());
 
-        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--undo", "HARD"], default);
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", "user-sees", "--undo", "HARD"], default);
 
         Assert.Equal("hard", h.Wire.To("POST", Comments).Single().Read<CommentCreateRequest>().Undo);
     }
@@ -285,6 +285,85 @@ public sealed class QuestionCommandsTests
     }
 
     [Fact]
+    public async Task A_question_with_no_reason_is_refused_with_the_five_and_posts_nothing()
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(1, await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default));
+
+        Assert.Contains("ask needs a --reason", h.Complained);
+        foreach (var reason in QuestionReasons.All) Assert.Contains(reason, h.Complained);
+        Assert.Contains("if none fits, the decision is yours: take the option you would recommend and say which and why in your comment.", h.Complained);
+        Assert.Empty(h.Wire.Calls);
+    }
+
+    [Theory]
+    [InlineData("hunch")]
+    [InlineData("")]
+    [InlineData("user_sees")]
+    public async Task An_unknown_reason_is_refused_by_name_with_the_five_and_posts_nothing(string word)
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(1, await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", word], default));
+
+        Assert.Contains($"\"{word}\" is not a reason", h.Complained);
+        foreach (var reason in QuestionReasons.All) Assert.Contains(reason, h.Complained);
+        Assert.Contains("take the option you would recommend and say which and why in your comment", h.Complained);
+        Assert.Empty(h.Wire.Calls);
+    }
+
+    [Fact]
+    public async Task A_reason_with_nothing_after_it_and_a_second_reason_are_refused()
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(1, await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason"], default));
+        Assert.Contains("--reason needs a reason", h.Complained);
+        Assert.Equal(1, await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", "money", "--reason", "user-sees"], default));
+        Assert.Contains("ask takes one --reason", h.Complained);
+        Assert.Empty(h.Wire.Calls);
+    }
+
+    [Theory]
+    [InlineData(QuestionReasons.UserSees)]
+    [InlineData(QuestionReasons.Money)]
+    [InlineData(QuestionReasons.PrivacyLaw)]
+    [InlineData(QuestionReasons.HardToUndo)]
+    [InlineData(QuestionReasons.PersonOnly)]
+    public async Task Each_of_the_five_reasons_is_sent(string reason)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Comments, Asked());
+
+        Assert.Equal(0, await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", reason], default));
+
+        Assert.Equal(reason, h.Wire.To("POST", Comments).Single().Read<CommentCreateRequest>().Reason);
+    }
+
+    [Fact]
+    public async Task A_reason_is_trimmed_and_lower_cased()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Comments, Asked());
+
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?", "--reason", " Money "], default);
+
+        Assert.Equal("money", h.Wire.To("POST", Comments).Single().Read<CommentCreateRequest>().Reason);
+    }
+
+    [Fact]
+    public async Task Help_explains_each_reason()
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(0, await new QuestionCommands(h.Cli).AskAsync(["-h"], default));
+
+        foreach (var reason in QuestionReasons.All) Assert.Contains(reason, h.Said);
+        Assert.Contains("a device check, a secret, shelving a ticket", h.Said);
+    }
+
+    [Fact]
     public async Task A_picture_is_carried_on_the_option_it_follows_and_on_no_other()
     {
         using var h = new CliHarness();
@@ -292,7 +371,7 @@ public sealed class QuestionCommandsTests
 
         Assert.Equal(0, await new QuestionCommands(h.Cli).AskAsync(
             [
-                "AER-12", "Which way?",
+                "AER-12", "Which way?", "--reason", "user-sees",
                 "--option", "A: one", "--picture", "0f8fad5b-d9cb-469f-a165-70867728950e",
                 "--recommend", "B: two", "--picture", "/api/images/7c9e6679-7425-40de-944b-e07fc1f90ae7",
                 "--option", "C: three",

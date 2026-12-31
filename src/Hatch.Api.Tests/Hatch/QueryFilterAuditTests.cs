@@ -661,6 +661,11 @@ public class QueryFilterAuditTests
             + "a todo sent back by a ticket landing is moved by someone who may not be in its list, and a line left under a todo that has left "
             + "the rank would point at nothing. Only ids are read, and nothing leaves."
             + " List: it reads a list's lines and todos on purpose, only to move each line to the todo above or take it away; nothing of the list leaves."),
+        ["SplitUnseen.ClearByAnswerAsync"] = (1, ListRule.Reads,
+            "The tickets waiting for one question that a session's split marked as not yet seen, past the filters when a person "
+            + "answers it: a person may answer from the Ballot without seeing the project the split made its epic in, and the mark "
+            + "would stay on. It is narrowed to the one question's id and a set mark, and it only takes the mark off; no value is read out. "
+            + "List: it reads a list's ticket on purpose, only to take the mark off; nothing of the list leaves."),
         ["TimeTodoChange.ApplyAsync"] = (2, ListRule.Reads,
             "The caller's own kept stretches of time, on any todo, so a minute is kept once. A stretch kept on a todo of a list the "
             + "caller has since left still counts, and the filter would hide it, so the same minute would be kept twice. The reads "

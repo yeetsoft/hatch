@@ -5,12 +5,25 @@ namespace Hatch.Cli;
 /// </summary>
 public sealed class QuestionCommands(Cli cli)
 {
+    /// <summary>The five reasons in a few words each - one array, so `-h` and the refusal say the same.</summary>
+    public static readonly string[] ReasonLines =
+    [
+        "    user-sees     a user sees it or agrees to it",
+        "    money         it costs money",
+        "    privacy-law   it touches privacy or the law",
+        "    hard-to-undo  it is hard to undo once merged",
+        "    person-only   only a person can do it: a device check, a secret, shelving a ticket",
+    ];
+
+    /// <summary>What a refusal for a missing or unknown reason says after the list.</summary>
+    private const string NoneFitsLine = "if none fits, the decision is yours: take the option you would recommend and say which and why in your comment.";
+
     public static readonly string[] AskUsage =
     [
         "usage: hatch ask AER-12 \"the question\" [--option \"Label: what it means\"]...",
         "                                      [--recommend \"Label: what it means\"]",
         "                                      [--picture <image id or link>]",
-        "                                      [--undo easy|hard] [--chore]",
+        "                                      --reason <why> [--undo easy|hard] [--chore]",
         "                                      [--fallback \"Label: what it means\"]",
         "",
         "  A question that is a choice between named things should name them: each",
@@ -26,6 +39,9 @@ public sealed class QuestionCommands(Cli cli)
         "  recommendation needs a person to do something. Then --fallback names the one",
         "  option that goes on without a person; it needs --chore, and is not the",
         "  recommended one. Leave them out and the question reads as nothing said.",
+        "",
+        "  --reason says why the decision is a person's, and is always needed:",
+        .. ReasonLines,
         "",
         "  One question a call, so each can be answered on its own. Then stop: an",
         "  open question blocks the ticket from being dispatched at all. It can hold",
@@ -69,7 +85,7 @@ public sealed class QuestionCommands(Cli cli)
 
         string? key = null, body = null;
         var options = new List<QuestionOptionDto>();
-        string? undo = null;
+        string? undo = null, reason = null;
         var chore = false;
         QuestionOptionDto? fallback = null;
         // Which flag named the option a --picture belongs to: the last one, since it sits straight after it.
@@ -95,6 +111,14 @@ public sealed class QuestionCommands(Cli cli)
                         return Usage.Refuse(cli.Say, $"\"{args[i]}\" is not a grade of undo - it is easy or hard", AskUsage);
                     break;
 
+                case "--reason" when i + 1 < args.Length:
+                    if (reason is not null)
+                        return Usage.Refuse(cli.Say, "ask takes one --reason", AskUsage);
+                    reason = args[++i].Trim().ToLowerInvariant();
+                    if (!QuestionReasons.IsValid(reason))
+                        return Usage.Refuse(cli.Say, $"\"{args[i].Trim()}\" is not a reason - {ReasonList()}. {NoneFitsLine}", AskUsage);
+                    break;
+
                 case "--chore":
                     chore = true;
                     break;
@@ -117,10 +141,11 @@ public sealed class QuestionCommands(Cli cli)
                     else options[^1] = options[^1] with { Picture = args[++i].Trim() };
                     break;
 
-                case "--option" or "--recommend" or "--undo" or "--fallback" or "--picture":
+                case "--option" or "--recommend" or "--undo" or "--reason" or "--fallback" or "--picture":
                     return Usage.Refuse(
                         cli.Say,
                         args[i] == "--undo" ? "--undo needs easy or hard"
+                            : args[i] == "--reason" ? $"--reason needs a reason - {ReasonList()}"
                             : args[i] == "--picture" ? "--picture needs an image id or link"
                             : $"{args[i]} needs \"Label: what it means\"",
                         AskUsage);
@@ -154,10 +179,13 @@ public sealed class QuestionCommands(Cli cli)
                 return Usage.Refuse(cli.Say, $"the --fallback is the recommended option, \"{recommendedLabel}\" - the one that goes on without a person is another", AskUsage);
         }
 
+        if (reason is null)
+            return Usage.Refuse(cli.Say, $"ask needs a --reason - {ReasonList()}. {NoneFitsLine}", AskUsage);
+
         if (chore) options[recommended] = options[recommended] with { NeedsPerson = true };
         if (fallback is not null) options.Add(fallback);
 
-        var asked = await cli.Board.AskAsync(key, body, options, ct, undo);
+        var asked = await cli.Board.AskAsync(key, body, options, ct, undo, reason);
 
         var withOptions = options.Count > 0 ? $" with {options.Count} options" : "";
         cli.Say.Line($"asked question #{asked?.Id} on {key} as {asked?.Author ?? "somebody"}{withOptions}");
@@ -175,6 +203,9 @@ public sealed class QuestionCommands(Cli cli)
             cli.Say.Line(AlsoHoldsLine(key, holds));
         return 0;
     }
+
+    /// <summary>The five reasons by name, for a refusal.</summary>
+    private static string ReasonList() => $"one of {string.Join(", ", QuestionReasons.All)}";
 
     /// <summary>The most keys the line after the level names before it says how many more.</summary>
     private const int AlsoHoldsNamed = 10;

@@ -22,6 +22,7 @@ const ask = (id: number): BallotQuestion => ({
   closedAt: null,
   merged: null,
   landings: null,
+  split: null,
 });
 
 const ids = (qs: BallotQuestion[]) => qs.map((q) => q.question.id);

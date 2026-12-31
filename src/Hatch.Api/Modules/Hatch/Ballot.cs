@@ -12,7 +12,8 @@ namespace Hatch.Api.Modules.Hatch;
 ///
 /// What is waiting is <see cref="Questions.WaitingAsync"/>'s answer, read and never
 /// restated here, less the questions on a parked issue (<see cref="PriorityTree.IsParked"/>),
-/// which wait on nobody until it comes back. The tree is only the issues on the way up from a question,
+/// which wait on nobody until it comes back - but for the ones a session parked and nobody has seen
+/// (<see cref="SplitUnseen"/>). The tree is only the issues on the way up from a question,
 /// so a read scoped to a handful of questions loads a handful of issues, not
 /// the tracker the way <see cref="Rollup"/> does.
 /// </summary>
@@ -35,16 +36,32 @@ public static class Ballot
         if (projectIds.Count > 0) source = source.Where(c => projectIds.Contains(c.Issue!.ProjectId));
 
         var leafIds = await source.Select(c => c.IssueId).Distinct().ToListAsync(ct);
-        if (leafIds.Count == 0) return new BallotDto([], []);
+        var unseen = await SplitUnseen.ReadAsync(db, ct);
+        if (leafIds.Count == 0 && unseen.Count == 0) return new BallotDto([], []);
 
         var priorities = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
         var parked = leafIds.Where(priorities.IsParked).ToList();
         if (parked.Count > 0)
         {
             leafIds = leafIds.Except(parked).ToList();
-            if (leafIds.Count == 0) return new BallotDto([], []);
             source = source.Where(c => !parked.Contains(c.IssueId));
         }
+
+        // Added back after the parked ones are gone: the splits a session made and nobody has seen.
+        var splits = SplitUnseen.Parked(unseen, priorities.IsParked);
+        if (splits.Count > 0)
+        {
+            var splitQuestionIds = splits.Keys.ToList();
+            var split = db.Comments.AsNoTracking().Where(c => splitQuestionIds.Contains(c.Id));
+            if (projectIds.Count > 0) split = split.Where(c => projectIds.Contains(c.Issue!.ProjectId));
+
+            var shown = await split.Select(c => new { c.Id, c.IssueId }).ToListAsync(ct);
+            splits = shown.ToDictionary(c => c.Id, c => splits[c.Id]);
+            leafIds = leafIds.Union(shown.Select(c => c.IssueId)).ToList();
+            source = source.Union(split);
+        }
+
+        if (leafIds.Count == 0) return new BallotDto([], []);
 
         var questions = await Questions.ProjectAsync(db, source, ct, time: time, actors: actors);
         if (questions.Count == 0) return new BallotDto([], []);
@@ -119,7 +136,7 @@ public static class Ballot
         var roots = Ordered(rows.Values.Where(r => r.ParentId is null).Select(r => r.Id));
         return new BallotDto(
             roots.Select(id => Node(rows[id])).ToList(),
-            await OrderedAsync(db, questions, idByKey, pictures, ct));
+            await OrderedAsync(db, questions, idByKey, pictures, splits, ct));
     }
 
     /// <summary>
@@ -141,11 +158,14 @@ public static class Ballot
     /// <summary>
     /// The questions as one list, in the order to answer them: the one holding
     /// the most work first, then the strictest level, then the oldest asked.
-    /// Look-backs follow, oldest first - the work already went ahead on them.
+    /// The splits a session made that nobody has seen follow, the oldest mark
+    /// first, and then the look-backs, oldest first - the work already went
+    /// ahead on those.
     /// </summary>
     private static async Task<List<BallotQuestionDto>> OrderedAsync(
         HatchContext db, List<QuestionDto> questions, Dictionary<string, long> idByKey,
-        Dictionary<long, IReadOnlyList<PictureDto>> pictures, CancellationToken ct)
+        Dictionary<long, IReadOnlyList<PictureDto>> pictures, Dictionary<long, SplitUnseen.Listed> splits,
+        CancellationToken ct)
     {
         // What a question holds is WaitingGraph's answer, read once for the house: the same code the
         // waiting list counts by, so the two cannot disagree. It follows `depends` and reads past the
@@ -156,12 +176,17 @@ public static class Ballot
             .Distinct()
             .ToDictionary(id => id, id => graph.Held(id, question: true).Count);
 
-        var lookBackIds = questions.Where(q => q.LookBack).Select(q => idByKey[q.IssueKey]).Distinct().ToList();
+        // A marked question is drawn and ordered as one, whether or not a key's answer also makes it a look back.
+        bool LooksBack(QuestionDto q) => q.LookBack && !splits.ContainsKey(q.Id);
+
+        var lookBackIds = questions.Where(LooksBack).Select(q => idByKey[q.IssueKey]).Distinct().ToList();
         var standing = await LookBackStandingAsync(db, lookBackIds, ct);
+        var described = await SplitUnseen.DescribeAsync(db, splits.Values.ToList(), ct);
 
         BallotQuestionDto Entry(QuestionDto q)
         {
             var id = idByKey[q.IssueKey];
+            if (described.TryGetValue(q.Id, out var split)) return new BallotQuestionDto(q, holds[id], pictures[id], Split: split);
             if (!q.LookBack) return new BallotQuestionDto(q, holds[id], pictures[id]);
 
             var (status, closedAt, merged, landings) = standing[id];
@@ -176,10 +201,14 @@ public static class Ballot
                 landings);
         }
 
+        // Those that hold work, then the unseen splits, then the look-backs.
+        bool Holding(QuestionDto q) => !q.LookBack && !splits.ContainsKey(q.Id);
+
         return questions
-            .OrderBy(q => q.LookBack)
-            .ThenBy(q => q.LookBack ? 0 : -holds[idByKey[q.IssueKey]])
-            .ThenBy(q => q.LookBack ? 0 : QuestionLevels.Rank(q.Level))
+            .OrderBy(q => splits.ContainsKey(q.Id) ? 1 : LooksBack(q) ? 2 : 0)
+            .ThenBy(q => splits.TryGetValue(q.Id, out var split) ? split.MarkedAt : DateTimeOffset.MinValue)
+            .ThenBy(q => Holding(q) ? -holds[idByKey[q.IssueKey]] : 0)
+            .ThenBy(q => Holding(q) ? QuestionLevels.Rank(q.Level) : 0)
             .ThenBy(q => q.AskedAt)
             .ThenBy(q => q.Id)
             .Select(Entry)
