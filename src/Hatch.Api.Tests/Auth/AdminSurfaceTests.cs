@@ -767,6 +767,8 @@ public class AdminSurfaceTests
         "IssueScreeningController.GetScreening",
         // What a session handed a shaping reads, in one call. Key-accepting and a read. See IssueShapingController.
         "IssueShapingController.GetShaping",
+        // How an epic would be split, for a person or a session. Key-accepting and a read. See IssueSplitController.
+        "IssueSplitController.GetSplit",
         "IssueBudgetController.GetIssueBudget",
 
         // The runners, and the same split drawn a third time. The heartbeat and
@@ -1547,6 +1549,7 @@ public class AdminSurfaceTests
         "IssueAttachmentsController.PostIssueAttachment",
         "IssueScreeningController.GetScreening",
         "IssueShapingController.GetShaping",
+        "IssueSplitController.GetSplit",
         "IssueServesController.GetServes",
         "IssueServesController.PutServes",
         "IssueMessagesController.Deliver",
