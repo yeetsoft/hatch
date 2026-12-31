@@ -6505,9 +6505,10 @@ row; the row. Tiers are compared by `ModelLadder.TierOf` and efforts by
 runs as written; an unknown effort is never lowered. `WorkDto.ModelChoice` says
 which source won each field.
 
-Sessions make the picks: the stock epic and story breakdown rows give each ticket
-they file a planning pick, and the final analysis sets the coding pick on a
-ticket it did not cut. Each asks only where the prompt says the project's
+Sessions make the picks: the stock epic, story and work breakdown rows give each
+ticket they file a planning pick, the work breakdown row also sets the coding pick
+on each child that is ready to build, and the final analysis sets the coding pick
+on a ticket it did not cut. Each asks only where the prompt says the project's
 `KeysPickModels` is on, which `WorkDto.KeysPickModels` carries to it.
 
 This is the one edge in the graph that would close a loop. A playbook chooses
@@ -12593,6 +12594,32 @@ Specification and declares no code. What it is told is on the Readiness docs
 page, under "Shaping the next levels". `Dispatch.MatchAreaShaping` picks the row
 a shaping is filed under; nothing files one yet.
 
+**The work rows.** `SeedWorkPlaybooks` (20261231220000) adds the rows a `work`
+ticket needs, in two statements. The first adds the breakdown row: `Breakdown` to
+`Backlog`, types `work`, shape `any`, its text in `DefaultPrompt` and `Prompt`
+null, at the model and effort of the row naming `story` on that move (the lowest
+id, a row for no project first), and nothing where there is none, since deleting
+a row is how a person takes a column back. It is guarded by a row already
+covering `work` on that move for no project, leaving out the four special rows
+(`Designs`, `ShapesAmbition`, `AnswersQuestions`, `WorksOutChanges`) as
+`Dispatch.Match` does, because `SeedDesignPlaybook` put a typeless row on the same
+move. Its session chooses for itself between building the ticket in one go and
+filing smaller work tickets under it; one go is the default. The second statement
+is for a board whose rows a person narrowed to `story,task,bug`: a new board's
+analysis, build, closing check and review rows name no type and already cover a
+work ticket. For each row naming `story` on a move out of the column that feeds
+implementation (`Columns.SendBack`), or any column right of it, it adds a copy with
+types `work` where no row covers work for that project (a row covers it when it
+names the project or none), copying `Prompt`, `DefaultPrompt`, `Model`,
+`LocalModel`, `Effort`, `Budget`, `BriefLimit`, `QuietLimitSeconds`,
+`MaxRunSeconds`, `DeniedTools`, `IsCheck` and `ProjectId`. `leaf` and `parent` are
+checked apart, since `EfHatchPlaybook.Specificity` ranks a type above a shape: a
+copy takes `leaf` where only that is uncovered, `parent` where only that is, `any`
+where both are, and never a shape wider than its source. Two story rows that give
+one copy give it from the lowest id. Rolling back removes the breakdown row while
+it still says the stock text with no `Prompt`, and a copy while it still matches a
+story row on the same move in every copied column.
+
 **A row says when its prompt is the operator's own.** Every stock row carries
 its prescribed text, `DefaultPrompt`, beside whatever the operator has made of
 it, `Prompt`. `Prompt` is null until somebody writes their own wording, and a
@@ -12613,12 +12640,13 @@ every word of its `Prompt`, and where it still opened with a stock text's first
 line learned that text as its `DefaultPrompt`; a row whose opening sentence had
 been rewritten learned none. Neither pass touched `UpdatedAt`.
 
-Every one of the eleven either edits the tree or judges it:
+Every one of the twelve either edits the tree or judges it:
 
 | Transition | Types / Shape | Name | Edits or judges |
 |---|---|---|---|
 | Breakdown → Backlog | `epic` | breakdown (epic) | judges |
 | Breakdown → Backlog | `story` | breakdown (story) | judges |
+| Breakdown → Backlog | `work` | breakdown (work) | judges |
 | Breakdown → Backlog | `task,bug` | breakdown (task/bug) | judges |
 | Breakdown → Review | `reflection` | breakdown (reflection) | judges |
 | Breakdown → Review | `brainstorm` | breakdown (brainstorm) | judges |
@@ -12630,7 +12658,7 @@ Every one of the eleven either edits the tree or judges it:
 | Review → Review | every type | the review row | **edits** |
 
 *Judges* here means by instruction only, with one exception. None of the other
-ten is enforced by `IsCheck` or `deniedTools`: each is told in its prompt to
+eleven is enforced by `IsCheck` or `deniedTools`: each is told in its prompt to
 specify, verify or report rather than to write the code, and nothing but the
 prompt keeps a session to that. The exception is the reflection row, the brainstorm row, the shaping row and the screening row, whose
 `deniedTools` lists, the same list on the first three and that list plus four web-fetching
