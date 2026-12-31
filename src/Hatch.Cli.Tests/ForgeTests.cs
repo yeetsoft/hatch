@@ -1842,7 +1842,7 @@ public sealed class ForgeTests
     }
 
     [Fact]
-    public async Task Marks_are_the_messages_titled_exactly_passed_on_the_second_try_of_the_checks_that_have_annotations()
+    public async Task Marks_are_the_messages_titled_exactly_passed_on_the_second_try_or_nightly_run_failed_of_the_checks_that_have_annotations()
     {
         var runs = new Runs
         {
@@ -1851,6 +1851,8 @@ public sealed class ForgeTests
                 : new GhForge.Ran(0,
                     "{\"title\":\"Passed on the second try\",\"message\":\"A.B.Case\\nit broke\"}\n"
                     + "{\"title\":\"Passed on the second try (again)\",\"message\":\"nope\"}\n"
+                    + "{\"title\":\"Nightly run failed\",\"message\":\"Runner image\\nit broke\"}\n"
+                    + "{\"title\":\"Nightly run failed (x)\",\"message\":\"nope\"}\n"
                     + "{\"title\":null,\"message\":\"untitled\"}\n", ""),
         };
 
@@ -1858,6 +1860,7 @@ public sealed class ForgeTests
 
         Assert.Null(answer.Why);
         Assert.Equal(["A.B.Case\nit broke"], answer.Messages);
+        Assert.Equal(["Runner image\nit broke"], answer.Nightly);
 
         Assert.Equal(2, runs.Calls.Count);
         var suites = runs.Calls[0].Args;
