@@ -21,6 +21,7 @@ import {
   raiseMove,
   raisePark,
   raiseRemand,
+  raiseSplit,
   settle,
   undoneNote,
   withCascade,
@@ -30,6 +31,7 @@ import type {
   MovedConfirmation,
   ParkedConfirmation,
   RemandedConfirmation,
+  SplitConfirmation,
 } from '../lib/confirmations';
 import { readLifetime } from '../lib/confirmationLifetime';
 import { HttpError, message } from '../lib/errors';
@@ -190,6 +192,16 @@ export function ConfirmationsProvider({ children }: { children: ReactNode }) {
     [change],
   );
 
+  const split = useCallback<IssueConfirmations['split']>(
+    (made) => {
+      nextId.current += 1;
+      const id = nextId.current;
+      const lifetime = readLifetime();
+      change((prev) => raiseSplit(prev, made, id, lifetime));
+    },
+    [change],
+  );
+
   const cascaded = useCallback<IssueConfirmations['cascaded']>(
     (issueKey, entries) => change((prev) => withCascade(prev, issueKey, entries)),
     [change],
@@ -269,8 +281,8 @@ export function ConfirmationsProvider({ children }: { children: ReactNode }) {
   // Steady across renders, so a surface holding any of these in a dependency
   // list is not re-running on every keystroke elsewhere.
   const value = useMemo(
-    () => ({ confirm, moved, parked, remanded, cascaded, undo, undoNewest, onUndone }),
-    [confirm, moved, parked, remanded, cascaded, undo, undoNewest, onUndone],
+    () => ({ confirm, moved, parked, remanded, split, cascaded, undo, undoNewest, onUndone }),
+    [confirm, moved, parked, remanded, split, cascaded, undo, undoNewest, onUndone],
   );
 
   return (
@@ -330,6 +342,7 @@ export function ConfirmationStack({
             {c.kind === 'moved' && <MoveLine c={c} onUndo={onUndo} />}
             {c.kind === 'parked' && <ParkLine c={c} onUndo={onUndo} />}
             {c.kind === 'remanded' && <RemandLine c={c} />}
+            {c.kind === 'split' && <SplitLine c={c} />}
           </Chicklet>
         ))}
       </ul>
@@ -468,6 +481,29 @@ function RemandLine({ c }: { c: RemandedConfirmation }) {
       ) : (
         <a href={appHref(scopedDreamHref(c.dreamHref, keys))} target="_blank" rel="noreferrer">
           See the dream ↗
+        </a>
+      )}
+    </span>
+  );
+}
+
+/**
+ * What a split chicklet says under the title: what happened, and the way to
+ * the epic the work moved to. No Undo, so the line is a sentence and a link.
+ * Routed as the remand's link is.
+ */
+function SplitLine({ c }: { c: SplitConfirmation }) {
+  const standalone = useStandalone();
+  const { keys } = useScope();
+
+  return (
+    <span className="hatch-confirmation-move">
+      <span className="hatch-confirmation-note">{c.note}</span>
+      {standalone ? (
+        <Link to={`/issues/${c.issueKey}`}>See {c.issueKey}</Link>
+      ) : (
+        <a href={appHref(scopedPath(`/issues/${c.issueKey}`, keys))} target="_blank" rel="noreferrer">
+          See {c.issueKey} ↗
         </a>
       )}
     </span>

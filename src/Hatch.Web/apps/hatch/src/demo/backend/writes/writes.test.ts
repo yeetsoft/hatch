@@ -388,6 +388,7 @@ describe('what stays refused', () => {
       ['DELETE', '/api/issues/CAFE-6'],
       ['POST', '/api/issues/bulk'],
       ['POST', '/api/issues/CAFE-6/remand'],
+      ['POST', '/api/issues/CAFE-6/split'],
       ['POST', '/api/projects'],
       ['PUT', '/api/settings'],
       ['POST', '/api/runners'],

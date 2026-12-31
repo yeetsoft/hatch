@@ -17,6 +17,7 @@ import { ParkedLine } from './ParkedMark';
 import { StatusPill } from './StatusPill';
 import { TypeBadge } from './TypeBadge';
 import { TrunkFixMark } from './TrunkFixMark';
+import { canSplit } from '../lib/split';
 import { appHref } from '../lib/basename';
 import { categoryStep } from '../lib/category';
 import { askToDelete } from '../lib/deletion';
@@ -63,6 +64,8 @@ interface Asked {
   /** What the issue itself waits on, for the strip's ready sentence to count. */
   dependsOnKeys?: string[];
   pullRequestUrl?: string | null;
+  /** Why the board calls this open ticket under an epic stuck, or null. Only the single issue read says. */
+  stuck?: string | null;
   loadError?: string;
   /** What the last save of each text was refused with. */
   saveError?: Partial<Record<IssueText, string>>;
@@ -146,6 +149,7 @@ export function IssuePeek({
   onPriority,
   onMove,
   onRemand,
+  onSplit,
   onDelete,
   onClose,
 }: {
@@ -189,6 +193,8 @@ export function IssuePeek({
   /** Ask to remand the card to a dream in a deferred column. The board opens
       the dialog; the peek stays open under it. Absent along with `onMove`. */
   onRemand?: (key: string, statusId: number) => void;
+  /** Ask to split the card's epic at its blocker. Offered on an epic, and on an open card the board calls stuck. */
+  onSplit?: (key: string) => void;
   /** Delete the card. The board closes the peek and reloads on success; rejects
       with the server's own sentence on a refusal. Absent, the footer draws no
       Delete. */
@@ -253,6 +259,7 @@ export function IssuePeek({
           texts: textsOf(issue),
           dependsOnKeys: issue.dependsOnKeys,
           pullRequestUrl: issue.pullRequestUrl,
+          stuck: issue.stuck ?? null,
         }),
       )
       .catch((err: unknown) => apply(key, { loadError: message(err) }));
@@ -467,6 +474,9 @@ export function IssuePeek({
               onRemand={(statusId) => onRemand?.(card.key, statusId)}
               blocked={(target) => moveBlocked(target, moveProject, card)}
             />
+          )}
+          {onSplit && canSplit(card.type, status, asked.stuck) && (
+            <Button onClick={() => onSplit(card.key)}>Split</Button>
           )}
           {card.parentKey && (
             <Link to={`/issues/${card.parentKey}`} onClick={onClose}>

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { CascadeEntry, MoveRaise, ParkRaise, RemandedConfirmation } from './confirmations';
+import type { CascadeEntry, MoveRaise, ParkRaise, RemandedConfirmation, SplitConfirmation } from './confirmations';
 import type { Issue } from '../types';
 
 /**
@@ -27,6 +27,9 @@ export interface IssueConfirmations {
   /** Say that a card was just remanded to a dream, with the sentence and the
       link. There is no undo to hand back: a remand has none. */
   remanded: (remand: Pick<RemandedConfirmation, 'issueKey' | 'title' | 'note' | 'dreamHref'>) => void;
+  /** Say that an epic was just split, or parked whole, with the sentence. The
+      chicklet is about the epic the work moved to. There is no undo to hand back. */
+  split: (split: Pick<SplitConfirmation, 'issueKey' | 'title' | 'note'>) => void;
   /** Say that an accepted close offer moved these issues along with a card
       already confirmed, so its Undo takes them back too. */
   cascaded: (issueKey: string, entries: CascadeEntry[]) => void;

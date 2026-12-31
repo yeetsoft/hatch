@@ -2937,6 +2937,94 @@ export interface DreamRemandResult {
   unchanged: string[];
 }
 
+// ---- Split ----
+
+/** A ticket in a split plan. Mirrors SplitTicketDto. */
+export interface SplitTicket {
+  key: string;
+  type: string;
+  title: string;
+  parentKey: string | null;
+  /** The name of the column it is in, which a split does not change. */
+  status: string;
+  /** The ticket whose move makes this one move; null for a blocked one, one that only follows its parent, and one that stays. */
+  waitsOn: string | null;
+}
+
+/** A story cut in two. Mirrors SplitCutDto. */
+export interface SplitCut {
+  key: string;
+  title: string;
+  /** The direct children that move, whole or in part. */
+  goes: string[];
+  /** The direct children that stay, whole or in part. */
+  stays: string[];
+}
+
+/** A ticket that waits on one that moves, or on the split ticket. Mirrors SplitWaiterDto. */
+export interface SplitWaiter {
+  key: string;
+  title: string;
+  waitsOn: string;
+}
+
+/** A ticket that cannot move on its own, and why. Mirrors SplitStuckDto. */
+export interface SplitStuck {
+  key: string;
+  title: string;
+  why: string;
+}
+
+/** How a ticket would be split at its blocker. Mirrors SplitPlanDto. Writes nothing. */
+export interface SplitPlan {
+  /** The ticket being split, or null where the reader may not see it. */
+  key: string | null;
+  moves: SplitTicket[];
+  cuts: SplitCut[];
+  stays: SplitTicket[];
+  done: number;
+  elsewhere: SplitWaiter[];
+  waitOnEpic: SplitWaiter[];
+  /** Listed only where no blocked ticket was named. */
+  stuck: SplitStuck[];
+  hidden: number;
+  /** Nothing is done and no open ticket would stay. */
+  whole: boolean;
+  title: string | null;
+  closes: string | null;
+  refusal: string | null;
+  stamp: string;
+}
+
+/** What the plan is read for: the tickets that cannot be finished, and the ones kept back. */
+export interface SplitPlanParams {
+  blocked: string[];
+  stays: string[];
+}
+
+/** What a person asks the split to do. Mirrors SplitRequest. */
+export interface SplitRequest {
+  blocked?: string[];
+  stays?: string[];
+  questionId?: number | null;
+  question?: string | null;
+  title?: string | null;
+  stamp: string;
+  notWaiting?: string[];
+  whole: boolean;
+}
+
+/** What a split did. Mirrors SplitResultDto. */
+export interface SplitResult {
+  key: string;
+  newKey: string;
+  title: string;
+  moved: string[];
+  second: { key: string; newKey: string }[];
+  questionId: number | null;
+  whole: boolean;
+}
+
 /** A page of dreams, and how many matched before paging. Mirrors DreamsPageDto. */
 export interface DreamsPage {
   dreams: Dream[];

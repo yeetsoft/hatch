@@ -155,13 +155,15 @@ describe('the real client, through the backend', () => {
 
   it('reads one issue', async () => {
     const issue = await getIssue('CAFE-1');
-    // The read adds the three fields the sample does not hold: why the ticket is parked, here not at all,
-    // whether a person's own work is ready, which this is not, and the splits it was part of, none.
+    // The read adds the four fields the sample does not hold: why the ticket is parked, here not at all,
+    // whether a person's own work is ready, which this is not, the splits it was part of, none, and why
+    // the board calls it stuck, which it does not.
     expect(issue).toEqual({
       ...resolved.issues.find((candidate) => candidate.key === 'CAFE-1'),
       parked: null,
       humanWorkState: null,
       splitLineage: [],
+      stuck: null,
     });
   });
 
