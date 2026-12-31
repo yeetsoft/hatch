@@ -820,6 +820,26 @@ ambition) with the scope kept in the address. It cannot be folded, and draws not
 
 The card's peek lists the nearest open human work beneath it, five at most, with a line for any more; each row opens its issue.
 
+### Ready or Blocked
+
+An open human-work ticket opens on a strip directly above the status bar, after the open questions, the claim, the
+stall panel and the Human work list. It says whether a person can do the work now. It cannot be folded, and it draws
+nothing on a done, deferred, local or agent ticket.
+
+**Ready** is a purple pill, "◆ Ready", beside "A person can do this now. No runner picks it up." Under it, in grey,
+is why: "It waits on no other ticket.", "The ticket it waits on is done." or "All 3 tickets it waits on are done."
+
+**Blocked** is a red pill, "◇ Blocked", with one line for each reason that applies, in this order: paused, a start
+date, the tickets it waits on. Under the line for the tickets, one row for each that the reader can see: its key as a
+link, its type, its title and its column, as the Depends on section draws them. A ticket it waits on that is itself
+ready human work also says "human work · ready". Where it also waits on a ticket outside the reader's scope, a last
+row says "Waits on an issue in a project outside your scope"; where the reader can see none, that sentence is the whole
+reason. A ticket above this one that the reader cannot see is called "a ticket above this", with no key. Where the
+ticket's own dependencies hold it, the first line ends with a **Depends on ↓** link to that section. The strip has no
+button.
+
+The card's peek leads with the same strip, one size down, in the same words and with no Depends on link.
+
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
 ### The note on human work
