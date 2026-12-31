@@ -43,6 +43,27 @@ public class NoSeededPlaybookIsACheckTests
         Assert.Contains($"'{ScreeningDeniedTools}'::jsonb", string.Join("\n", denying.Single(m => m.Name == nameof(SeedScreeningPlaybook)).Forward));
     }
 
+    /// <summary>
+    /// <see cref="SeedWorkPlaybooks"/> is not in <see cref="Migrations"/>: its copies name
+    /// <c>IsCheck</c> and <c>DeniedTools</c> to carry a story row's own values across, and
+    /// never a value of their own. Its breakdown row names neither, so it keeps the column defaults.
+    /// </summary>
+    [Fact]
+    public void The_work_seeding_migration_names_IsCheck_and_DeniedTools_only_to_copy_them_from_a_story_row()
+    {
+        var statements = Sql(new SeedWorkPlaybooksProbe().Forward);
+
+        Assert.Equal(2, statements.Count);
+        Assert.DoesNotContain("IsCheck", statements[0]);
+        Assert.DoesNotContain("DeniedTools", statements[0]);
+
+        var copy = statements[1];
+        // Read from the story row, and written back as it is read, with no literal in either place.
+        Assert.Contains("p.\"MaxRunSeconds\", p.\"DeniedTools\", p.\"IsCheck\"", copy);
+        Assert.Contains("\"DeniedTools\", \"IsCheck\", \"CreatedAt\"", copy);
+        Assert.Matches(@"\""DeniedTools\"", \""IsCheck\"", now\(\), now\(\)\s+FROM chosen;", copy);
+    }
+
     [SkippableFact]
     public async Task On_a_real_database_every_seeded_row_but_the_reflection_ambition_and_answering_ones_keep_the_column_defaults_and_the_review_row_is_the_reworded_one()
     {
@@ -228,6 +249,11 @@ public class NoSeededPlaybookIsACheckTests
     }
 
     private sealed class SeedAreaShapingPlaybookProbe : SeedAreaShapingPlaybook
+    {
+        public IReadOnlyList<MigrationOperation> Forward => Operations(Up);
+    }
+
+    private sealed class SeedWorkPlaybooksProbe : SeedWorkPlaybooks
     {
         public IReadOnlyList<MigrationOperation> Forward => Operations(Up);
     }
