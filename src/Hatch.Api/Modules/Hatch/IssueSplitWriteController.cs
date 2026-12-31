@@ -15,8 +15,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// read <see cref="IssueSplitController"/> shows; see docs/hatch.md, "What a split would move".
 /// </summary>
 /// <remarks>
-/// A class of its own, with no key accepted, as <see cref="IssueChangeDecisionController"/> is: a split is a person's
-/// call until a key is let into it.
+/// A class of its own, as <see cref="IssueChangeDecisionController"/> is. A key is let in, but only across the
+/// line of a claim it already holds: it may split the epic its session is working, never a stranger's - see
+/// <see cref="PostSplit"/>.
 /// </remarks>
 [ApiController]
 [Route("api/issues/{key}/split")]
@@ -31,10 +32,12 @@ public class IssueSplitWriteController(
 {
     /// <summary>
     /// Makes the split <paramref name="request"/> asks for. Refused, in order, with nothing written: a key that names
-    /// nothing the caller may see (<c>404</c>); a request that names both a question and words, or neither where
-    /// something stays, or a blank or long title, or a <c>notWaiting</c> ticket that does not wait on the epic, or a
-    /// question that is not open on the epic or a ticket that moves (<c>400</c>); a plan that is a refusal, a stamp
-    /// that no longer matches, or <c>whole</c> against a plan that says otherwise (<c>409</c>).
+    /// nothing the caller may see (<c>404</c>); a key with no live claim on the epic, on a ticket under it, or on
+    /// one of those marked local by <c>hatch start</c> (<c>403</c>); a request that names both a question and words,
+    /// or neither where something stays, or a blank or long title, or a <c>notWaiting</c> ticket that does not wait
+    /// on the epic, or a question that is not open on the epic or a ticket that moves (<c>400</c>); a plan that is
+    /// a refusal, <c>whole</c> from a key or against a plan that says otherwise, a key's second split of a ticket it
+    /// already moved, or a stamp that no longer matches (<c>409</c>).
     /// </summary>
     /// <remarks>
     /// The project row is locked first, so two splits queue and the number is not raced; the second reads a plan
@@ -43,12 +46,12 @@ public class IssueSplitWriteController(
     /// once it is written, everything is rolled back.
     /// </remarks>
     [HttpPost]
-    [RequireRole(PersonRole.User)]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
     public async Task<ActionResult<SplitResultDto>> PostSplit(string key, SplitRequest request, CancellationToken ct)
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
         var asked = await db.Issues.AsNoTracking().BoardsOnly().WithKey(projectKey, number)
-            .Select(i => new { i.ProjectId }).FirstOrDefaultAsync(ct);
+            .Select(i => new { i.Id, i.ProjectId }).FirstOrDefaultAsync(ct);
         if (asked is null) return NotFound();
 
         request ??= new SplitRequest(null, null, null, null, null, "", null, false);
@@ -70,6 +73,10 @@ public class IssueSplitWriteController(
                 return BadRequest($"a title is at most {EfHatchIssue.MaxTitleLength} characters");
         }
 
+        var writer = await IssueTextWriters.CallerAsync(caller, ct);
+        var actor = writer.Name;
+        var isKey = writer.Kind == ActorKind.Key;
+
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
 
         await LockAsync(asked.ProjectId, ct);
@@ -88,6 +95,36 @@ public class IssueSplitWriteController(
             }
         }
 
+        // A key is judged here, before either refusal below says anything: a key with no claim and no local
+        // mark learns nothing from a 400 or a 409, only that it may not split at all. A plan the board refused
+        // still carries an empty read.Under, so a rejected read leaves only the asked ticket's own claim to pass
+        // a key - acceptable, since the same key reaches the refusal itself by asking again.
+        long? madeOn = null;
+        DateTimeOffset? madeAt = null;
+        if (isKey)
+        {
+            var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+            var checkedAt = time.GetUtcNow();
+            var ids = new List<long> { asked.Id };
+            ids.AddRange(read.Under);
+
+            foreach (var id in ids)
+            {
+                if (tree.Claim(id) is not { } claim || !claims.IsLive(claim, checkedAt) || claim.ClaimedBy != actor) continue;
+                madeOn = id;
+                madeAt = claim.ClaimedAt;
+                break;
+            }
+
+            if (madeOn is null
+                && !await db.Issues.AsNoTracking().AnyAsync(i => ids.Contains(i.Id) && i.HumanWorkLocal == true, ct))
+            {
+                return new ObjectResult(
+                    "a key may split an epic only where it holds a live claim on it or on a ticket under it, or one of those is marked local")
+                { StatusCode = StatusCodes.Status403Forbidden };
+            }
+        }
+
         if (read.NotFound) return NotFound();
         if (read.BadRequest is { } why)
         {
@@ -101,6 +138,29 @@ public class IssueSplitWriteController(
 
         var plan = read.Plan!;
         if (plan.Refusal is { } refusal) return Conflict(refusal);
+
+        // A key never raises anything, and pausing an epic whole is a call only a question should settle - a key
+        // asks instead of acting.
+        if (isKey && (request.Whole || plan.Whole))
+            return Conflict($"a key may not pause {plan.Key} whole - ask its question instead, with hatch ask");
+
+        // A key cannot split the same ticket twice: a retry that already wrote its move is refused rather than
+        // moving it again. No filter on time where only the local mark let this key in - madeAt is then null, and
+        // every one of this key's own past splits on a ticket this plan would move still counts.
+        if (isKey)
+        {
+            var priorMoves = await db.IssueEvents.AsNoTracking()
+                .Where(e => read.Moved.Keys.Contains(e.IssueId) && e.Kind == EfHatchIssueEvent.SplitOff && e.Actor == actor)
+                .Select(e => new { e.IssueId, e.Payload, e.At })
+                .ToListAsync(ct);
+            if (priorMoves.FirstOrDefault(e => (madeAt is null || e.At >= madeAt)
+                    && SplitOffPayload.Parse(e.Payload)?.Role == "moved") is { } already)
+            {
+                var name = read.Rows.TryGetValue(already.IssueId, out var row) ? row.Key : plan.Key;
+                return Conflict($"{name} was already moved by a split this key made - read the plan again");
+            }
+        }
+
         if (plan.Stamp != request.Stamp)
             return Conflict(
                 $"{plan.Key} changed since the plan was read: it now moves {read.Moved.Count} tickets and keeps {plan.Stays.Count}. Read it again.");
@@ -131,8 +191,6 @@ public class IssueSplitWriteController(
         var cutOrder = read.Under.Where(read.Cut.Contains).OrderBy(id => Depth(id, read)).ToList();
         var cuts = (await db.Issues.Include(i => i.Project).Where(i => cutOrder.Contains(i.Id)).ToListAsync(ct)).ToDictionary(i => i.Id);
 
-        var writer = await IssueTextWriters.CallerAsync(caller, ct);
-        var actor = writer.Name;
         var setBy = await SetterAuthority.CallerAsync(actors, ct);
         var now = time.GetUtcNow();
         var originalKey = plan.Key!;
@@ -158,7 +216,7 @@ public class IssueSplitWriteController(
                 ? await WholeAsync(read, plan, original, moved, old, words, actor, writer.Kind, setBy, now, transaction, ct)
                 : await SplitAsync(
                     read, plan, original, movedOrder, moved, cutOrder, cuts, old, words, question, title, notWaiting,
-                    actor, writer.Kind, setBy, now, transaction, ct);
+                    actor, writer.Kind, setBy, madeOn, now, transaction, ct);
         }
         catch (DbUpdateException)
         {
@@ -212,7 +270,7 @@ public class IssueSplitWriteController(
     private async Task<ActionResult<SplitResultDto>> SplitAsync(
         SplitRead read, SplitPlanDto plan, EfHatchIssue original, List<long> movedOrder, Dictionary<long, EfHatchIssue> moved,
         List<long> cutOrder, Dictionary<long, EfHatchIssue> cuts, EfHatchComment? old, string? words, string? question,
-        string? title, HashSet<long> notWaiting, string actor, string actorKind, Guid? setBy, DateTimeOffset now,
+        string? title, HashSet<long> notWaiting, string actor, string actorKind, Guid? setBy, long? madeOn, DateTimeOffset now,
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction, CancellationToken ct)
     {
         var originalKey = plan.Key!;
@@ -399,6 +457,19 @@ public class IssueSplitWriteController(
         // which is the list of keys that left a ticket.
         epic.Events.Add(IssueMoves.Event(
             actor, EfHatchIssueEvent.SplitOff, new { role = "new", from = originalKey, to = epicKey, setAside = movedOrder.Count }, now));
+
+        // A key never raises anything, but the increment that made this split is work done: one event, on the
+        // ticket its own claim held, says so. SplitOffRead skips it - it carries no `moved`.
+        if (madeOn is { } on)
+            db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = on,
+                Actor = actor,
+                Kind = EfHatchIssueEvent.SplitOff,
+                Payload = new SplitOffPayload("made", originalKey, epicKey).Serialize(),
+                At = now,
+            });
+
         foreach (var id in cutOrder)
         {
             cuts[id].Events.Add(LeftBehind(

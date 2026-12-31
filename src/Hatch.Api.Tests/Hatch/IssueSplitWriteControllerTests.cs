@@ -28,28 +28,212 @@ public class IssueSplitWriteControllerTests
     // ---- Who may ----
 
     [Fact]
-    public async Task AKey_IsRefused()
+    public void TheAttribute_AcceptsAKey()
     {
         var method = typeof(IssueSplitWriteController).GetMethod(nameof(IssueSplitWriteController.PostSplit))!;
         var attribute = method.GetCustomAttribute<RequireRoleAttribute>()!;
-        Assert.False(attribute.AcceptKey);
+        Assert.True(attribute.AcceptKey);
         Assert.Null(typeof(IssueSplitWriteController).GetCustomAttribute<RequireRoleAttribute>());
+    }
 
-        var key = new EfApiKey
-        {
-            Id = Guid.NewGuid(), Name = "Claude", Prefix = "hatch_ak_abc", Hash = AuthTokens.Hash("hatch_ak_secret"), CreatedAt = Now,
-        };
-        var context = new DefaultHttpContext();
-        context.SetApiKey(key);
-        var options = Options.Create(new AuthOptions { Enabled = true });
-        var caller = new CallerIdentity(
-            new HttpContextAccessor { HttpContext = context }, new StubAuthService(null), options, new StubSiteSettings());
-        var gate = new RoleGate(caller, options, NullLogger<RoleGate>.Instance);
+    [Fact]
+    public async Task AKeyWithALiveClaimOnTheEpic_MaySplit()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Epic, key.Name);
 
-        var verdict = await gate.EvaluateAsync("POST", "/api/issues/AER-1/split", null, attribute.Minimum, attribute.AcceptKey, default);
+        Created(await h.SplitAsync(e.Epic, [e.Blocked], controller: Harness.On(h.Db, h.Actors)));
+    }
 
-        Assert.False(verdict.IsAllowed);
-        Assert.Equal(RoleDecision.KeyNotAccepted, verdict.Reason);
+    [Fact]
+    public async Task AKeyWithALiveClaimOnATicketUnderTheEpic_MaySplit()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Blocked, key.Name);
+
+        Created(await h.SplitAsync(e.Epic, [e.Blocked], controller: Harness.On(h.Db, h.Actors)));
+    }
+
+    [Fact]
+    public async Task AKeyMarkedLocal_MaySplit()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.MarkLocalAsync(e.Epic);
+
+        Created(await h.SplitAsync(e.Epic, [e.Blocked], controller: Harness.On(h.Db, h.Actors)));
+    }
+
+    [Fact]
+    public async Task AKeyWithNoClaimAndNoLocalMark_Is403()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(e.Epic, [e.Blocked], controller: Harness.On(h.Db, h.Actors));
+
+        var refused = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(403, refused.StatusCode);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task AKeyWithAnExpiredClaim_Is403()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Epic, key.Name, claimedAt: Now.AddMinutes(-20), heartbeatAt: Now.AddMinutes(-20));
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(e.Epic, [e.Blocked], controller: Harness.On(h.Db, h.Actors));
+
+        var refused = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(403, refused.StatusCode);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task AKeyHoldingAnotherKeysClaim_Is403()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        await h.ClaimAsync(e.Epic, "a-different-session");
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(e.Epic, [e.Blocked], controller: Harness.On(h.Db, h.Actors));
+
+        var refused = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(403, refused.StatusCode);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task AKeysWhole_IsRefused()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Epic, key.Name);
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(e.Epic, [e.Blocked], question: "?", whole: true, controller: Harness.On(h.Db, h.Actors));
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Contains("ask its question instead", (string)conflict.Value!);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task APlanThatSaysWhole_IsRefusedToAKey_EvenWithoutAskingForIt()
+    {
+        var h = await NewAsync();
+        var lone = await h.SeedAsync("epic", "Lone", h.Open);
+        var only = await h.SeedAsync("story", "the one", h.Open, lone);
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(lone, key.Name);
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(lone, [only], question: "?", controller: Harness.On(h.Db, h.Actors));
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Contains("ask its question instead", (string)conflict.Value!);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task AKeysSecondSplitOfATicketItAlreadyMoved_Is409()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Epic, key.Name);
+        var controller = Harness.On(h.Db, h.Actors);
+
+        var first = Created(await h.SplitAsync(e.Epic, [e.Blocked], question: "first?", controller: controller));
+
+        // The same key, now marked local on the ticket it already moved, so the gate lets it back in.
+        await h.MarkLocalAsync(e.Blocked);
+        using var db = h.Fresh();
+        var secondEpic = new Seeded((await h.ByKeyAsync(db, first.NewKey)).Id, first.NewKey);
+        // Something else stays under the new epic, so this second call is not whole - the refusal under test
+        // is the one about splitting the same ticket twice, not the one about pausing whole.
+        await h.SeedAsync("story", "stays behind", h.Closed, secondEpic);
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(secondEpic, [e.Blocked], question: "second?", controller: controller);
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Contains("already moved", (string)conflict.Value!);
+        Assert.True(((string)conflict.Value!).Contains(e.Blocked.Key) || ((string)conflict.Value!).Contains(e.Waiting.Key));
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task AKeysSplit_WritesOneMadeEvent_OnTheClaimedTicket()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Blocked, key.Name);
+
+        var result = Created(await h.SplitAsync(e.Epic, [e.Blocked], controller: Harness.On(h.Db, h.Actors)));
+
+        using var db = h.Fresh();
+        var made = await db.IssueEvents.AsNoTracking()
+            .Where(v => v.IssueId == e.Blocked.Id && v.Kind == EfHatchIssueEvent.SplitOff)
+            .ToListAsync();
+        var payloads = made.Select(v => JsonDocument.Parse(v.Payload!).RootElement.GetProperty("role").GetString()).Order().ToList();
+        Assert.Equal(["made", "moved"], payloads);
+        Assert.Equal(key.Name, made.Single(v => JsonDocument.Parse(v.Payload!).RootElement.GetProperty("role").GetString() == "made").Actor);
+
+        // No other ticket touched by the split carries a "made" event.
+        var newEpic = await h.ByKeyAsync(db, result.NewKey);
+        async Task<bool> AnyMade(long id) => (await db.IssueEvents.AsNoTracking()
+            .Where(v => v.IssueId == id && v.Kind == EfHatchIssueEvent.SplitOff).ToListAsync())
+            .Any(v => JsonDocument.Parse(v.Payload!).RootElement.GetProperty("role").GetString() == "made");
+        Assert.False(await AnyMade(e.Epic.Id));
+        Assert.False(await AnyMade(newEpic.Id));
+        Assert.False(await AnyMade(e.Waiting.Id));
+    }
+
+    [Fact]
+    public async Task AKeysSplit_RaisesNothing_NoPriorityNoPreApproval_ButThePause()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Epic, key.Name);
+
+        var result = Created(await h.SplitAsync(e.Epic, [e.Blocked], controller: Harness.On(h.Db, h.Actors)));
+
+        using var db = h.Fresh();
+        var made = await h.ByKeyAsync(db, result.NewKey);
+        Assert.Equal((PriorityLevels.Paused, null), (made.Priority, made.PrioritySetBy));
+        Assert.Null(made.PreApproval);
+        Assert.Null(made.PreApprovalSetBy);
+        Assert.Equal(
+            0, await db.IssueEvents.AsNoTracking()
+                .CountAsync(v => v.IssueId == made.Id && v.Kind == EfHatchIssueEvent.PreApprovalChanged));
     }
 
     // ---- The new epic ----
@@ -133,6 +317,7 @@ public class IssueSplitWriteControllerTests
         // A key is behind the split: nobody is named as setting the pause.
         var key = h.Actors.AddKey("a-session");
         h.Actors.Me = key;
+        await h.ClaimAsync(epic, key.Name);
         var result = Created(await h.SplitAsync(epic, [blocked], controller: Harness.On(h.Db, h.Actors)));
 
         using var db = h.Fresh();
@@ -779,6 +964,20 @@ public class IssueSplitWriteControllerTests
             change(await Db.Issues.SingleAsync(i => i.Id == issue.Id));
             await Db.SaveChangesAsync();
         }
+
+        /// <summary>A live claim on <paramref name="issue"/>, held by <paramref name="by"/> since <paramref name="claimedAt"/>.</summary>
+        public Task ClaimAsync(Seeded issue, string by, DateTimeOffset? claimedAt = null, DateTimeOffset? heartbeatAt = null) =>
+            MutateAsync(issue, i =>
+            {
+                i.ClaimToken = Guid.NewGuid();
+                i.ClaimedBy = by;
+                i.ClaimRunner = "runner-1";
+                i.ClaimedAt = claimedAt ?? Now;
+                i.ClaimHeartbeatAt = heartbeatAt ?? claimedAt ?? Now;
+            });
+
+        /// <summary>The mark <c>hatch start</c> leaves outside the loop - see <see cref="EfHatchIssue.HumanWorkLocal"/>.</summary>
+        public Task MarkLocalAsync(Seeded issue) => MutateAsync(issue, i => { i.HumanWork = true; i.HumanWorkLocal = true; });
 
         public async Task<long> AskAsync(Seeded issue, string body)
         {

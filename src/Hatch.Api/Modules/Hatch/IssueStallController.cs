@@ -44,6 +44,20 @@ public class IssueStallController(
         var why = Normalise(request.Why);
         var now = time.GetUtcNow();
 
+        async Task<ActionResult<IssueDto>> DeclinedAsync(string because)
+        {
+            issue.Events.Add(new EfHatchIssueEvent
+            {
+                Actor = await caller.ActorNameAsync(ct),
+                Kind = EfHatchIssueEvent.StallDeclined,
+                Payload = JsonSerializer.Serialize(new { why, because }),
+                At = now,
+            });
+            await db.SaveChangesAsync(ct);
+
+            return await IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct);
+        }
+
         // A session that spent nothing and ended in error never got as far as
         // doing anything to the ticket, so it has no business marking it:
         // the mark would walk the ticket toward a person's hold for a fault
@@ -51,18 +65,12 @@ public class IssueStallController(
         // a runner cannot tell it from any other stall, and the history says
         // what the board declined.
         if (await SpentNothing.ClaimAsync(db, issue.Id, issue.ClaimedAt, ct))
-        {
-            issue.Events.Add(new EfHatchIssueEvent
-            {
-                Actor = await caller.ActorNameAsync(ct),
-                Kind = EfHatchIssueEvent.StallDeclined,
-                Payload = JsonSerializer.Serialize(new { why, because = SpentNothing.Because }),
-                At = now,
-            });
-            await db.SaveChangesAsync(ct);
+            return await DeclinedAsync(SpentNothing.Because);
 
-            return await IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct);
-        }
+        // The same decline where the claim instead made a split: that is work done, not a fault, but it is still
+        // not a reason to mark the ticket as having stalled.
+        if (await SpentNothing.MadeASplitAsync(db, issue.Id, issue.ClaimedBy, issue.ClaimedAt, ct))
+            return await DeclinedAsync(SpentNothing.BecauseSplit);
 
         issue.Events.Add(new EfHatchIssueEvent
         {
