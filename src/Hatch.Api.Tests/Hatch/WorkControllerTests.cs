@@ -19966,6 +19966,25 @@ public class WorkControllerTests
         Assert.Equal(sentence, named.Blocked);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task WipFold_AProjectAtItsDecisionsLimit_FoldsOnlyAWorkTicketWithNoChildren(bool hasChildren, bool held)
+    {
+        var h = await NewAsync();
+        await h.WipAsync(5, h.InProgress, h.Review);
+        var asked = await h.FileAsync("task", "asks", h.InProgress, rank: 256);
+        await h.AskAsync(asked, "which way?");
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId)).DecisionsLimit = 1;
+        await h.Db.SaveChangesAsync();
+        var work = await h.FileAsync("work", "waiting to get in", h.Todo, rank: 1024);
+        if (hasChildren) await h.FileAsync("task", "under it", h.Todo, rank: 2048, parentId: work.Id);
+
+        var blocked = Value(await h.Work.GetWork(Key(work), null, default)).Blocked ?? "";
+
+        Assert.Equal(held, blocked.StartsWith("AER owes 1 of 1 decisions - ", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task WipFold_AProjectBelowItsDecisionsLimit_LeavesAStoryClear()
     {
