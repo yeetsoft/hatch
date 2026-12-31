@@ -140,10 +140,11 @@ export function topReason(ticket: Pick<TimeSplitTicket, 'seconds'>): Reason {
   return REASONS[best];
 }
 
-const spanOf = (ticket: Pick<TimeSplitTicket, 'spanStart' | 'spanEnd'>): number =>
-  Date.parse(ticket.spanEnd) - Date.parse(ticket.spanStart);
+/** The seconds a ticket took: its reasons added up, which is the time from its
+    start to its finish less the time it was parked. */
+const spanOf = (ticket: Pick<TimeSplitTicket, 'seconds'>): number => ticketValues(ticket).reduce((sum, s) => sum + s, 0);
 
-/** The tickets with the longest span first, then by key. A copy: `tickets` is
+/** The tickets that took longest first, then by key. A copy: `tickets` is
     never mutated. */
 export function longestFirst(tickets: TimeSplitTicket[]): TimeSplitTicket[] {
   return [...tickets].sort((a, b) => spanOf(b) - spanOf(a) || a.key.localeCompare(b.key));
@@ -163,9 +164,10 @@ export function hoursWords(hours: number): string {
   return `${hours.toFixed(1)} h`;
 }
 
-/** How long a ticket took, first section column to first terminal one. */
-export function spanWords(ticket: Pick<TimeSplitTicket, 'spanStart' | 'spanEnd'>): string {
-  return formatSpan(spanOf(ticket) / 1000);
+/** How long a ticket took, first section column to first terminal one, less the
+    time it was parked. */
+export function spanWords(ticket: Pick<TimeSplitTicket, 'seconds'>): string {
+  return formatSpan(spanOf(ticket));
 }
 
 /** What the page says when no ticket finished. */

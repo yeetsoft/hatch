@@ -111,6 +111,42 @@ internal static class PauseTrail
     {
         if (ids.Count == 0) return BoardHealthReport.Pauses.None;
 
+        var (chains, changes, spans) = await HistoryAsync(db, tree, ids, ct, since);
+        return BoardHealthReport.PausesOf(chains, changes, spans);
+    }
+
+    /// <summary>
+    /// The stretches between <paramref name="from"/> and <paramref name="to"/> each of these issues was paused,
+    /// by issue id and as <see cref="ForAsync"/> reads a pause; an issue never paused in it has no entry. Two
+    /// statements, the issues' and the projects', and none for no ids.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<long, IReadOnlyList<PauseHistory.Span>>> StretchesAsync(
+        HatchContext db, PriorityTree tree, IReadOnlyCollection<long> ids, DateTimeOffset from, DateTimeOffset to,
+        CancellationToken ct)
+    {
+        var stretches = new Dictionary<long, IReadOnlyList<PauseHistory.Span>>();
+        if (ids.Count == 0) return stretches;
+
+        var (chains, changes, spans) = await HistoryAsync(db, tree, ids, ct, since: from);
+        foreach (var (id, chain) in chains)
+        {
+            var paused = PauseHistory.PausedStretches(chain, changes, from, to, spans.GetValueOrDefault(id));
+            if (paused.Count > 0) stretches[id] = paused;
+        }
+
+        return stretches;
+    }
+
+    /// <summary>
+    /// What a pause of these issues is worked out from: each one's chain, the priority changes along every
+    /// chain, and the stretches each one's own project was paused. Two statements.
+    /// </summary>
+    private static async Task<(
+        IReadOnlyDictionary<long, IReadOnlyList<(long Id, int? Priority)>> Chains,
+        ILookup<long, PauseHistory.Change> Changes,
+        IReadOnlyDictionary<long, IReadOnlyList<PauseHistory.Span>> Spans)> HistoryAsync(
+        HatchContext db, PriorityTree tree, IReadOnlyCollection<long> ids, CancellationToken ct, DateTimeOffset? since)
+    {
         var chains = ids.Distinct().ToDictionary(id => id, id => tree.PriorityChain(id));
         var changes = await ReadAsync(
             db, chains.Values.SelectMany(c => c).Select(link => link.Id).Distinct().ToList(), ct, since);
@@ -120,7 +156,7 @@ internal static class PauseTrail
         foreach (var id in ids)
             if (projects.TryGetValue(tree.ProjectOf(id), out var list)) spans[id] = list;
 
-        return BoardHealthReport.PausesOf(chains, changes, spans);
+        return (chains, changes, spans);
     }
 
     /// <summary>
