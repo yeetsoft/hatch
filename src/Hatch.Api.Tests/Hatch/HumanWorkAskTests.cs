@@ -35,6 +35,8 @@ public class HumanWorkAskTests
         var ask = Assert.Single(await h.AsksAsync());
         Assert.Equal(("Hatch", null, QuestionLevels.HoldName), (ask.Author, ask.AuthorKind, ask.Level));
         Assert.Equal((EfHatchComment.OnAnswerHumanWork, 0), (ask.OnAnswer, ask.OnAnswerOption));
+        // Graded easy to undo, so the project's easy wait applies and the board settles it when that passes.
+        Assert.Equal(QuestionUndo.Easy, ask.Undo);
         // Written by the third recusal, a minute before the harness moved the clock on.
         Assert.Equal(h.Now().AddMinutes(-1), ask.CreatedAt);
         Assert.Contains("\n- alpha: needs an outside account", ask.Body);
@@ -241,6 +243,31 @@ public class HumanWorkAskTests
 
         Assert.Null((await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == h.IssueId)).HumanWork);
         Assert.Empty(await h.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged).ToListAsync());
+    }
+
+    [Fact]
+    public async Task AKeepAfterTheBoardSettled_SetsNothing_EvenWhereAPersonSetAgentSince()
+    {
+        var h = await NewAsync();
+        await h.AskAsync();
+        var ask = h.Ask();
+
+        // The board settled it and marked the ticket; then a person gave it back to the agents.
+        var question = await h.Db.Comments.SingleAsync(c => c.Id == ask.Id);
+        question.Level = QuestionLevels.BuildName;
+        question.SettledAt = h.Now();
+        question.SettledOn = HumanWorkAsks.MakeHumanWork;
+        var issue = await h.Db.Issues.SingleAsync(i => i.Id == h.IssueId);
+        issue.HumanWork = false;
+        await h.Db.SaveChangesAsync();
+        h.Db.ChangeTracker.Clear();
+        h.Time.Advance(TimeSpan.FromMinutes(10));
+
+        await h.AnswerOnTicketAsync(ask.Id, HumanWorkAsks.MakeHumanWork);
+
+        Assert.False((await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == h.IssueId)).HumanWork);
+        Assert.Empty(await h.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged).ToListAsync());
+        Assert.Single(await h.Db.Comments.Where(c => c.AnswersId == ask.Id).ToListAsync());
     }
 
     [Fact]

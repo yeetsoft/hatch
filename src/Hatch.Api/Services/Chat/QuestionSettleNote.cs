@@ -34,8 +34,11 @@ public static class QuestionSettleNotes
             [$"Goes ahead on \"{forecast.Option}\" at {At(forecast.At!.Value, now)}{since}. {undo}"], Stoppable: true);
     }
 
-    /// <summary>The note of a question the board has just settled at <paramref name="at"/>.</summary>
-    public static QuestionSettleNote Settled(QuestionSettling.Settling settling, DateTimeOffset at)
+    /// <summary>
+    /// The note of a question the board has just settled at <paramref name="at"/>. <paramref name="humanWork"/> is
+    /// true where settling also marked the ticket as human work, which the message says plainly.
+    /// </summary>
+    public static QuestionSettleNote Settled(QuestionSettling.Settling settling, DateTimeOffset at, bool humanWork = false)
     {
         ArgumentNullException.ThrowIfNull(settling);
 
@@ -45,6 +48,7 @@ public static class QuestionSettleNotes
             + $"for {settling.Grade} questions, at {settling.Level}.",
         ];
         if (settling.NeededPerson) lines.Add("The recommendation needed a person, and nobody was there.");
+        if (humanWork) lines.Add("The ticket is now human work.");
 
         return new QuestionSettleNote(lines, Stoppable: false);
     }
