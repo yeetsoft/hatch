@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QuestionLevelControl, QuestionOptions, Waiting } from './OpenQuestions';
-import type { AskedQuestion } from '../lib/questions';
-import type { QuestionLevel, QuestionOption } from '../types';
+import { fromComment, openQuestions, type AskedQuestion } from '../lib/questions';
+import type { Comment, QuestionLevel, QuestionOption } from '../types';
 
 // renderMarkdown's DOMPurify pair is imported at module load and needs a real
 // DOM, which this workspace's tests do not have (plain Node, no jsdom) - the
@@ -296,5 +296,69 @@ describe('the card at each level', () => {
 
     expect(html).toContain('HA-1 shipped with these open. An answer is welcome, not needed.');
     expect(html).not.toContain('look back');
+  });
+});
+
+describe('Not now', () => {
+  const PRESS = 'aria-label="Not now: set this work aside"';
+  const offered = (questions: AskedQuestion[], over: Partial<Parameters<typeof Waiting>[0]> = {}) =>
+    renderToStaticMarkup(
+      <Waiting
+        issueKey="HA-1"
+        questions={questions}
+        obviated={false}
+        onAnswered={noop}
+        onLeveled={noop}
+        onNotNow={noop}
+        {...over}
+      />,
+    );
+
+  it('follows the options and stands outside their list', () => {
+    const html = offered([question({ options: [option(), option({ label: 'beta' })] })]);
+
+    expect(count(html, PRESS)).toBe(1);
+    expect(html.indexOf(PRESS)).toBeGreaterThan(html.indexOf('</ul>', html.indexOf('hatch-options')));
+    expect(html).toContain('>Not now</button>');
+  });
+
+  it('stands above the answer box on a question in prose', () => {
+    const html = offered([question()]);
+
+    expect(html).toContain(PRESS);
+    expect(html.indexOf(PRESS)).toBeLessThan(html.indexOf('hatch-answer-box'));
+  });
+
+  it('is drawn beside each open question', () => {
+    expect(count(offered(two), PRESS)).toBe(2);
+  });
+
+  it('is not drawn on a finished or deferred ticket', () => {
+    expect(offered(two, { obviated: true })).not.toContain(PRESS);
+    expect(offered(two, { obviated: true, deferred: true })).not.toContain(PRESS);
+  });
+
+  it('is not drawn on a parked ticket', () => {
+    expect(offered(two, { parked: true })).not.toContain(PRESS);
+  });
+
+  it('is not drawn on a look-back, and still is on the question beside it', () => {
+    expect(count(offered(two, { lookBacks: new Set([2]) }), PRESS)).toBe(1);
+  });
+
+  it('is not drawn where the caller gives no press', () => {
+    expect(offered(two, { onNotNow: undefined })).not.toContain(PRESS);
+  });
+
+  it('is not drawn for a question that is answered or set aside', () => {
+    const comment = (id: number, over: Partial<Comment> = {}) =>
+      ({ id, kind: 'question', body: 'Which?', author: 'runner', createdAt: '2026-11-07T00:00:00Z', answersId: null, ...over }) as Comment;
+    const comments = [
+      comment(1),
+      comment(2, { kind: 'answer', answersId: 1 }),
+      comment(3, { askedAgain: { key: 'HA-2' } }),
+    ];
+
+    expect(offered(openQuestions(comments).map((t) => fromComment(t.question)))).not.toContain(PRESS);
   });
 });

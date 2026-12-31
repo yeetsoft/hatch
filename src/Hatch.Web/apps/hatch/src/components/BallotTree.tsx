@@ -29,6 +29,7 @@ export function BallotTree({
   projects,
   onAnswered,
   onPreview,
+  onNotNow,
 }: {
   roots: BallotNode[];
   /** Every project, for each node's mark; a key naming none is drawn as letters. */
@@ -37,13 +38,23 @@ export function BallotTree({
   onAnswered: () => void;
   /** Preview was pressed on an issue: the page opens the peek over the ballot. */
   onPreview: (node: BallotNode) => void;
+  /** **Not now** was pressed beside a question. */
+  onNotNow?: (question: Question) => void;
 }) {
   if (roots.length === 0) return <p className="hatch-attention-empty">{questionEmptyWords()}</p>;
 
   return (
     <div className="hatch-ballot">
       {roots.map((root) => (
-        <BallotBranch key={root.key} node={root} projects={projects} onAnswered={onAnswered} onPreview={onPreview} top />
+        <BallotBranch
+          key={root.key}
+          node={root}
+          projects={projects}
+          onAnswered={onAnswered}
+          onPreview={onPreview}
+          onNotNow={onNotNow}
+          top
+        />
       ))}
     </div>
   );
@@ -54,12 +65,14 @@ function BallotBranch({
   projects,
   onAnswered,
   onPreview,
+  onNotNow,
   top = false,
 }: {
   node: BallotNode;
   projects: Project[];
   onAnswered: () => void;
   onPreview: (node: BallotNode) => void;
+  onNotNow?: (question: Question) => void;
   top?: boolean;
 }) {
   const project = projects.find((p) => p.key === node.projectKey) ?? null;
@@ -113,6 +126,7 @@ function BallotBranch({
               onAnswered={onAnswered}
               onLeveled={onAnswered}
               after={q.lookBack && <LookBackAfter question={q} onAnswered={onAnswered} />}
+              onNotNow={onNotNow && !q.lookBack ? () => onNotNow(q) : undefined}
             />
           ))}
         </ul>
@@ -127,6 +141,7 @@ function BallotBranch({
               projects={projects}
               onAnswered={onAnswered}
               onPreview={onPreview}
+              onNotNow={onNotNow}
             />
           ))}
         </div>

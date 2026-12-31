@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@hatch/ui';
-import { getBallot } from '../api/client';
+import { getBallot, getStatuses } from '../api/client';
 import { BallotCards } from '../components/BallotCards';
 import { BallotPeek } from '../components/BallotPeek';
 import type { BallotPeekTarget } from '../components/BallotPeek';
 import { BallotTree } from '../components/BallotTree';
 import { ScopeGate } from '../components/ScopeGate';
+import { SplitDialog } from '../components/SplitDialog';
 import { scopedPath } from '../lib/scope';
+import { deferredNames, notNowAsk, splitConfirmation } from '../lib/split';
 import { useAttentionContext } from '../lib/useAttentionContext';
+import { useIssueConfirmations } from '../lib/useIssueConfirmations';
 import { useLoaded } from '../lib/useLoaded';
 import { useScope } from '../lib/useScope';
-import type { Ballot } from '../types';
+import { useSplit } from '../lib/useSplit';
+import type { Ballot, Question, Status } from '../types';
 
 interface BallotView {
   ballot: Ballot;
@@ -98,6 +102,20 @@ function BallotContent() {
     void reloadAttention();
   }, [reload, reloadAttention]);
 
+  /* The dialog **Not now** raises beside a question. Once the split is made the
+     page reads again, which is what takes the question's card away. */
+  const reloadBoth = useCallback(async () => {
+    await reload();
+    await reloadAttention();
+  }, [reload, reloadAttention]);
+  const { split: raiseSplit } = useIssueConfirmations();
+  const splitting = useSplit(
+    reloadBoth,
+    useCallback((result) => raiseSplit(splitConfirmation(result)), [raiseSplit]),
+  );
+  const columns = useLoaded<Status[]>(getStatuses);
+  const notNow = (q: Question) => splitting.ask(notNowAsk(q.issueKey, q));
+
   /* Only a ballot fetched for the scope now in force is drawn, so an unscoped
      read that lands before the project list never flashes another project's
      questions. */
@@ -131,6 +149,7 @@ function BallotContent() {
           projects={scope.allProjects}
           onAnswered={answered}
           onPreview={(node) => setPeeking({ key: node.key, openQuestions: node.questions.length })}
+          onNotNow={notNow}
         />
       ) : (
         <BallotCards
@@ -139,6 +158,7 @@ function BallotContent() {
           onAnswered={answered}
           onClose={close}
           onList={() => setView(true)}
+          onNotNow={notNow}
         />
       )}
 
@@ -149,6 +169,8 @@ function BallotContent() {
         onClose={() => setPeeking(null)}
         onError={setPeekError}
       />
+
+      <SplitDialog split={splitting} deferred={deferredNames(columns.data ?? [])} />
     </div>
   );
 }

@@ -1260,10 +1260,12 @@ would stay, the epic itself is paused instead and nothing new is made.
 
 ### Splitting an epic at its blocker
 
-A person splits an epic from three places. **Split** is beside the status on
+A person splits an epic from four places. **Split** is beside the status on
 the epic's own page, and on an open ticket under it that the board calls
 stuck. It is in the peek on the board too. It is not offered on a ticket that
-is done or parked.
+is done or parked. The fourth is [**Not
+now**](questions-and-decisions#how-the-operator-answers), beside an open
+question on the issue page or the Ballot.
 
 The dialog is about the epic, wherever it was opened. Its heading reads
 `Split AER-12 at its blocker`. Nothing is written until its one press, so

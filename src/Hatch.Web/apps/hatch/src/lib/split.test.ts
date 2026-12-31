@@ -3,6 +3,7 @@ import {
   canSplit,
   hasTick,
   isTicked,
+  notNowAsk,
   oldestOpenQuestion,
   pressOff,
   pressOffSentence,
@@ -289,5 +290,13 @@ describe('the oldest open question', () => {
   it('is null where there is none', () => {
     expect(oldestOpenQuestion([])).toBeNull();
     expect(oldestOpenQuestion([q(1, '2026-12-01', true)])).toBeNull();
+  });
+});
+
+describe('Not now beside a question', () => {
+  it('opens on the question\'s own ticket with the question to start from, and nothing else of it', () => {
+    const asked = { id: 7, body: 'Which?', author: 'runner' };
+
+    expect(notNowAsk('HA-2', asked)).toEqual({ key: 'HA-2', question: { id: 7, issueKey: 'HA-2', body: 'Which?' } });
   });
 });

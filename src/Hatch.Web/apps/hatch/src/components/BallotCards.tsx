@@ -4,14 +4,14 @@ import { Button } from '@hatch/ui';
 import { addComment, setQuestionLevel, stopQuestionClock } from '../api/client';
 import { LookBackPresses } from './LookBackPresses';
 import { PictureRow } from './PictureRow';
-import { QuestionLevelControl, QuestionOptions } from './OpenQuestions';
+import { NotNow, QuestionLevelControl, QuestionOptions } from './OpenQuestions';
 import { questionEmptyWords } from '../lib/attention';
 import { cardQueue, holdsWords, optionsRecommendedFirst, otherOptions, outcomeWords, programAnswer, rootOf, settledWords, shownCard, settleWords, thenWords } from '../lib/ballotCards';
 import { message } from '../lib/errors';
 import { renderMarkdown } from '../lib/markdown';
 import { canRaise, fromQuestion, LEVEL_WORDS } from '../lib/questions';
 import { picturesOffOptions } from '../lib/ticketPictures';
-import type { BallotNode, BallotQuestion, QuestionLevel } from '../types';
+import type { BallotNode, BallotQuestion, Question, QuestionLevel } from '../types';
 
 /**
  * The ballot one question at a time: the one holding the most work first.
@@ -29,6 +29,7 @@ export function BallotCards({
   onAnswered,
   onClose,
   onList,
+  onNotNow,
 }: {
   questions: BallotQuestion[];
   roots: BallotNode[];
@@ -37,6 +38,8 @@ export function BallotCards({
   onClose: () => void;
   /** The switch to the list by issue. */
   onList: () => void;
+  /** **Not now** was pressed beside the card's question. */
+  onNotNow?: (question: Question) => void;
 }) {
   const [skipped, setSkipped] = useState<number[]>([]);
   const [held, setHeld] = useState<{ item: BallotQuestion; root: BallotNode | null; position: string } | null>(null);
@@ -78,6 +81,7 @@ export function BallotCards({
         onAnswered();
       }}
       onClose={onClose}
+      onNotNow={onNotNow}
     />
   );
 }
@@ -93,6 +97,7 @@ function BallotCard({
   onHold,
   onAnswered,
   onClose,
+  onNotNow,
 }: {
   item: BallotQuestion;
   root: BallotNode | null;
@@ -105,6 +110,7 @@ function BallotCard({
   onHold: () => void;
   onAnswered: () => void;
   onClose: () => void;
+  onNotNow?: (question: Question) => void;
 }) {
   const { question } = item;
   const asked = fromQuestion(question);
@@ -250,6 +256,8 @@ function BallotCard({
               }}
             />
           )}
+
+          {onNotNow && <NotNow onPress={() => onNotNow(question)} />}
 
           {other ? (
             <div className="hatch-answer-box">

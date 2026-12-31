@@ -59,7 +59,7 @@ const render = (roots: BallotNode[], projects: Project[] = [], onPreview: (n: Ba
   stubWindow(false);
   return renderToStaticMarkup(
     <MemoryRouter>
-      <BallotTree roots={roots} projects={projects} onAnswered={noop} onPreview={onPreview} />
+      <BallotTree roots={roots} projects={projects} onAnswered={noop} onPreview={onPreview} onNotNow={noop} />
     </MemoryRouter>,
   );
 };
@@ -289,5 +289,19 @@ describe('BallotTree', () => {
 
     expect(render([node()], [known])).toContain('title="A project"');
     expect(render([node()])).toContain('title="PRJ"');
+  });
+});
+
+describe('Not now by issue', () => {
+  const presses = (roots: BallotNode[]) => render(roots).split('aria-label="Not now: set this work aside"').length - 1;
+
+  it('is drawn once beside each open question, at any depth', () => {
+    const child = node({ key: 'PRJ-2', type: 'story', questions: [question({ id: 2 })] });
+
+    expect(presses([node({ questions: [question({ id: 1 })], children: [child] })])).toBe(2);
+  });
+
+  it('is not drawn on a look back', () => {
+    expect(presses([node({ questions: [question({ id: 1, lookBack: true, level: 'merge' }), question({ id: 2 })] })])).toBe(1);
   });
 });
