@@ -1723,7 +1723,9 @@ public sealed class LifecycleTests
 
         await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
 
-        var read = Assert.Single(h.Wire.Calls, c => c.Method == "GET" && c.Path == "/api/issues/AER-1/events");
+        // The increment's own reads of the ticket's split_off events, before and after the work, are other reads.
+        var read = Assert.Single(h.Wire.Calls, c => c.Method == "GET" && c.Path == "/api/issues/AER-1/events"
+            && !c.Query.Contains("split_off", StringComparison.Ordinal));
         Assert.Equal(new[] { "kind=created", $"kind={kind}" }.Order(), read.Query.TrimStart('?').Split('&').Order());
     }
 
