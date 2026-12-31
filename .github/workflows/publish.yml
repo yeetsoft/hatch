@@ -171,11 +171,11 @@ jobs:
           build-args: |
             HATCH_REVISION=${{ github.event.workflow_run.head_sha }}
 
-  # The amd64 leg runs on the pull request, in ci.yml's hatch-runner-recipes
-  # job, built locally with no registry pull. arm64 only exists once this
-  # image is pushed, so it runs here instead - after the merge, under QEMU,
-  # which is why a red run here is a signal on the trunk, never a gate on
-  # the pull request that put it there.
+  # The amd64 leg runs on the pull request, in image-jobs.yml's
+  # hatch-runner-recipes job, built locally with no registry pull. arm64 only
+  # exists once this image is pushed, so it runs here instead - after the
+  # merge, under QEMU, which is why a red run here is a signal on the trunk,
+  # never a gate on the pull request that put it there.
   verify-recipes-arm64:
     needs: build-and-push-hatch-runner-image
     if: github.event.workflow_run.conclusion == 'success'

@@ -911,263 +911,12 @@ jobs:
           path: src/Hatch.Api.Tests/TestResults/e2e/Ambition*/*.png
           if-no-files-found: ignore
 
-  # Proves the image `publish.yml` builds after every merge to main actually
-  # builds, and that gh - the thing src/Hatch.Cli/Forge.cs shells out to
-  # inside it - is really on PATH and runs, on a PR rather than only after one
-  # lands. It also proves a derived image inherits the runner: one apt-get
-  # install on top of it keeps the entrypoint, the user, the environment and
-  # /etc/hatch.
-  #
-  # It is also the one place the run builds the runner image (HA-3649):
-  # hatch-runner-recipes and hatch-image-cli load what it saves below, where
-  # each used to build its own.
-  hatch-runner-image:
-    needs: changes
+  # The jobs that build the runner image are in image-jobs.yml. They wait for
+  # `cli`, which uploads the hatch binary they run.
+  images:
+    needs: [changes, cli]
     if: needs.changes.outputs.docker == 'true'
-    # Raised from 5 to 15 alongside the build step below, so the step's own
-    # timeout still fires first, with a clear message. The save and upload
-    # steps take under a minute between them.
-    timeout-minutes: 15
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      # Raised from 4 to 10: the apt installs alone have run past 4 minutes on a
-      # slow Ubuntu mirror, the same as in hatch-runner-recipes.
-      - name: Build the runner image
-        timeout-minutes: 10
-        run: docker build -f containers/hatch-runner/Dockerfile -t hatch-runner:ci .
-
-      # Straight after the build, so a build that fails is the first thing this
-      # job says. zstd rather than gzip: the image is mostly layers that do not
-      # shrink, and the compressor should not be the slow part. The artifact is
-      # not compressed again, and is gone after a day.
-      - name: Save the runner image
-        timeout-minutes: 3
-        run: docker save hatch-runner:ci | zstd -T0 -o hatch-runner.tar.zst
-
-      - name: Hand the runner image on
-        timeout-minutes: 3
-        uses: actions/upload-artifact@v7
-        with:
-          name: hatch-runner-image
-          path: hatch-runner.tar.zst
-          compression-level: 0
-          retention-days: 1
-          overwrite: true
-          if-no-files-found: error
-
-      - name: gh is on PATH and runs
-        run: docker run --rm --entrypoint gh hatch-runner:ci --version
-
-      # These two Dockerfile lines are the ones the docs page "The container
-      # runner" shows under "Building on it", and must stay in step with it.
-      # jq because the base deliberately carries none.
-      - name: Build an image derived from it
-        timeout-minutes: 2
-        run: |
-          docker build -t hatch-runner-derived:ci - <<'EOF'
-          FROM hatch-runner:ci
-          RUN apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*
-          EOF
-
-      - name: The derived image runs hatch, gh and what it added
-        run: |
-          set -euo pipefail
-          docker run --rm --entrypoint hatch hatch-runner-derived:ci --help > /dev/null
-          docker run --rm --entrypoint gh hatch-runner-derived:ci --version
-          docker run --rm --entrypoint jq hatch-runner-derived:ci --version
-
-      - name: The derived image keeps the contract
-        run: |
-          set -euo pipefail
-          image=hatch-runner-derived:ci
-          entrypoint=$(docker inspect --format '{{json .Config.Entrypoint}}' "$image")
-          [ "$entrypoint" = '["/entrypoint.sh"]' ] || { echo "entrypoint is $entrypoint, want [\"/entrypoint.sh\"]" >&2; exit 1; }
-          user=$(docker inspect --format '{{.Config.User}}' "$image")
-          case "$user" in ''|root) ;; *) echo "user is $user, want root" >&2; exit 1 ;; esac
-          env=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$image")
-          for pair in IS_SANDBOX=1 HATCH_ROOT=/checkout HATCH_WORKSPACE=/workspace; do
-            grep -qxF "$pair" <<<"$env" || { echo "env $pair is missing" >&2; exit 1; }
-          done
-          docker run --rm --entrypoint test "$image" -d /etc/hatch || { echo "/etc/hatch is missing" >&2; exit 1; }
-
-  # Builds the runner image plus every recipe Hatch ships
-  # (src/Hatch.Contracts/recipes) on amd64 and runs each recipe's .check in
-  # the result. A job of its own rather than steps in hatch-runner-image, so
-  # the red check names the recipes and not the image. The runner image is
-  # the one hatch-runner-image built (HA-3649), not a second build of it.
-  hatch-runner-recipes:
-    needs: [changes, hatch-runner-image]
-    if: needs.changes.outputs.docker == 'true'
-    # Was 26, alongside the runner image's own 10-minute build step, which this
-    # job no longer has. 20 is the check step's 14 minutes below and the load
-    # ahead of it, with room, so the step's own timeout still fires first.
-    timeout-minutes: 20
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Download the runner image
-        timeout-minutes: 3
-        uses: actions/download-artifact@v7
-        with:
-          name: hatch-runner-image
-
-      - name: Load the runner image
-        timeout-minutes: 3
-        run: zstd -dc hatch-runner.tar.zst | docker load
-
-      # Raised from 10 to 14: on a slow Ubuntu mirror the check step has been
-      # cut off mid-download at 10.
-      - name: Build every recipe on it and run every check
-        timeout-minutes: 14
-        run: containers/hatch-runner/check-recipes.sh hatch-runner:ci
-
-  # Proves `hatch image build` against Hatch's own repository, for real
-  # rather than by reading. A job of its own rather than steps in
-  # hatch-runner-image or hatch-cli, because a slow Docker build is a
-  # different risk from the C# around it.
-  #
-  # It runs the linux-x64 binary the cli job published and the image
-  # hatch-runner-image built, rather than making either again (HA-3649).
-  hatch-image-cli:
-    needs: [changes, cli, hatch-runner-image]
-    if: needs.changes.outputs.docker == 'true'
-    # Raised from 14 to 20 alongside the step below (HA-2520), so that step's
-    # own timeout still fires first, with a clear message, instead of this
-    # job's own timeout cutting it off instead.
-    # Raised again from 20 to 26 for the runner image build and the publish this
-    # job used to make itself. Both are gone, and the 26 stays: the 14-minute
-    # build below and the 10-minute one after it still run one behind the other.
-    timeout-minutes: 26
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Download the runner image
-        timeout-minutes: 3
-        uses: actions/download-artifact@v7
-        with:
-          name: hatch-runner-image
-
-      - name: Load the runner image
-        timeout-minutes: 3
-        run: zstd -dc hatch-runner.tar.zst | docker load
-
-      # The cli job's linux-x64 publish. It carries the launcher
-      # stamp the plain publish this job used to make did not; with no stored
-      # build on the runner, `hatch image` answers for itself.
-      - name: Download the hatch binary
-        timeout-minutes: 3
-        uses: actions/download-artifact@v7
-        with:
-          name: hatch-linux-x64
-          path: artifacts/hatch/linux-x64
-
-      - name: Make it executable
-        run: chmod +x artifacts/hatch/linux-x64/hatch
-
-      # --image is given, so the checkout's origin remote is never consulted.
-      # With no --platform, the build reads the platform off the local
-      # hatch-runner:ci - a local image has no registry manifest, so this
-      # falls back to `docker image inspect`, which is linux/amd64 here.
-      # A step's ceiling is three times the slowest of the last thirty green trunk runs,
-      # or twice where three times would reach the job's own, so it can fire first (HA-2428).
-      # Raised from 10 to 14: playwright's apt --with-deps install has twice now run past
-      # 10 minutes on a slow mirror, and the slowest of the last thirty green runs was
-      # only 278s - three times that reached the job's own 14-minute ceiling, so the job's
-      # was raised too, to 20 (HA-2520).
-      - name: hatch image build
-        timeout-minutes: 14
-        run: artifacts/hatch/linux-x64/hatch image build --base hatch-runner:ci --image hatch-image-cli:ci
-
-      - name: hatch --help runs in the result
-        run: docker run --rm --entrypoint hatch hatch-image-cli:ci --help > /dev/null
-
-      - name: The baked declaration is in the result
-        run: |
-          set -euo pipefail
-          docker run --rm --entrypoint cat hatch-image-cli:ci /etc/hatch/dependencies.json > /dev/null
-          labels=$(docker inspect --format '{{index .Config.Labels "hatch.dependencies"}}' hatch-image-cli:ci)
-          [ -n "$labels" ] || { echo "the hatch.dependencies label is empty" >&2; exit 1; }
-
-      # Two checkouts with distinct declarations: --repo renders and builds
-      # the union, and the baked label carries every one of their ids.
-      # A step's ceiling is three times the slowest of the last thirty green trunk runs,
-      # or twice where three times would reach the job's own, so it can fire first (HA-2428).
-      # Raised from 3 to 10: the step now needs ~192s, not the 55s HA-2429 measured (HA-2513).
-      - name: hatch image build --repo renders the union of two repositories
-        timeout-minutes: 10
-        run: |
-          set -euo pipefail
-          a=$(mktemp -d) && git -C "$a" init --quiet
-          b=$(mktemp -d) && git -C "$b" init --quiet
-          mkdir -p "$a/.hatch" "$b/.hatch"
-          echo '{"dependencies":["make","node"]}' > "$a/.hatch/dependencies.json"
-          echo '{"dependencies":["make",{"id":"dotnet","version":"10"}]}' > "$b/.hatch/dependencies.json"
-
-          artifacts/hatch/linux-x64/hatch image build \
-            --repo "$a" --repo "$b" --base hatch-runner:ci --image hatch-image-union-cli:ci
-
-          labels=$(docker inspect --format '{{index .Config.Labels "hatch.dependencies"}}' hatch-image-union-cli:ci)
-          for id in make node dotnet; do
-            echo "$labels" | grep -q "\"$id\"" || { echo "the hatch.dependencies label is missing $id: $labels" >&2; exit 1; }
-          done
-
-      # The cheap path: actionlint against the workflow hatch hands out, rather
-      # than a dogfood run - this repository's own trunk never adopts a
-      # workflow meant for another project's CI.
-      - name: hatch image workflow
-        run: artifacts/hatch/linux-x64/hatch image workflow > /tmp/hatch-runner-image.yml
-
-      - name: Download actionlint
-        run: |
-          set -euo pipefail
-          curl -fsSL -o /tmp/actionlint.tar.gz \
-            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz # ethos:allow - GitHub's own release host, not a site host
-          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
-
-      - name: actionlint the handed-out workflow
-        run: /tmp/actionlint -color /tmp/hatch-runner-image.yml
-
-      # The handed-out workflow builds through docker/build-push-action, not
-      # docker build: render the Dockerfile it would, and pass the action the
-      # same inputs minus the registry, so the build-arg is proved to reach
-      # the Dockerfile through the action itself.
-      # The docker driver, not the default docker-container one: the base is
-      # hatch-runner:ci, built into the daemon above and never pushed, and a
-      # container builder cannot see the daemon's image store to pull it from.
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@v4
-        with:
-          driver: docker
-
-      - name: Render the Dockerfile the handed-out workflow would build
-        run: artifacts/hatch/linux-x64/hatch image dockerfile --base hatch-runner:ci > /tmp/Dockerfile.rendered
-
-      - name: Build through docker/build-push-action
-        timeout-minutes: 2
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: /tmp/Dockerfile.rendered
-          push: false
-          load: true
-          tags: hatch-image-workflow-cli:ci
-          build-args: HATCH_IMAGE=hatch-image-workflow-cli:ci
-
-      - name: The build-arg reached the Dockerfile through the action
-        run: |
-          set -euo pipefail
-          image=$(docker inspect --format '{{index .Config.Labels "hatch.image"}}' hatch-image-workflow-cli:ci)
-          [ -n "$image" ] || { echo "the hatch.image label is empty" >&2; exit 1; }
-          declared=$(docker run --rm --entrypoint cat hatch-image-workflow-cli:ci /etc/hatch/dependencies.json)
-          [ -n "$declared" ] || { echo "/etc/hatch/dependencies.json is empty" >&2; exit 1; }
+    uses: ./.github/workflows/image-jobs.yml
 
   # One job that depends on every other, so a merge gate has exactly one
   # check to name instead of one per job (and one per matrix leg).
@@ -1185,7 +934,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [changes, api, cli, migration-safety, hatch-cli, web, e2e-build, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
+    needs: [changes, api, cli, migration-safety, hatch-cli, web, e2e-build, e2e, images]
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
@@ -1203,9 +952,7 @@ jobs:
           BROWSER: ${{ needs.changes.outputs.browser }}
           E2E_BUILD: ${{ needs.e2e-build.result }}
           E2E: ${{ needs.e2e.result }}
-          RUNNER_IMAGE: ${{ needs.hatch-runner-image.result }}
-          RUNNER_RECIPES: ${{ needs.hatch-runner-recipes.result }}
-          IMAGE_CLI: ${{ needs.hatch-image-cli.result }}
+          IMAGES: ${{ needs.images.result }}
         run: |
           if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then
             echo "At least one required job failed."
@@ -1250,9 +997,7 @@ jobs:
           expect api "$API" "$(wanted "$DOTNET")"
           expect cli "$CLI" "$(wanted "$DOTNET")"
           expect migration-safety "$MIGRATION_SAFETY" "$(wanted "$MIGRATIONS")"
-          expect hatch-runner-image "$RUNNER_IMAGE" "$(wanted "$DOCKER")"
-          expect hatch-runner-recipes "$RUNNER_RECIPES" "$(wanted "$DOCKER")"
-          expect hatch-image-cli "$IMAGE_CLI" "$(wanted "$DOCKER")"
+          expect images "$IMAGES" "$(wanted "$DOCKER")"
 
           if [[ "$bad" != "0" ]]; then
             echo "Some job did not do what this change needed."
