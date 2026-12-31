@@ -58,7 +58,7 @@ internal static class ParkedRead
             ? []
             : knownProjects is not null
                 ? knownProjects.ToDictionary(p => p.Key, p => (p.Value.By, p.Value.At))
-                : await db.Projects.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+                : await db.Projects.BoardsOnly().AsNoTracking()
                 .Where(p => projectIds.Contains(p.Id))
                 .Select(p => new { p.Id, p.PriorityBy, p.PriorityAt })
                 .ToDictionaryAsync(p => p.Id, p => (p.PriorityBy, p.PriorityAt), ct);
