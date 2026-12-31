@@ -85,6 +85,7 @@ public class BoardParkingLotTests(ITestOutputHelper output)
             await page.Mouse.MoveAsync(from.X + from.Width / 2, from.Y + from.Height / 2);
             await page.Mouse.DownAsync();
             await page.Mouse.MoveAsync(onto.X + onto.Width / 2, onto.Y + onto.Height / 2, new() { Steps = 12 });
+            // Pause: a drag that did lift would draw its preview by now, and nothing appears to wait on.
             await Task.Delay(300);
             Assert.Equal(0, await page.Locator(".hatch-card-preview").CountAsync());
             await page.Mouse.UpAsync();
@@ -252,7 +253,8 @@ public class BoardParkingLotTests(ITestOutputHelper output)
         foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
         {
             await deadline.BoundAsync($"emulating {scheme}", () => page.EmulateMediaAsync(new() { ColorScheme = scheme }));
-            await Task.Delay(500); // Buttons ease from one look to the other.
+            // Pause: buttons ease from one look to the other, and a shot taken at once catches them half way.
+            await Task.Delay(500);
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"{moment}-{scheme.ToString().ToLowerInvariant()}")}");
         }
     }
