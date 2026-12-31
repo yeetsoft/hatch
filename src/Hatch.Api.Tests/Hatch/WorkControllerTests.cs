@@ -20079,6 +20079,25 @@ public class WorkControllerTests
         Assert.Equal(sentence, named.Blocked);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task WipFold_AProjectAtItsDecisionsLimit_FoldsOnlyAWorkTicketWithNoChildren(bool hasChildren, bool held)
+    {
+        var h = await NewAsync();
+        await h.WipAsync(5, h.InProgress, h.Review);
+        var asked = await h.FileAsync("task", "asks", h.InProgress, rank: 256);
+        await h.AskAsync(asked, "which way?");
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId)).DecisionsLimit = 1;
+        await h.Db.SaveChangesAsync();
+        var work = await h.FileAsync("work", "waiting to get in", h.Todo, rank: 1024);
+        if (hasChildren) await h.FileAsync("task", "under it", h.Todo, rank: 2048, parentId: work.Id);
+
+        var blocked = Value(await h.Work.GetWork(Key(work), null, default)).Blocked ?? "";
+
+        Assert.Equal(held, blocked.StartsWith("AER owes 1 of 1 decisions - ", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task WipFold_AProjectBelowItsDecisionsLimit_LeavesAStoryClear()
     {
@@ -20145,6 +20164,43 @@ public class WorkControllerTests
 
         Assert.Null(Value(await h.Work.GetWork(Key(task), null, default)).Blocked);
         Assert.Null(Value(await h.Work.GetWork(Key(epic), null, default)).Blocked);
+    }
+
+    [Theory]
+    [InlineData(true, "epics")]
+    [InlineData(false, "stories and bugs")]
+    public async Task WipFold_FoldsAWorkTicketByTheSliceItsShapeCountsIn(bool hasChildren, string words)
+    {
+        var h = await NewAsync();
+        await h.WipAsync(1, h.InProgress, h.Review);
+        await h.EpicWipAsync(1, h.InProgress, h.Review);
+        if (hasChildren) await h.FileAsync("epic", "already inside", h.InProgress, rank: 512);
+        else await h.FileAsync("story", "already inside", h.InProgress, rank: 512);
+
+        var work = await h.FileAsync("work", "waiting to get in", h.Todo, rank: 1024);
+        if (hasChildren) await h.FileAsync("task", "under it", h.Todo, rank: 2048, parentId: work.Id);
+
+        Assert.Equal(
+            $"the WIP section is full - 1 of 1 {words} are in it - nothing more is pulled in until something leaves",
+            Value(await h.Work.GetWork(Key(work), null, default)).Blocked);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WipFold_AWorkTicketIsNeverFoldedByTheOtherShapesFullSlice(bool hasChildren)
+    {
+        var h = await NewAsync();
+        await h.WipAsync(1, h.InProgress, h.Review);
+        await h.EpicWipAsync(1, h.InProgress, h.Review);
+        if (hasChildren) await h.FileAsync("story", "already inside", h.InProgress, rank: 512);
+        else await h.FileAsync("epic", "already inside", h.InProgress, rank: 512);
+
+        var work = await h.FileAsync("work", "waiting outside", h.Todo, rank: 1024);
+        if (hasChildren) await h.FileAsync("task", "under it", h.Todo, rank: 2048, parentId: work.Id);
+
+        var blocked = Value(await h.Work.GetWork(Key(work), null, default)).Blocked;
+        Assert.DoesNotContain("WIP section is full", blocked ?? "");
     }
 
     [Fact]
@@ -20232,7 +20288,7 @@ public class WorkControllerTests
 
         var statuses = await h.Db.Statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
         var section = await Wip.LoadAsync(h.Db, new StubActorDirectory(), TestClaims.With(), statuses, h.Time.GetUtcNow(), default, []);
-        Assert.Equal(1, section!.SliceFor("story")!.ClaimedInbound);
+        Assert.Equal(1, section!.SliceFor(0, "story")!.ClaimedInbound);
 
         // A second pass, over the same board: the claim now counts against the
         // next story in line.

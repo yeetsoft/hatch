@@ -3662,8 +3662,14 @@ each slice is a `WipLimits` row, keyed by the issue types it counts, with its
 own limit, its own load and its own claimed-inbound count. Hatch knows exactly
 two slices, `story,bug` and `epic`, always both and always in that order — a
 story or a bug counts toward the first, an epic toward the second, and a task
-toward neither. A slice with no row still exists and still reports a real
-load; it simply has no limit to gate or fold anything with.
+toward neither. A `work` ticket counts by its shape
+(`IssueTypeKinds.RunsAs`): with children it counts toward `epic`, with none
+toward `story,bug`, and everything said below of a story or a bug holds for it
+too. A ticket being filed has no children. A ticket inside the section that
+gains its first child moves to the `epic` slice at the next read, which can
+take that slice over its limit; nothing is moved back. A slice with no row
+still exists and still reports a real load; it simply has no limit to gate or
+fold anything with.
 
 **A slice's load** is every issue of its counted types sitting in a WIP
 column, plus every issue of its counted types outside the section that holds a
@@ -3702,8 +3708,9 @@ true of it, and its `why` is the first that applies, in this order:
    which folds on a full slice and so would depend on the load it is part of.
    With no live runner nothing is parked for this reason, and a runner that did
    not declare its tags or its `has` is never counted as lacking them.
-5. **"every open child is parked"** — an issue with open children
-   (`FamilyGate.EpicOpenChildren` for an epic, `OpenWorkChildren` otherwise)
+5. **"every open child is exempt"** — an issue with open children
+   (`FamilyGate.EpicOpenChildren` for one that runs children, a `work` ticket
+   with children included, `OpenWorkChildren` otherwise)
    whose open children are all parked. A shelved task is an open child that is
    not parked. An issue with no open child is judged on the four tests alone.
 

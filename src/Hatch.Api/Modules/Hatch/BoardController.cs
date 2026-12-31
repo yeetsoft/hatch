@@ -595,6 +595,7 @@ public class BoardController(
                 Category: Categories.Name(i.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
+                HasChildren: priorities.HasChildren(i.Id),
                 FromBeyondScope: disclosed.FromBeyondScope,
                 ProjectPriority: priorities.ProjectLevel(i.Id),
                 EnteredColumnAt: EnteredAt(i),

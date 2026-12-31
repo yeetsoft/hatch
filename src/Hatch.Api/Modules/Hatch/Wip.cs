@@ -134,8 +134,11 @@ public static class Wip
             if (!tree.TryGetFamily(id, out var row)) continue;
 
             parents[id] = row.ParentId;
-            if (everyType.Contains(row.Type) && (sectionIds.Contains(row.StatusId) || feeders.Contains(row.StatusId)))
-                rows.Add((id, row.StatusId, row.Type, tree.Claim(id)));
+
+            // A work ticket is counted by its shape, so the row carries the type it runs as.
+            var type = IssueTypeKinds.RunsAs(row.Type, tree.HasChildren(id));
+            if (everyType.Contains(type) && (sectionIds.Contains(row.StatusId) || feeders.Contains(row.StatusId)))
+                rows.Add((id, row.StatusId, type, tree.Claim(id)));
         }
 
         var reach = await FleetReach.ReadAsync(db, fleet, statuses, tree, ct);
@@ -207,7 +210,7 @@ public static class Wip
             slices.Add(new WipSlice(types, limit, counted, familyRoots.Count, claimedInbound, parents, parkedRoots, perRunner, runners));
         }
 
-        return new WipSection(section, slices);
+        return new WipSection(section, slices, tree.HasChildren);
     }
 
     /// <summary>Why a parked issue is parked, when a person's own hand is on it: it is human work, its own or inherited.</summary>
@@ -593,9 +596,11 @@ public sealed record EpicLimit(long Id, string Key, int Limit);
 public sealed class WipSection
 {
     private readonly IReadOnlySet<int> _section;
+    private readonly Func<long, bool> _hasChildren;
 
-    internal WipSection(IReadOnlyList<int> statusIds, IReadOnlyList<WipSlice> slices)
+    internal WipSection(IReadOnlyList<int> statusIds, IReadOnlyList<WipSlice> slices, Func<long, bool> hasChildren)
     {
+        _hasChildren = hasChildren;
         StatusIds = statusIds;
         Slices = slices;
         _section = statusIds.ToHashSet();
@@ -614,15 +619,15 @@ public sealed class WipSection
 
     /// <summary>
     /// Whether a project's decisions limit holds an issue of this type out of
-    /// the section: the type counts as a story does, and the project owes as
+    /// the section: the issue counts as a story does, and the project owes as
     /// many decisions as its limit. False where <see cref="Decisions"/> was
     /// never read, so a caller that did not ask is never held.
     /// </summary>
-    internal bool HoldsForDecisions(string type, int projectId, out DecisionsOwed.ProjectDecisions decisions)
+    internal bool HoldsForDecisions(long id, string type, int projectId, out DecisionsOwed.ProjectDecisions decisions)
     {
         decisions = null!;
         if (Decisions is null || !Decisions.TryGetValue(projectId, out var found)) return false;
-        if (!found.AtLimit || !Slices.Any(s => s.Counts("story") && s.Counts(type))) return false;
+        if (!found.AtLimit || SliceFor(id, type) is not { } slice || !slice.Counts("story")) return false;
 
         decisions = found;
         return true;
@@ -631,8 +636,17 @@ public sealed class WipSection
     /// <summary>Whether a column counts towards the section - <see cref="StatusIds"/>, as a set.</summary>
     public bool Inside(int statusId) => _section.Contains(statusId);
 
-    /// <summary>The slice whose types cover this issue type, or null for a type no slice counts (a task).</summary>
-    public WipSlice? SliceFor(string type) => Slices.FirstOrDefault(s => s.Counts(type));
+    /// <summary>
+    /// The slice that counts this issue, or null for one no slice counts (a task). A
+    /// <c>work</c> ticket is chosen by its shape (<see cref="IssueTypeKinds.RunsAs"/>):
+    /// the epic slice with children, the story-and-bug slice with none. An id the tree
+    /// does not hold - a ticket being filed - has none.
+    /// </summary>
+    public WipSlice? SliceFor(long id, string type)
+    {
+        var runsAs = IssueTypeKinds.RunsAs(type, _hasChildren(id));
+        return Slices.FirstOrDefault(s => s.Counts(runsAs));
+    }
 
     /// <summary>
     /// The load under one epic - its direct stories and bugs the section

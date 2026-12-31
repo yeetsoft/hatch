@@ -195,15 +195,24 @@ export function tightest(wip: Wip, loads: number[]): Tightness | null {
   return worst;
 }
 
+/** The type the WIP section counts an issue as: `work` is an `epic` with
+    children and a `story` with none. Mirrors
+    Hatch.Contracts.IssueTypeKinds.RunsAs. */
+export function runsAs(type: IssueType, hasChildren: boolean): IssueType {
+  if (type !== 'work') return type;
+  return hasChildren ? 'epic' : 'story';
+}
+
 /**
  * The load each slice's band draws, one entry per slice: one more than the
- * slice holds while a card of its type sits outside the section, mid-drag -
+ * slice holds while a card it counts sits outside the section, mid-drag -
  * the slice's own load otherwise. `card` is the one being dragged or just
  * dropped; null leaves every slice at rest.
  */
 export function preview(wip: Wip, card: IssueCard | null): number[] {
+  const type = card && runsAs(card.type, card.hasChildren ?? false);
   return wip.slices.map((slice) =>
-    card && slice.types.includes(card.type) && !wip.statusIds.includes(card.statusId) ? slice.load + 1 : slice.load,
+    card && type && slice.types.includes(type) && !wip.statusIds.includes(card.statusId) ? slice.load + 1 : slice.load,
   );
 }
 

@@ -2984,7 +2984,7 @@ public sealed class Dispatch(
         if (wip is null) return null;
         if (wip.Inside(from.Id)) return null;
         if (!wip.Inside(to.Id)) return null;
-        if (wip.SliceFor(issue.Type) is not { } slice) return null;
+        if (wip.SliceFor(issue.Id, issue.Type) is not { } slice) return null;
 
         // The holders are the issues any one of which leaving would clear the
         // fold; where both limits are over, both sets.
@@ -3024,7 +3024,7 @@ public sealed class Dispatch(
         // is the sentence where more than one is over. It waits on a person's
         // answer, not on work leaving, so it has no holders.
         var decisions = false;
-        if (sentence is null && wip.HoldsForDecisions(issue.Type, issue.ProjectId, out var owing))
+        if (sentence is null && wip.HoldsForDecisions(issue.Id, issue.Type, issue.ProjectId, out var owing))
         {
             sentence = $"{Wip.DecisionsSentence(owing).Sentence} - nothing more is started until they are answered";
             decisions = true;

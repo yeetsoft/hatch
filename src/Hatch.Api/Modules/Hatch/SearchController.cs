@@ -317,6 +317,7 @@ public class SearchController(
                 Category: Categories.Name(i.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
+                HasChildren: priorities.HasChildren(i.Id),
                 FromBeyondScope: disclosed.FromBeyondScope,
                 TrunkFix: trunkFixes.GetValueOrDefault(i.Id),
                 ActivityAt: i.ActivityAt);

@@ -19,6 +19,16 @@ describe('wipOf', () => {
     expect(epics.parkedIssues).toEqual([{ key: 'CAFE-12', title: 'Barista screen', why: 'it is human work' }]);
   });
 
+  it('counts a work ticket with children as an epic', () => {
+    const retyped = {
+      ...state,
+      issues: state.issues.map((issue) => (issue.type === 'epic' ? { ...issue, type: 'work' as const } : issue)),
+    };
+    expect(wipOf(retyped).slices.map((slice) => [slice.load, slice.parked])).toEqual(
+      wipOf(state).slices.map((slice) => [slice.load, slice.parked]),
+    );
+  });
+
   it('reads the limits off the section', () => {
     expect(wipOf(state).slices.map((slice) => slice.limit)).toEqual(wipSection.slices.map((slice) => slice.limit));
   });
