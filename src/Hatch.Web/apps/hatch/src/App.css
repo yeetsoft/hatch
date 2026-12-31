@@ -6881,7 +6881,7 @@ input.hatch-inline-title-input {
   padding-left: var(--sp-2);
 }
 
-/* An issue page's Progress section with open human work somewhere beneath it:
+/* An issue page's Progress section with ready human work somewhere beneath it:
    the same purple rule and wash a board card wears, so a person reading the
    page sees which way to drill. The ground is opaque and the wash sits over it,
    as on .hatch-card.human - --person-bg is translucent, so a row washed inside
@@ -6895,7 +6895,7 @@ input.hatch-inline-title-input {
   background-image: linear-gradient(var(--person-bg), var(--person-bg));
 }
 
-/* A child row that is open human work, or has some beneath it. Padded in and
+/* A child row that is ready human work, or has some beneath it. Padded in and
    pulled back out by the same amount, so its columns line up with the rows that
    wear nothing. */
 .hatch-progress-row.hatch-progress-row--human {
@@ -6906,8 +6906,8 @@ input.hatch-inline-title-input {
   box-shadow: inset 3px 0 0 var(--flow-person);
 }
 
-/* The words on a marked row: "human work" where it is the work, "human work
-   below" where it is the way to it. Sized as .hatch-meter-waiting is, drawn in
+/* The words on a row: "human work · ready" where it is the work, "human work
+   ready below" where it is the way to it. Sized as .hatch-meter-waiting is, drawn in
    the hue of .hatch-card-humanwork. */
 .hatch-human-chip {
   padding: 0 var(--sp-1-5);
@@ -6919,7 +6919,14 @@ input.hatch-inline-title-input {
   white-space: nowrap;
 }
 
-/* "- human work below" in a section's title, which is bold: plain weight so
+/* "human work · blocked": nobody can start it yet, so it is grey and unfilled. */
+.hatch-human-chip--blocked {
+  background: none;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+}
+
+/* "- human work ready below" in a section's title, which is bold: plain weight so
    the section's name stays the heading. */
 .hatch-human-below {
   font-weight: 400;
