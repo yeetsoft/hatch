@@ -5,8 +5,9 @@
    `agent`; the rest is `person` where the ticket is marked for human work and
    `runner` otherwise. Time parked - paused, by its own level or one above it,
    outside a deferred column - goes to none of them, and a ticket parked the
-   whole span is left out; the demo reads no project pause. The demo keeps no
-   claims, no builds, no dependencies and no merge train, so the other four reasons are always none - which is not the
+   whole span is left out; a project pause counts from when it was set, the only
+   one the sample keeps. The demo keeps no claims, no builds, no dependencies and
+   no merge train, so the other four reasons are always none - which is not the
    server's answer, only the one the sample can honestly give. */
 
 import type { Issue, Project, TimeSplit, TimeSplitReason, TimeSplitRow, TimeSplitTicket, WaitWeeks } from '../../../types';

@@ -50,6 +50,21 @@ public class MergedConcurrencyTests
     }
 
     [SkippableFact]
+    public async Task TwoReportsOfOneMerge_LeaveOneCommentOfWhatMembersWillSee()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync("task", "waiting for a merge", h.Review, PullRequest);
+
+        var results = await h.ReportTwiceAsync(issue, "## What members will see\n\nThe badge counts one thing.");
+
+        Assert.Single(results, r => r.Result is ConflictObjectResult);
+
+        await using var db = h.NewContext();
+        var comment = await db.Comments.AsNoTracking().SingleAsync(c => c.IssueId == issue.Id);
+        Assert.EndsWith("The badge counts one thing.", comment.Body);
+    }
+
+    [SkippableFact]
     public async Task TwoReportsOfOneMerge_GiveAStorysWaitingTaskOneEvent()
     {
         await using var h = await NewAsync();
@@ -211,10 +226,10 @@ public class MergedConcurrencyTests
         /// through a controller of its own over a context of its own - the
         /// train driver and a runner that saw the merge on the forge.
         /// </summary>
-        public async Task<ActionResult<IssueDto>[]> ReportTwiceAsync(EfHatchIssue issue)
+        public async Task<ActionResult<IssueDto>[]> ReportTwiceAsync(EfHatchIssue issue, string? body = null)
         {
             var key = IssueKey.Format("AER", issue.Number);
-            var request = new PullRequestMergedRequest(PullRequest, "somewhere:/checkouts/one");
+            var request = new PullRequestMergedRequest(PullRequest, "somewhere:/checkouts/one", Body: body);
             var first = NewController();
             var second = NewController();
 

@@ -24,6 +24,10 @@ namespace Hatch.Api.Tests.Hatch;
 /// it is pre-approved with a clean merge check that declares one dependency, and the judge asks
 /// the runners what they lack, which is the per-card fleet read.</para>
 ///
+/// <para>As many questions wait as there are cards, one issue each, and one more on a paused
+/// issue, so a statement per question - to find it parked, or to take its paused time off the
+/// oldest wait - would show (HA-4128).</para>
+///
 /// <para>It points at <c>HATCH_TEST_DATABASE_URL</c>, which is emptied on every seed, so it must
 /// never name a database anybody uses.</para>
 /// </summary>
@@ -164,6 +168,16 @@ public class BoardHealthReadCostTests
         }
 
         Assert.Equal(cards, made);
+
+        var asked = issues.Where(i => i.StatusId == board.Doing).Take(cards + 1).ToList();
+        Assert.Equal(cards + 1, asked.Count);
+        asked[^1].Priority = PriorityLevels.Paused;
+        foreach (var issue in asked)
+            db.Comments.Add(new EfHatchComment
+            {
+                IssueId = issue.Id, Author = "runner", Body = "which way?", Kind = EfHatchComment.Question, CreatedAt = Now.AddHours(-1),
+            });
+
         await db.SaveChangesAsync();
     }
 }

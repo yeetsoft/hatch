@@ -13,7 +13,8 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-4000's acceptance, rendered: the Ballot card of an open question says when it settles and on
 /// what, and Stop the clock stops it - the line then says the clock is stopped and the button goes.
-/// HA-4127: while the ticket is parked the line says so, names no time and offers no Stop the clock.
+/// HA-4127 and HA-4128: while the ticket is parked the Ballot leaves the question out, and the question's
+/// own read says the clock is stopped and names no time.
 ///
 /// <para>The real API and bundle against the harness's own scratch databases,
 /// never a real board. Each look is saved as a PNG beside the case's artifacts.</para>
@@ -66,11 +67,11 @@ public class BallotQuestionClockTests(ITestOutputHelper output)
     }
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task AParkedTicket_SaysItsClockIsStopped_AtTheDesktopProfile() =>
+    public Task AParkedTicket_LeavesTheBallot_AtTheDesktopProfile() =>
         RunParkedAsync("BallotQuestionClockParkedDesktop", "desktop", null);
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task AParkedTicket_SaysItsClockIsStopped_AtThePhoneProfile()
+    public Task AParkedTicket_LeavesTheBallot_AtThePhoneProfile()
     {
         Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
         return RunParkedAsync("BallotQuestionClockParkedPhone", "phone", DeviceProfile.IPhone14Pro);
@@ -98,24 +99,26 @@ public class BallotQuestionClockTests(ITestOutputHelper output)
 
             await harness.OpenAsync(deadline, baseUrl, "/ballot");
             var page = harness.Page!;
-            await harness.WaitForVisibleAsync(deadline, ".hatch-ballot-card-settle");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-ballot-clear");
             var card = page.Locator(".hatch-ballot-card");
             var line = card.Locator(".hatch-ballot-card-settle");
-            await deadline.BoundAsync("reading the parked line", () =>
-                Assertions.Expect(line).ToHaveTextAsync("The clock is stopped because the ticket is parked."));
-            var stop = card.GetByRole(AriaRole.Button, new() { Name = "Stop the clock", Exact = true });
-            await deadline.BoundAsync("finding no Stop the clock", () => Assertions.Expect(stop).ToHaveCountAsync(0));
+            await deadline.BoundAsync("finding no settle line", () => Assertions.Expect(line).ToHaveCountAsync(0));
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"{name}-parked")}");
 
-            var overflow = await deadline.BoundAsync("measuring the page", () =>
-                page.EvaluateAsync<double>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth"));
-            Assert.True(overflow <= 0.5, $"the card scrolls sideways by {overflow}px at {profileName}");
+            var parked = await deadline.BoundAsync("reading the parked question", () => SettleOfAsync(baseUrl, questionId));
+            Assert.Equal(("parked", "The clock is stopped because the ticket is parked."), (parked.Why, parked.WhyText));
+            Assert.Null(parked.At);
 
             await deadline.BoundAsync("bringing the ticket back", () => ParkAsync(harness.Services, questionId, null));
             await deadline.BoundAsync("reading the page again", () => page.ReloadAsync());
             await deadline.BoundAsync("reading the new time", () => Assertions.Expect(line).ToContainTextAsync("Goes ahead on \"per-node\" at"));
+            var stop = card.GetByRole(AriaRole.Button, new() { Name = "Stop the clock", Exact = true });
             await deadline.BoundAsync("finding Stop the clock", () => Assertions.Expect(stop).ToBeVisibleAsync());
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"{name}-back")}");
+
+            var overflow = await deadline.BoundAsync("measuring the page", () =>
+                page.EvaluateAsync<double>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth"));
+            Assert.True(overflow <= 0.5, $"the card scrolls sideways by {overflow}px at {profileName}");
 
             harness.AssertNoPageErrors();
         }
@@ -128,6 +131,15 @@ public class BallotQuestionClockTests(ITestOutputHelper output)
         {
             await harness.DisposeAsync();
         }
+    }
+
+    /// <summary>What the ticket's own questions read says of this question's clock.</summary>
+    private static async Task<QuestionSettleDto> SettleOfAsync(string baseUrl, long questionId)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var questions = await http.GetFromJsonAsync<List<QuestionDto>>("/api/issues/E2E-1/questions", Web);
+        return Assert.Single(questions!, q => q.Id == questionId).Settle!;
     }
 
     /// <summary>Sets the priority of the question's ticket, with its trail, as the priority route does; null is inherit.</summary>

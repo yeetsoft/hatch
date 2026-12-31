@@ -87,7 +87,7 @@ public class GooseNeverFilesTests
                 new ReadyNoRunnerCheck(Db, work, options, Time),
                 new WipHoldingCheck(Db, work, options, Time),
                 new RepeatClaimsCheck(Db, options, Time),
-                new QuestionsWaitingCheck(Db, options, Time),
+                new QuestionsWaitingCheck(Db, options, Time, new StubActorDirectory()),
                 new StandingStillCheck(Db, work, options, Time),
                 new HopWaitingCheck(Db, work, options, Time),
                 new ChatSendsFailingCheck(Db, options, Time),

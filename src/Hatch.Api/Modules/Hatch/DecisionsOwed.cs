@@ -6,9 +6,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>
 /// How many decisions each project with a decisions limit owes a person: a
 /// question waiting on an answer counts one, and so does a pull request waiting
-/// on an approver. The one place that says so, as <see cref="Questions"/> is
-/// for what a question is, so the board and the settings list cannot come to
-/// different counts.
+/// on an approver. Neither counts where its issue is parked
+/// (<see cref="PriorityTree.IsParked"/>): it waits on nobody until it comes back.
+/// The one place that says so, as <see cref="Questions"/> is for what a question
+/// is, so the board and the settings list cannot come to different counts.
 /// </summary>
 /// <remarks>
 /// The count is the house's, never the reader's: it reads past every query
@@ -37,7 +38,7 @@ public static class DecisionsOwed
     /// What every project with a limit owes, by project id. Empty, with no
     /// further read, where no project has a limit.
     /// </summary>
-    /// <param name="tree">A tree read over every project, as <see cref="PriorityTree.ForReaderAsync"/> builds it, or <see cref="PriorityTree.ForAsync"/> with filters ignored as the scan does: the count uses only its statuses, waiting-on, pre-approval and children, and those are the same in both.</param>
+    /// <param name="tree">A tree read over every project, as <see cref="PriorityTree.ForReaderAsync"/> builds it, or <see cref="PriorityTree.ForAsync"/> with filters ignored as the scan does: the count uses only its statuses, waiting-on, pre-approval, children and what is parked, and those are the same in both.</param>
     /// <param name="limitsFromTree">
     /// Take the limits from the tree, which carries those of every project that has
     /// an issue, rather than from the projects table: no statement of its own. A
@@ -64,9 +65,9 @@ public static class DecisionsOwed
         var waiting = await (await Questions.WaitingAsync(db, ct, ignoreFilters: true))
             .Where(c => ids.Contains(c.Issue!.ProjectId))
             .OrderBy(c => c.Issue!.ProjectId).ThenBy(c => c.Issue!.Number).ThenBy(c => c.Id)
-            .Select(c => new { c.Issue!.ProjectId, ProjectKey = c.Issue.Project!.Key, c.Issue.Number })
+            .Select(c => new { c.IssueId, c.Issue!.ProjectId, ProjectKey = c.Issue.Project!.Key, c.Issue.Number })
             .ToListAsync(ct);
-        foreach (var q in waiting) questions[q.ProjectId].Add(IssueKey.Format(q.ProjectKey, q.Number));
+        foreach (var q in waiting.Where(q => !tree.IsParked(q.IssueId))) questions[q.ProjectId].Add(IssueKey.Format(q.ProjectKey, q.Number));
 
         foreach (var (projectId, keys) in await WaitingOnApproverAsync(db, tree, ids, ct))
             pullRequests[projectId].AddRange(keys);
@@ -95,7 +96,7 @@ public static class DecisionsOwed
     /// The tickets in review that the review judge marks as waiting on an
     /// approver, by project, as <see cref="TrainsRead"/> judges the same rows.
     /// A ticket that rides a story's pull request, or waits on its driver to
-    /// open one, waits on no approver.
+    /// open one, waits on no approver, and nor does a parked one.
     /// </summary>
     private static async Task<Dictionary<int, List<string>>> WaitingOnApproverAsync(
         HatchContext db, PriorityTree tree, List<int> projectIds, CancellationToken ct)
@@ -147,7 +148,7 @@ public static class DecisionsOwed
 
         foreach (var issue in rows)
         {
-            if (tree.WaitingOn(issue.Id, statuses) is not null) continue;
+            if (tree.WaitingOn(issue.Id, statuses) is not null || tree.IsParked(issue.Id)) continue;
             if (WaitingPullRequest.Has(issue.WaitingPrTitle) && string.IsNullOrWhiteSpace(issue.PullRequestUrl)) continue;
 
             var key = IssueKey.Format(issue.ProjectKey, issue.Number);

@@ -106,8 +106,9 @@ internal static class AttentionReviews
         // A task waiting on its story's pull request has none of its own by
         // design - the story opens the one - and no branch of its own to have a
         // conflict or a build on, so it is none of this panel's rows or counts.
-        // See PriorityTree.WaitingOn.
-        inReview = inReview.Where(i => tree.WaitingOn(i.Id, statuses) is null).ToList();
+        // See PriorityTree.WaitingOn. A parked one is none of them either: it
+        // waits on nobody until it comes back (PriorityTree.IsParked).
+        inReview = inReview.Where(i => tree.WaitingOn(i.Id, statuses) is null && !tree.IsParked(i.Id)).ToList();
 
         var reviewIds = inReview.Select(i => i.Id).ToList();
         var projectIds = inReview.Select(i => i.ProjectId).Distinct().ToList();

@@ -18,7 +18,7 @@ import type {
 import { runnerActivity } from '../../../lib/runners';
 import { get, json, type Route } from '../router';
 import type { DemoState } from '../state';
-import { columnsOf, implementationColumn, reviewColumns } from './columns';
+import { columnsOf, implementationColumn, isOpen, reviewColumns } from './columns';
 import { childIndexOf } from './rollup';
 import { activeColumns, allStaysOf, holds, numberOf, type Stay } from './stays';
 
@@ -95,8 +95,17 @@ export function chainOf(state: DemoState, issue: Issue): Issue[] {
   return chain;
 }
 
-/** Whether the level in force on the first issue of `chain` was paused at `at`: the first own level set, walking up. */
+/** Since when `issue`'s own project has been paused, or null where it is not. The sample keeps no earlier pause. */
+function projectPausedSince(state: DemoState, issue: Issue): number | null {
+  const { id, priority, priorityAt } = state.project;
+  if (issue.projectId !== id || priority !== 'paused') return null;
+  return priorityAt === null ? -Infinity : Date.parse(priorityAt);
+}
+
+/** Whether the first issue of `chain` was paused at `at`: its project was, or the first own level set, walking up. */
 export function pausedAt(state: DemoState, chain: Issue[], at: number): boolean {
+  const since = projectPausedSince(state, chain[0]);
+  if (since !== null && since <= at) return true;
   for (const link of chain) {
     const level = ownLevelAt(state, link, at);
     if (level !== 'inherit') return level === 'paused';
@@ -112,6 +121,8 @@ export function pausedStretches(state: DemoState, chain: Issue[], from: number, 
     .filter((event) => event.kind === 'priority_changed')
     .map((event) => Date.parse(event.at))
     .filter((at) => at > from && at < to);
+  const project = projectPausedSince(state, chain[0]);
+  if (project !== null && project > from && project < to) inside.push(project);
   const cuts = [...new Set([from, to, ...inside])].sort((a, b) => a - b);
   const paused: { from: number; to: number }[] = [];
   for (let i = 1; i < cuts.length; i += 1) {
@@ -126,6 +137,16 @@ export function pausedStretches(state: DemoState, chain: Issue[], from: number, 
 /** How many milliseconds of `from` to `to` the issue was paused, once however many links paused it. */
 export function pausedBetween(state: DemoState, chain: Issue[], from: number, to: number): number {
   return pausedStretches(state, chain, from, to).reduce((sum, s) => sum + (s.to - s.from), 0);
+}
+
+/** Whether `issue` is parked: paused now, and in neither a done nor a deferred column. It waits on nobody. */
+export function isParked(state: DemoState, issue: Issue): boolean {
+  return isOpen(state, issue) && pausedAt(state, chainOf(state, issue), state.now.getTime());
+}
+
+/** How many milliseconds of `from` to `to` `issue` was paused, which a wait leaves out. */
+export function pausedFor(state: DemoState, issue: Issue, from: number, to: number): number {
+  return pausedBetween(state, chainOf(state, issue), from, to);
 }
 
 /** The moment a question was answered, or null while it is open. */

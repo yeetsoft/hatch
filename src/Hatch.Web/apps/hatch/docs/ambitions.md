@@ -742,7 +742,8 @@ shapes it." - and offers the same press as the heading, in place of a bare
 waits on the reader and what the ambition has cost. It reads "1 decision" or
 "N decisions": the open hold-level questions on the ambition and on everything
 beneath it that the reader may see. Questions at the build or merge level,
-answered ones and ones on closed issues are not counted. Pressing the count
+answered ones, ones on closed issues and ones on
+[parked](questions-and-decisions#parked-tickets) tickets are not counted. Pressing the count
 opens the Ballot under the tab's scope; the row does not name the issue a
 question holds, and the Ballot does. With none, it says "No decision waits on
 you." in muted words. The count ignores the tab's project filter, as the

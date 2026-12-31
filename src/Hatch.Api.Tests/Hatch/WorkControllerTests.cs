@@ -16840,6 +16840,94 @@ public class WorkControllerTests
         AssertColumns(e, h.Review, h.Done);
     }
 
+    private const string MembersPr = "https://example.com/o/r/pull/1";
+
+    private const string MembersSaid = "The badge counts one thing.\n\nA count of zero would be a bug.";
+
+    private const string MembersBody = $"Summary.\n\n## What members will see\n\n{MembersSaid}\n\n## Notes\n\nMore.";
+
+    /// <summary>An issue in review whose pull request merges with <paramref name="body"/>, and the comments it has after.</summary>
+    private static async Task<List<EfHatchComment>> MergeWithBodyAsync(
+        Harness h, string? body, Action<EfHatchIssue>? arrange = null, string? comment = null)
+    {
+        var issue = await h.FileAsync("task", "waiting for a merge", h.Review);
+        await h.SetPullRequestAsync(issue, MembersPr);
+        arrange?.Invoke(issue);
+        if (comment is not null)
+            h.Db.Comments.Add(new EfHatchComment { IssueId = issue.Id, Author = "operator", Body = comment, CreatedAt = Now });
+        await h.Db.SaveChangesAsync();
+
+        var moved = Value(await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest(MembersPr, "somewhere:/checkouts/one", Body: body), default));
+        Assert.Equal(h.Done, moved.StatusId);
+
+        return await h.Db.Comments.AsNoTracking().Where(c => c.IssueId == issue.Id).OrderBy(c => c.Id).ToListAsync();
+    }
+
+    [Fact]
+    public async Task MergedWork_CommentsWhatMembersWillSee()
+    {
+        var h = await NewAsync();
+
+        var comment = Assert.Single(await MergeWithBodyAsync(h, MembersBody));
+
+        Assert.Equal($"What members will see, as merged in {MembersPr}:\n\n{MembersSaid}", comment.Body);
+        Assert.Equal("hatch-loop", comment.Author);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Summary.\n\n## Notes\n\nMore.")]
+    public async Task MergedWork_WithNoSectionOfWhatMembersWillSee_CommentsNothing(string? body)
+    {
+        var h = await NewAsync();
+
+        Assert.Empty(await MergeWithBodyAsync(h, body));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MergedWork_WhereTheTicketAlreadyHoldsWhatMembersWillSee_CommentsNothing(bool specification)
+    {
+        var h = await NewAsync();
+        // As an issue filed from outside holds it: the whole body, with the forge's line endings.
+        var held = MembersBody.Replace("\n", "  \r\n");
+
+        Assert.Empty(await MergeWithBodyAsync(h, MembersBody, issue =>
+        {
+            if (specification) issue.Specification = held;
+            else issue.Description = held;
+        }));
+    }
+
+    [Fact]
+    public async Task MergedWork_WhereACommentAlreadyHoldsWhatMembersWillSee_AddsNone()
+    {
+        var h = await NewAsync();
+
+        var comment = Assert.Single(await MergeWithBodyAsync(h, MembersBody, comment: $"Written early:\n\n{MembersSaid}"));
+
+        Assert.StartsWith("Written early:", comment.Body);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task MergedWork_WithALongSectionOfWhatMembersWillSee_CutsItAfterLookingForItWhole(bool held, int comments)
+    {
+        var h = await NewAsync();
+        var section = new string('a', MembersSection.CommentLimit) + " and the end";
+
+        var written = await MergeWithBodyAsync(h, $"## What members will see\n{section}",
+            issue => { if (held) issue.Specification = section; });
+
+        Assert.Equal(comments, written.Count);
+        if (comments == 1)
+            Assert.EndsWith($":\n\n{new string('a', MembersSection.CommentLimit)}\n\n{MembersSection.CutNote}", written[0].Body);
+    }
+
     [Fact]
     public async Task MergedWork_PlacesTheIssueAtTheBottomOfTheTargetColumn()
     {
