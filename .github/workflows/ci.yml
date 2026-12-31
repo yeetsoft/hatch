@@ -230,6 +230,17 @@ jobs:
           path: ${{ runner.temp }}/shard.txt
           if-no-files-found: warn
 
+      # Every case's time, green run or red, for whoever rebuilds the test
+      # times file.
+      - name: Upload the test times
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-times-${{ matrix.shard }}
+          path: ${{ runner.temp }}/test-results/api.trx
+          if-no-files-found: warn
+          retention-days: 14
+
       # Only on failure, and only if there is anything: a green run leaves no
       # dump, and a red one that did not hang leaves nothing worth keeping.
       - name: Upload hang dumps
@@ -818,6 +829,19 @@ jobs:
             phone-shard.txt
             wide-shard.txt
           if-no-files-found: warn
+
+      # Every case's time, green run or red, for whoever rebuilds the test
+      # times file. The second try is not dealt, so again.trx stays out.
+      - name: Upload the test times
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-times-${{ matrix.group }}
+          path: |
+            ${{ runner.temp }}/test-results/phone/phone.trx
+            ${{ runner.temp }}/test-results/wide/wide.trx
+          if-no-files-found: warn
+          retention-days: 14
 
       # `dotnet test` exits 0 for a filtered run whose only case skipped - no
       # browser, no database - and the trx counts that as neither executed nor
