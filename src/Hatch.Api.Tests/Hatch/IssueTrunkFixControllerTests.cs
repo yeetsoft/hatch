@@ -194,6 +194,26 @@ public class IssueTrunkFixControllerTests
         await h.AssertNothingWrittenAsync();
     }
 
+    [Fact]
+    public async Task Ticking_AWorkTicketWithAChild_IsRefused_AndAChildlessOneCanBeTicked()
+    {
+        var h = await NewAsync();
+        var childless = await h.FileAsync("work", "no children");
+        var parent = await h.FileAsync("work", "has one");
+        var child = await h.FileAsync("task", "the child");
+        var parentRow = await h.RowAsync(parent.Key);
+        var childId = (await h.RowAsync(child.Key)).Id;
+        var childRow = await h.Db.Issues.FirstAsync(i => i.Id == childId);
+        childRow.ParentId = parentRow.Id;
+        await h.Db.SaveChangesAsync();
+
+        var reason = await h.RefusedAsync(parent.Key);
+
+        Assert.Equal($"{parent.Key} has children, and no session writes code on it", reason);
+        await h.AssertNothingWrittenAsync();
+        Assert.NotEmpty((await h.SetAsync(childless.Key, true)).TrunkFix!);
+    }
+
     [Theory]
     [InlineData("done")]
     [InlineData("parked")]
