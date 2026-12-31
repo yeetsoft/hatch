@@ -38,6 +38,11 @@ public class QueryFilterAuditTests
             "A wait on a ticket of a board the caller cannot see still shows that the todo waits and whether it "
             + "landed, so a todo that waits on it does not read as free. The read carries no key, title or column "
             + "of it, and narrows to boards, so a list's todo is never read this way."),
+        ["IssueWipLimitController.PatchIssueWipLimit"] = (1, ListRule.LeftOut,
+            "Whether a work ticket has any child, which decides whether it takes a limit on its children at once. A child "
+            + "in a project the caller cannot see still counts, as it does in the WIP load, so a scoped read would refuse a "
+            + "limit the load then applies. What leaves is that a child exists, which the ticket already tells every reader "
+            + "of it, never its key or title. List: the read is narrowed to boards, so a list's todo is never read this way."),
         ["WorkSessions.ResolveAsync"] = (1, ListRule.LeftOut,
             "A key in a work session's purpose or a note can name a ticket of a board the caller cannot see, so "
             + "the session still says one was named rather than silently dropping it. The read carries only the "

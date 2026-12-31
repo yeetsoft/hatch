@@ -543,6 +543,41 @@ public class WipMoveTests
     }
 
     [Fact]
+    public async Task AMoveIntoAWorkTicketsLimit_Is409NamingItAndWritesNothing()
+    {
+        var h = await NewAsync(withLimit: false);
+        var parent = await h.EpicAsync(h.InProgress, wipLimit: 1, type: "work");
+        await h.IssueAsync("work", h.InProgress, parent);
+        var moving = await h.IssueAsync("work", h.ToDo, parent);
+        var eventsBefore = (await h.EventsAsync(moving)).Count;
+
+        var result = await h.Issues.MoveIssue(moving, new IssueMoveRequest(h.InProgress, null, null), default);
+
+        var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
+        var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
+        Assert.Equal($"{parent} is at its limit - 1 of 1 of its stories and bugs is in the WIP section", dto.Error);
+
+        Assert.Equal(h.ToDo, Value(await h.Issues.GetIssue(moving, default)).StatusId);
+        Assert.Equal(eventsBefore, (await h.EventsAsync(moving)).Count);
+    }
+
+    [Fact]
+    public async Task APersonsOverrideOfAWorkTicketsLimit_LandsAndWritesOneEventNamingIt()
+    {
+        var h = await NewAsync(withLimit: false);
+        var parent = await h.EpicAsync(h.InProgress, wipLimit: 1, type: "work");
+        await h.IssueAsync("work", h.InProgress, parent);
+        var moving = await h.IssueAsync("work", h.ToDo, parent);
+
+        var result = await h.Issues.MoveIssue(
+            moving, new IssueMoveRequest(h.InProgress, null, null, WipOverride: true), default);
+
+        Assert.Equal(h.InProgress, Value(result).StatusId);
+        var overridden = Assert.Single(await h.EventsAsync(moving), e => e.Kind == EfHatchIssueEvent.WipOverridden);
+        Assert.Equal(parent, overridden.Payload!.Value.GetProperty("epic").GetString());
+    }
+
+    [Fact]
     public async Task APersonsOverrideOfAnEpicsOwnLimit_LandsAndWritesOneEventNamingTheEpic()
     {
         var h = await NewAsync(withLimit: false);
@@ -1156,9 +1191,9 @@ public class WipMoveTests
 
         public Task<string> StoryAsync(int statusId, string? parentKey = null) => IssueAsync("story", statusId, parentKey);
 
-        public async Task<string> EpicAsync(int statusId, int? wipLimit = null)
+        public async Task<string> EpicAsync(int statusId, int? wipLimit = null, string type = "epic")
         {
-            var key = await IssueAsync("epic", statusId);
+            var key = await IssueAsync(type, statusId);
             if (wipLimit is not null)
             {
                 IssueKey.TryParse(key, out var projectKey, out var number);

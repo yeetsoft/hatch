@@ -1075,6 +1075,45 @@ public sealed class IssueCommandsTests
         Assert.Contains("stories at once: no limit", h.Said);
     }
 
+    [Fact]
+    public async Task Show_says_how_many_children_a_work_ticket_with_children_may_run_at_once()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { Type = "work", WipLimit = 2, ChildKeys = ["AER-13"] });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.Contains("children at once: 2", h.Said);
+    }
+
+    [Fact]
+    public async Task Show_says_no_limit_on_a_work_ticket_whose_only_child_is_out_of_scope()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { Type = "work", WipLimit = null, ChildBeyondScope = true });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.Contains("children at once: no limit", h.Said);
+    }
+
+    [Fact]
+    public async Task Show_prints_no_such_line_for_a_work_ticket_with_no_children_even_holding_a_stranded_value()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { Type = "work", WipLimit = 3 });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.DoesNotContain("at once:", h.Said);
+    }
+
     /// <summary>A value stranded on a retyped issue is not this type's to print.</summary>
     [Fact]
     public async Task Show_prints_no_such_line_for_a_story_even_holding_a_stranded_value()

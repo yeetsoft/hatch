@@ -197,7 +197,7 @@ import { BulkMoveDialog } from '../components/BulkMoveDialog';
 import { useWipOverride } from '../lib/useWipOverride';
 import { wipLimitDraft, wipLimitHint, wipLimitLabel, wipLimitPlaceholder, wipLimitRequest } from '../lib/wip';
 import { overridden, wipRefusal } from '../lib/wipOverride';
-import { LEGAL_PARENT_TYPES, PICK_MODELS, PLAYBOOK_EFFORTS, PLAYBOOK_MODELS, RUNS_CHILDREN } from '../types';
+import { LEGAL_PARENT_TYPES, PICK_MODELS, PLAYBOOK_EFFORTS, PLAYBOOK_MODELS, runsChildren } from '../types';
 import type {
   AmbitionChange,
   AmbitionPass,
@@ -1959,10 +1959,10 @@ export function IssuePage() {
             );
           })}
 
-          {/* Epics and reflections only - every other type's page draws nothing
+          {/* Epics, reflections and work tickets with children only - every other type's page draws nothing
               here. Retyping one to something else leaves the value in place,
               unread. */}
-          {RUNS_CHILDREN.includes(issue.type) && (
+          {runsChildren(issue.type, issue.childKeys.length > 0 || !!issue.childBeyondScope) && (
             <WipLimitField type={issue.type} limit={issue.wipLimit} onSetLimit={(limit) => void saveWipLimit(limit)} />
           )}
         </div>

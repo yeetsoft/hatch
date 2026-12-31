@@ -101,10 +101,12 @@ export function wipLimitRequest(draft: string): string {
   return draft.trim();
 }
 
-/** What the WIP-limit field is called for a type: an ambition runs epics,
-    everything else that has one (an epic, a reflection) runs stories. */
+/** What the WIP-limit field is called for a type: an ambition runs epics, a
+    work ticket runs children, and the rest that have one (an epic, a
+    reflection) run stories. */
 export function wipLimitLabel(type: IssueType): string {
-  return type === 'ambition' ? 'Epics at once' : 'Stories at once';
+  if (type === 'ambition') return 'Epics at once';
+  return type === 'work' ? 'Children at once' : 'Stories at once';
 }
 
 /** What a blank WIP-limit field means for a type: an unset ambition runs one

@@ -21,9 +21,12 @@ export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'scr
     picked on the board - so it is in no type here, and no picker offers it. */
 export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'work', 'story', 'task', 'bug'];
 
-/** The types that run their children at once, and so carry a stories-at-once
-    limit - mirrors IssueTypeKinds.RunsChildren. */
-export const RUNS_CHILDREN: IssueType[] = ['ambition', 'epic', 'reflection'];
+/** Whether an issue runs its children at once, and so carries a limit on them -
+    mirrors IssueTypeKinds.RunsChildren. A work ticket does only when it has
+    children. */
+export function runsChildren(type: IssueType, hasChildren: boolean): boolean {
+  return type === 'ambition' || type === 'epic' || type === 'reflection' || (type === 'work' && hasChildren);
+}
 
 /** Which parents each type may take - mirrors EfHatchIssue.LegalParentTypes.
     Duplicated here to filter the parent picker; the server is still the one
