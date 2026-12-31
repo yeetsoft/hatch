@@ -153,6 +153,8 @@ export function SortScreen({ listKey }: { listKey: string }) {
   const now = useNow();
   const [ownerName, setOwnerName] = useState<string | undefined>(undefined);
   const [skipped, setSkipped] = useState<string[]>([]);
+  // Todos chosen in this walk. The list is read again only after a choice is sent, so until then it still holds them.
+  const [chosen, setChosen] = useState<string[]>([]);
   const [laterAnchor, setLaterAnchor] = useState<string | null>(null);
   const [processed, setProcessed] = useState(0);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -176,9 +178,14 @@ export function SortScreen({ listKey }: { listKey: string }) {
   // A choice is sent once, whoever asks: the timer below, the next choice, Back to the list, or leaving the screen.
   // A second ask, even after the send has ended, waits on the first and sends nothing.
   const [flush] = useState(() =>
-    onceEach((held: Pending) => {
+    onceEach(async (held: Pending) => {
       clearHeld(heldStore());
-      return makeInOrder(making.current, held.key, held.changes, send);
+      let kept = false;
+      await makeInOrder(making.current, held.key, held.changes, send, () => {
+        kept = true;
+      });
+      // Refused or not saved: the todo is as it was, so it comes back.
+      if (!kept) setChosen((rows) => rows.filter((key) => key !== held.key));
     }),
   );
 
@@ -205,8 +212,8 @@ export function SortScreen({ listKey }: { listKey: string }) {
   );
 
   const full = state.kind === 'found' ? state.list.full : null;
-  const inbox = full ? myInbox(full, ownerName).filter((todo) => todo.key !== pending?.key) : [];
-  const walk = sortWalk(inbox, skipped);
+  const inbox = full ? myInbox(full, ownerName) : [];
+  const walk = sortWalk(inbox, skipped, chosen);
   const current = walk[0];
   const total = processed + walk.length;
 
@@ -229,6 +236,7 @@ export function SortScreen({ listKey }: { listKey: string }) {
 
     setSkipped((rows) => rows.filter((key) => key !== todo.key));
     stashHeld(heldStore(), changes);
+    setChosen((rows) => [...rows, todo.key]);
     setPending({ key: todo.key, title: todo.title, what, changes, previousLaterAnchor: laterAnchor });
     setProcessed((count) => count + 1);
     if (choice === 'later') setLaterAnchor(todo.key);
@@ -238,6 +246,7 @@ export function SortScreen({ listKey }: { listKey: string }) {
     if (!pending || making.current.has(pending.key)) return;
     setProcessed((count) => count - 1);
     setLaterAnchor(pending.previousLaterAnchor);
+    setChosen((rows) => rows.filter((key) => key !== pending.key));
     clearHeld(heldStore());
     setPending(null);
   }

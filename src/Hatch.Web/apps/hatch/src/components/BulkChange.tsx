@@ -17,6 +17,7 @@ import {
 } from '../lib/bulk';
 import type { BulkForm, ParentMode } from '../lib/bulk';
 import { message } from '../lib/errors';
+import { CATEGORIES } from '../lib/category';
 import { HUMAN_WORK_VALUES } from '../lib/humanWork';
 import { PRE_APPROVAL_OWN_LEVELS } from '../lib/preApproval';
 import type { PreApprovalOwn } from '../lib/preApproval';
@@ -24,7 +25,7 @@ import { PRIORITY_OWN_LEVELS } from '../lib/priority';
 import type { PriorityOwn } from '../lib/priority';
 import { bulkApprovalBlocked, bulkBlocked } from '../lib/protectedColumns';
 import { ISSUE_TYPES } from '../types';
-import type { HumanWork, IssueBulkResult, IssueCard, IssueType, Project, Status } from '../types';
+import type { Category, HumanWork, IssueBulkResult, IssueCard, IssueType, Project, Status } from '../types';
 
 /** The lookup finds any issue in the tab's scope, so nothing is filtered out of what it turns up. */
 const acceptAny = () => true;
@@ -226,6 +227,20 @@ export function BulkChange({
             {HUMAN_WORK_VALUES.map((value) => (
               <option key={value.name} value={value.name} title={value.title}>
                 {value.word}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="Category">
+          <select
+            value={form.category}
+            onChange={(e) => onForm({ ...form, category: e.target.value as Category | typeof KEEP })}
+          >
+            <option value={KEEP}>— leave alone —</option>
+            {CATEGORIES.map((category) => (
+              <option key={category.name} value={category.name} title={category.says}>
+                {category.word}
               </option>
             ))}
           </select>

@@ -10,7 +10,7 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// The New issue dialog's title bar, band, field order and paired row, rendered. The
 /// title bar is plain, on the dialog's own ground; the band under it holds Project alone
-/// and wears the project's colour; under that the form runs Type, Title, then Priority
+/// and wears the project's colour; under that the form runs Type and Category on one row, Title, then Priority
 /// and Pre-approval on one <c>.hatch-field-pair</c> row, Description, Parent, Starts in,
 /// Who works it, One pull request (a story or a bug), and last a Dates section, folded
 /// on opening, holding Ready to start and Due. Pressing another project's tile changes the band's
@@ -47,9 +47,17 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             const r = el.getBoundingClientRect();
             return { top: r.top, bottom: r.bottom, left: r.left, width: r.width };
           };
-          const pair = panel.querySelector('.hatch-field-pair');
+          // Two pairs: Type with Category, then Priority with Pre-approval.
+          const pairs = [...panel.querySelectorAll('.hatch-field-pair')];
+          const lead = (p) => p.querySelector('.hatch-field__label').textContent;
+          const pair = pairs.find((p) => lead(p) === 'Priority');
           const fields = [...pair.querySelectorAll(':scope > .hatch-field')];
+          const head = pairs.find((p) => lead(p) === 'Type');
+          const headFields = [...head.querySelectorAll(':scope > .hatch-field')];
           return {
+            headLabels: headFields.map((f) => f.querySelector('.hatch-field__label').textContent),
+            headFields: headFields.map(box),
+            pairCount: pairs.length,
             labels: [...panel.querySelectorAll('.hatch-field__label')].map((l) => l.textContent),
             pair: box(pair),
             gap: parseFloat(getComputedStyle(pair).columnGap),
@@ -161,8 +169,9 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             var story = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a story", MeasureScript);
             output.WriteLine(story.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-story");
-            AssertOrder(story, "story", ["Type", "Title", "Priority", "Pre-approval", "Description", "Parent", "Starts in", "Who works it", "One pull request", "Ready to start", "Due"]);
+            AssertOrder(story, "story", ["Type", "Category", "Title", "Priority", "Pre-approval", "Description", "Parent", "Starts in", "Who works it", "One pull request", "Ready to start", "Due"]);
             AssertPair(story, stacked);
+            AssertTypePair(story, stacked);
 
             await AssertDatesFoldAsync(harness, deadline, name);
 
@@ -182,9 +191,10 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             var task = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a task", MeasureScript);
             output.WriteLine(task.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-task");
-            AssertOrder(task, "task", ["Type", "Title", "Priority", "Pre-approval", "Description", "Parent", "Starts in", "Who works it", "Ready to start", "Due"]);
+            AssertOrder(task, "task", ["Type", "Category", "Title", "Priority", "Pre-approval", "Description", "Parent", "Starts in", "Who works it", "Ready to start", "Due"]);
             Assert.DoesNotContain("One pull request", Labels(task));
             AssertPair(task, stacked);
+            AssertTypePair(task, stacked);
 
             // Back to a story: One pull request comes again.
             await harness.ClickAsync(deadline, TypePill);
@@ -346,6 +356,19 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
     }
 
     /// <summary>Side by side at half each on a wide dialog; one under the other, each the full width, on a narrow one.</summary>
+    /// <summary>Type and Category share the first row at a desktop width, and stack one to a row at a phone's.</summary>
+    private static void AssertTypePair(JsonElement m, bool stacked)
+    {
+        Assert.Equal(2, m.GetProperty("pairCount").GetInt32());
+        Assert.Equal(["Type", "Category"], m.GetProperty("headLabels").EnumerateArray().Select(l => l.GetString()!).ToArray());
+        var fields = m.GetProperty("headFields").EnumerateArray().ToArray();
+        var (a, b) = (fields[0], fields[1]);
+        if (stacked)
+            Assert.True(b.GetProperty("top").GetDouble() >= a.GetProperty("bottom").GetDouble() - Tolerance, $"Type and Category share a row at a phone width: {m}");
+        else
+            Assert.InRange(Math.Abs(a.GetProperty("top").GetDouble() - b.GetProperty("top").GetDouble()), 0, Tolerance);
+    }
+
     private static void AssertPair(JsonElement m, bool stacked)
     {
         var pair = m.GetProperty("pair");
