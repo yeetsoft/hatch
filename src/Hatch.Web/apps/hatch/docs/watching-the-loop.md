@@ -559,7 +559,10 @@ sign carry the change on their own, so the colour is never the only signal. The
 table scrolls sideways where the screen is narrow.
 
 **Decisions owed** shows what waited on a person: the questions open and the
-pull requests in review that nobody had pre-approved. It opens on the last
+pull requests in review that nobody had pre-approved. A ticket paused at the
+time is left out of that step, and no wait counts the time it was paused,
+whether the pause was its own, one above it or its project's. The questions
+asked, answered and lapsed are counted either way. It opens on the last
 seven days, with the same **Earlier**, **Today**, **Later** and **Length**
 controls and the same **Projects** control as Rework, all kept in the address
 bar; with no project chosen the page says so and reads nothing. The chart is

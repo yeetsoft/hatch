@@ -1058,13 +1058,17 @@ same moment on all four.
   normal · 3 aging · 9 healthy". The split is also in the tile's spoken label,
   so no band is told by colour alone.
 - **Waiting on you** counts pull requests and questions waiting on a person,
-  leaving out those on a [parked](questions-and-decisions#parked-tickets) ticket,
-  and time a ticket was parked is left out of how long the oldest has waited. The
-  sparkline is steps. The big number is the count now, and under it is how long
+  leaving out those on a [parked](questions-and-decisions#parked-tickets) ticket.
+  The sparkline is steps. An earlier step leaves out what was waiting on a ticket
+  that was paused then, and the time a ticket was paused is not part of its
+  wait; the ticket's own pause, one above it and its project's all count. The
+  big number is the count now, and under it is how long
   the oldest has waited. When nothing waits it takes the good tone, with a
   check mark that is said as "clear", and it says how long the board has been
   clear, as "clear for 3h 20m", or "clear for over 30d" when nothing has
-  waited in as long as the read looks back. The line under it says how many
+  waited in as long as the read looks back. A question or pull request on a
+  paused ticket is not counted as waiting then, so where pausing ended the last
+  wait, the time runs from the pause. The line under it says how many
   moves were made in the window without a person, runners and the board
   together, as "47 moves without you". When no bar in the window had anything
   waiting, the sparkline is bars of those moves in the good colour instead of
@@ -1138,7 +1142,8 @@ The dialog draws from the same read as the strip and redraws as it refreshes.
   because both come from one answer. A list longer than the dialog scrolls inside
   it, and the dialog keeps its size.
 - **Waiting on you** draws pull requests and questions apart, as two stacked
-  areas, and says how long the oldest has waited now. When nothing waits it
+  areas, and says how long the oldest has waited now. Earlier points leave
+  paused tickets and paused time out, as the tile's steps do. When nothing waits it
   says instead how long the board has been clear and since when, as a date and
   time ("since at least" when that is the read's own limit), the window's moves
   by runners, by the board and by a person, the share made without a person as

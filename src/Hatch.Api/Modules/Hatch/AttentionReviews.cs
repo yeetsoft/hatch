@@ -1,5 +1,6 @@
 using System.Text;
 using Hatch.Api.Ef;
+using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -65,7 +66,7 @@ internal static class AttentionReviews
         List<(long IssueId, string ProjectKey, ReviewDto Dto)> Reviews);
 
     internal static async Task<Read> ReadAsync(
-        HatchContext db, Dispatch dispatch, Runners runners, DateTimeOffset now, PriorityTree tree,
+        HatchContext db, IActorDirectory actors, Dispatch dispatch, Runners runners, DateTimeOffset now, PriorityTree tree,
         List<EfHatchStatus> statuses, EfHatchStatus review, CancellationToken ct, ScanLoad? load = null)
     {
         var inReview = await db.Issues.AsNoTracking()
@@ -278,7 +279,7 @@ internal static class AttentionReviews
         }
 
         IReadOnlyList<RunnerDeclaration>? fleet = null;
-        var outages = reviewCandidates.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
+        var outages = reviewCandidates.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, actors, ct) : TrunkOutageMap.Empty;
 
         var reviews = new List<(long IssueId, string ProjectKey, ReviewDto Dto)>();
         foreach (var i in reviewCandidates)

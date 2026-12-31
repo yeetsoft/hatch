@@ -433,14 +433,31 @@ describe('TrainsModal', () => {
     it('draws every state as a chip with words', () => {
       const states = [
         'ready', 'bringing-current', 'waiting-on-checks', 'in-line', 'held-person', 'held-trunk', 'going-back',
-        'rides', 'boarding', 'needs-approval', 'being-fixed', 'pull-request-waiting', 'blocked',
+        'rides', 'boarding', 'needs-approval', 'being-fixed', 'pull-request-waiting', 'blocked', 'parked',
       ];
       const html = draw({ read: read([train('OPS', { approved: states.map((s, i) => row(`OPS-${i + 1}`, { state: s, place: i + 1 })) })]) });
-      for (const words of ['Ready to merge', 'Bringing current', 'Waiting on checks', 'In line', 'Held, needs you', 'Held for the trunk', 'Going back', 'Rides another ticket', 'Boarding', 'Needs approval', 'Being fixed', 'Pull request waiting', 'Blocked']) {
+      for (const words of ['Ready to merge', 'Bringing current', 'Waiting on checks', 'In line', 'Held, needs you', 'Held for the trunk', 'Going back', 'Rides another ticket', 'Boarding', 'Needs approval', 'Being fixed', 'Pull request waiting', 'Blocked', 'Parked']) {
         expect(html).toContain(words);
       }
       expect(html).toContain('hatch-flow-clear');
       expect(html).toContain('hatch-flow-person');
+    });
+
+    it('lists parked rows apart from the line, under their own heading, with no place', () => {
+      const parked = [row('OPS-31', { state: 'parked', sentence: 'paused - a person set it aside', next: [{ kind: 'person', words: 'a person' }] })];
+      const html = draw({ read: read([train('OPS', { approved: [row('OPS-30', { place: 1 })], parked })]) });
+      expect(at(html, 'aria-label="Approved"')).toBeLessThan(at(html, 'aria-label="Parked"'));
+      expect(at(html, 'aria-label="Parked"')).toBeLessThan(at(html, 'href="/issues/OPS-31"'));
+      expect(at(html, 'href="/issues/OPS-30"')).toBeLessThan(at(html, 'aria-label="Parked"'));
+      expect(html).toContain('1 ticket, not in the line');
+      expect(html.match(/hatch-trains-place/g)).toHaveLength(1);
+      expect(draw({ read: read([train('OPS')]) })).not.toContain('aria-label="Parked"');
+    });
+
+    it('keeps a project whose tickets are all parked as a line', () => {
+      const parked = [row('OPS-31', { state: 'parked' })];
+      const html = draw({ read: read([train('OPS', { lamp: 'empty', approvedCount: 0, reviewCount: 0, parked })]) });
+      expect(html).toContain('data-train="OPS"');
     });
 
     it("keeps the read's order, and labels each change of priority once", () => {

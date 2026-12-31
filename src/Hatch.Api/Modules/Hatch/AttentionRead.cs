@@ -181,7 +181,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         // The column's own order, which is the board's: (Rank, Id), the same
         // ordering BoardController slices its columns with, so a row here sits
         // where the eye already found it on the board.
-        var read = await AttentionReviews.ReadAsync(db, dispatch, runners, time.GetUtcNow(), tree, statuses, review, ct, load);
+        var read = await AttentionReviews.ReadAsync(db, actors, dispatch, runners, time.GetUtcNow(), tree, statuses, review, ct, load);
         var inReview = read.InReview;
         var bound = read.Bound;
         var landingsByIssue = read.LandingsByIssue;
@@ -268,7 +268,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
                 .ToListAsync(ct);
             var buildsByIssueForMerges = buildChecksForMerges.GroupBy(b => b.IssueId)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<EfHatchBuildCheck>)g.ToList());
-            var outagesForMerges = inMerges.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
+            var outagesForMerges = inMerges.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, actors, ct) : TrunkOutageMap.Empty;
 
             foreach (var issue in inMerges)
             {

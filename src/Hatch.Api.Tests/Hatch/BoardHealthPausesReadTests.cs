@@ -5,9 +5,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// The board health reads the priority trail for its bars only when an issue with no children is in flight,
-/// and in one statement bounded by the earliest entry any bar reads. The column normals read it once more
-/// when such an issue has a stay that ended. Counted on a real Postgres. Skipped without
+/// The board health reads the priority trail for its bars only when an issue with no children is in flight or
+/// something may have waited in the window, and in one read bounded by the earliest instant asked about. The
+/// kept wait history reads it once more when something may have waited in its thirty days, and the column
+/// normals once more when an issue in flight has a stay that ended. None of them grows with the questions. Counted on a real Postgres. Skipped without
 /// <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.
 /// </summary>
 public class BoardHealthPausesReadTests
@@ -25,10 +26,23 @@ public class BoardHealthPausesReadTests
         Assert.Equal(4, await TrailReadsAsync(inFlight: true));
     }
 
-    private static async Task<int> TrailReadsAsync(bool inFlight)
+    [SkippableFact]
+    public async Task ThePriorityTrail_IsReadAsOften_ForTenQuestionsAsForOne()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset - the statements come from a real Postgres. Run `make test-api-db`.");
+
+        // The bars' read, the kept wait history's and (HA-4128) the one that takes paused time off what waits on a
+        // person, two statements each, however many questions wait.
+        Assert.Equal(6, await TrailReadsAsync(inFlight: false, questions: 1));
+        Assert.Equal(6, await TrailReadsAsync(inFlight: false, questions: 10));
+        // And the normals', for the issue in flight.
+        Assert.Equal(8, await TrailReadsAsync(inFlight: true, questions: 1));
+    }
+
+    private static async Task<int> TrailReadsAsync(bool inFlight, int questions = 0)
     {
         var connectionString = await HatchDatabase.PrepareAsync();
-        var statuses = await SeedAsync(connectionString, inFlight);
+        var statuses = await SeedAsync(connectionString, inFlight, questions);
 
         var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
         {
@@ -40,8 +54,8 @@ public class BoardHealthPausesReadTests
         return measured.Statements.Count(s => s.Sql.Contains($"'{EfHatchIssueEvent.PriorityChanged}'", StringComparison.Ordinal));
     }
 
-    /// <summary>One issue standing in the work column, or one still in the first.</summary>
-    private static async Task<List<EfHatchStatus>> SeedAsync(string connectionString, bool inFlight)
+    /// <summary>One issue standing in the work column, or one still in the first, with this many open questions.</summary>
+    private static async Task<List<EfHatchStatus>> SeedAsync(string connectionString, bool inFlight, int questions)
     {
         await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
 
@@ -70,6 +84,17 @@ public class BoardHealthPausesReadTests
             });
             await db.SaveChangesAsync();
         }
+
+        for (var i = 0; i < questions; i++)
+        {
+            db.Comments.Add(new EfHatchComment
+            {
+                IssueId = issue.Id, Author = "hatch-agent", Body = "which way?", Kind = EfHatchComment.Question,
+                CreatedAt = Now.AddHours(-2).AddMinutes(i),
+            });
+        }
+
+        await db.SaveChangesAsync();
 
         return await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ToListAsync();
     }

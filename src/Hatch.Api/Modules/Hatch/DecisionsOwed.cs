@@ -142,7 +142,7 @@ public static class DecisionsOwed
             .Where(b => b.Verdict == BuildVerdicts.Failed)
             .Select(b => b.Canonical)
             .ToList();
-        var outages = await TrunkOutages.ForAsync(db, failed, ct);
+        var outages = await TrunkOutages.ForAsync(db, failed, tree, ct);
 
         var advance = Columns.Advance(statuses, review) is { MergesPullRequest: true };
 

@@ -41,14 +41,17 @@ public static class BoardHealthReport
     public sealed record Axis(DateTimeOffset From, DateTimeOffset To, int BarMinutes);
 
     /// <summary>
-    /// When each issue was paused, as two questions: whether issue <c>id</c> was paused at an instant, and how much
-    /// of the time between two instants it was. Two delegates, since <see cref="PauseHistory"/> is internal and
+    /// When each issue was paused, as three questions: whether issue <c>id</c> was paused at an instant, how much
+    /// of the time between two instants it was, and which instants that can turn at
+    /// (<see cref="PauseHistory.Edges"/>). Delegates, since <see cref="PauseHistory"/> is internal and
     /// <see cref="Fold"/> is public. An issue the delegates know nothing of is never paused.
     /// </summary>
-    public sealed record Pauses(Func<long, DateTimeOffset, bool> At, Func<long, DateTimeOffset, DateTimeOffset, TimeSpan> Between)
+    public sealed record Pauses(
+        Func<long, DateTimeOffset, bool> At, Func<long, DateTimeOffset, DateTimeOffset, TimeSpan> Between,
+        Func<long, IEnumerable<DateTimeOffset>> Edges)
     {
         /// <summary>Nothing is ever paused.</summary>
-        public static readonly Pauses None = new((_, _) => false, (_, _, _) => TimeSpan.Zero);
+        public static readonly Pauses None = new((_, _) => false, (_, _, _) => TimeSpan.Zero, _ => []);
     }
 
     /// <summary>
@@ -63,7 +66,8 @@ public static class BoardHealthReport
             (id, at) => chains.TryGetValue(id, out var chain) && PauseHistory.PausedAt(chain, changes, at, SpansOf(spans, id)),
             (id, from, to) => chains.TryGetValue(id, out var chain)
                 ? PauseHistory.PausedBetween(chain, changes, from, to, SpansOf(spans, id))
-                : TimeSpan.Zero);
+                : TimeSpan.Zero,
+            id => chains.TryGetValue(id, out var chain) ? PauseHistory.Edges(chain, changes, SpansOf(spans, id)) : []);
 
     private static IReadOnlyList<PauseHistory.Span>? SpansOf(IReadOnlyDictionary<long, IReadOnlyList<PauseHistory.Span>>? spans, long id) =>
         spans is not null && spans.TryGetValue(id, out var list) ? list : null;
@@ -142,6 +146,10 @@ public static class BoardHealthReport
     /// Pre-approval is walked up the parents the issue has today and ignores the
     /// project line <c>PriorityTree.HonoursAcross</c> honours. None of these is
     /// closed unless the trail holds enough to do it exactly.</para>
+    /// <para><b>Paused time.</b> <paramref name="pauses"/> is read as it stood at
+    /// each instant: a question or pull request does not wait at a read its
+    /// issue was paused at, and no age or wait counts the time it was. The last
+    /// bar's wait is the attention panel's when that is given.</para>
     /// <para>Bands are read the way <see cref="CumulativeFlowReport"/> reads columns,
     /// so the two agree at every bar's end.</para>
     /// </remarks>
@@ -224,9 +232,6 @@ public static class BoardHealthReport
             if (into[bar] is not { } current || seconds > current) into[bar] = seconds;
         }
 
-        void Longest(long?[] into, int bar, DateTimeOffset since, DateTimeOffset read) =>
-            LongestSeconds(into, bar, (long)Math.Round((read - since).TotalSeconds));
-
         foreach (var issue in scoped)
         {
             var row = issue.Row;
@@ -287,11 +292,11 @@ public static class BoardHealthReport
             // Waiting on a person.
             foreach (var waiter in WaitersOf(
                          issue, stretches, questionsByIssue[row.Id], recordsByIssue[row.Id], levelsByIssue,
-                         everyone, review, board, slot, reads))
+                         everyone, review, board, slot, reads, paused))
             {
                 if (waiter.IsQuestion) waitingQuestions[waiter.Read]++;
                 else waitingPrs[waiter.Read]++;
-                Longest(oldestWait, waiter.Read, waiter.Since, reads[waiter.Read]);
+                LongestSeconds(oldestWait, waiter.Read, waiter.SecondsAt(reads[waiter.Read]));
             }
         }
 
@@ -375,13 +380,73 @@ public static class BoardHealthReport
         return needs;
     }
 
-    /// <summary>One person's decision owed at one read: which read, whether it is a question, and since when.</summary>
-    internal readonly record struct Waiter(int Read, bool IsQuestion, DateTimeOffset Since);
+    /// <summary>
+    /// For each issue with a question or a pull request that may have waited between <paramref name="from"/> and
+    /// <paramref name="to"/>: the earliest instant its pauses may be asked about, never later than
+    /// <paramref name="from"/>. What <see cref="LastWaited"/> over that range, and <see cref="WaitersOf"/> at reads
+    /// inside it, need read. Generous: an issue listed that never waited costs a row of the read and nothing else.
+    /// </summary>
+    internal static IReadOnlyDictionary<long, DateTimeOffset> WaitNeeds(
+        IReadOnlyList<Issue> rows, IReadOnlyList<Move> moves, IReadOnlyList<PullRequestChange> prRecords,
+        IReadOnlyList<FlowReport.Question> questions, IReadOnlyList<EfHatchStatus> statuses,
+        DateTimeOffset from, DateTimeOffset to, IReadOnlySet<string>? projectKeys)
+    {
+        var needs = new Dictionary<long, DateTimeOffset>();
+
+        var ordered = statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
+        var board = Columns.Board(ordered);
+        var review = Columns.AwaitingReview(ordered);
+        var index = TimelineReport.IndexOf(statuses);
+        var slot = new Dictionary<int, int>();
+        for (var i = 0; i < board.Count; i++) slot[board[i].Id] = i;
+
+        var movesByIssue = moves.ToLookup(m => m.IssueId);
+        var questionsByIssue = questions.ToLookup(q => q.IssueId);
+        var recorded = prRecords.Select(c => c.IssueId).ToHashSet();
+
+        void Need(long id, DateTimeOffset since)
+        {
+            var at = since < from ? since : from;
+            if (!needs.TryGetValue(id, out var earliest) || at < earliest) needs[id] = at;
+        }
+
+        foreach (var issue in rows)
+        {
+            var row = issue.Row;
+            if (projectKeys is not null && !projectKeys.Contains(row.ProjectKey)) continue;
+
+            foreach (var q in questionsByIssue[row.Id])
+            {
+                if (q.AskedAt > to) continue;
+                if ((q.AnsweredAt is null && q.LapsedAt is null) || q.AnsweredAt >= from || q.LapsedAt >= from)
+                    Need(row.Id, q.AskedAt);
+            }
+
+            if (review is not { } reviewColumn || !(issue.HasPullRequest || recorded.Contains(row.Id))) continue;
+
+            foreach (var s in StretchesOf(row, movesByIssue[row.Id], index, slot))
+                if (s.Id == reviewColumn.Id && s.Opens <= to && (s.To is null || s.To >= from))
+                    Need(row.Id, s.Opens);
+        }
+
+        return needs;
+    }
+
+    /// <summary>
+    /// One person's decision owed at one read: which read, whether it is a question, since when, and how much of
+    /// that time its issue was paused.
+    /// </summary>
+    internal readonly record struct Waiter(int Read, bool IsQuestion, DateTimeOffset Since, TimeSpan Parked)
+    {
+        /// <summary>How long it had waited at <paramref name="read"/>, in whole seconds, paused time left out.</summary>
+        public long SecondsAt(DateTimeOffset read) => (long)Math.Round((read - Since - Parked).TotalSeconds);
+    }
 
     /// <summary>
     /// Every decision one issue has waiting on a person at each of
     /// <paramref name="reads"/>: its open questions, then its pull request when it
-    /// stands in review, was recorded and is not pre-approved. The one rule
+    /// stands in review, was recorded and is not pre-approved. Nothing waits at a
+    /// read <paramref name="pauses"/> says the issue was paused at. The one rule
     /// behind <see cref="Fold"/>'s waiting counts and the decisions report's steps,
     /// so the two cannot disagree.
     /// </summary>
@@ -390,8 +455,10 @@ public static class BoardHealthReport
         IEnumerable<FlowReport.Question> questions, IEnumerable<PullRequestChange> records,
         ILookup<long, PreApprovalChange> levels, Dictionary<long, Issue> everyone,
         EfHatchStatus? review, List<EfHatchStatus> board, Dictionary<int, int> slot,
-        IReadOnlyList<DateTimeOffset> reads)
+        IReadOnlyList<DateTimeOffset> reads, Pauses? pauses = null)
     {
+        var paused = pauses ?? Pauses.None;
+
         static bool Reads((int Id, DateTimeOffset Opens, DateTimeOffset? To) s, DateTimeOffset r) =>
             s.Opens <= r && (s.To is null || s.To > r);
 
@@ -410,8 +477,8 @@ public static class BoardHealthReport
             for (var k = 0; k < reads.Count; k++)
             {
                 var r = reads[k];
-                if (q.AskedAt > r || (end is { } e && e <= r)) continue;
-                yield return new Waiter(k, true, q.AskedAt);
+                if (q.AskedAt > r || (end is { } e && e <= r) || paused.At(issue.Row.Id, r)) continue;
+                yield return new Waiter(k, true, q.AskedAt, paused.Between(issue.Row.Id, q.AskedAt, r));
             }
         }
 
@@ -427,8 +494,10 @@ public static class BoardHealthReport
             var (recorded, recordedAt) = RecordedAt(issue, recordTrail, r);
             if (!recorded) continue;
             if (EffectiveLevel(issue.Row.Id, everyone, levels, r) == PreApprovalLevels.PreApprovedName) continue;
+            if (paused.At(issue.Row.Id, r)) continue;
 
-            yield return new Waiter(k, false, recordedAt > enteredAt ? recordedAt : enteredAt);
+            var since = recordedAt > enteredAt ? recordedAt : enteredAt;
+            yield return new Waiter(k, false, since, paused.Between(issue.Row.Id, since, r));
         }
     }
 
@@ -464,13 +533,15 @@ public static class BoardHealthReport
     /// </summary>
     /// <remarks>
     /// "Waited" is the bars' own rule (<see cref="Fold"/>): a question that was
-    /// open, or a pull request in review that was recorded and not pre-approved.
+    /// open, or a pull request in review that was recorded and not pre-approved,
+    /// on an issue not paused at the time.
     /// A wait ends at an event's own instant - an answer or a lapse, the issue
-    /// leaving review or entering a terminal column, the record removed, or
-    /// pre-approval raised on the issue or an ancestor - not at a bar's edge.
-    /// A pull request's wait ends at a candidate instant <c>e</c> when it held
-    /// one tick before and does not hold at <c>e</c>. A wait still open at
-    /// <paramref name="to"/> has not ended and is skipped.
+    /// leaving review or entering a terminal column, the record removed,
+    /// pre-approval raised on the issue or an ancestor, or the issue paused - not
+    /// at a bar's edge. A wait ends at a candidate instant <c>e</c> when it held
+    /// one tick before and does not hold at <c>e</c>, so an answer given while
+    /// paused ends nothing. A wait still open at <paramref name="to"/> has not
+    /// ended and is skipped.
     /// <para>Takes the same inputs as <see cref="Fold"/>: for each issue, the
     /// newest event before <paramref name="from"/> as well as every event after
     /// it, and the same known gaps.</para>
@@ -478,8 +549,12 @@ public static class BoardHealthReport
     public static DateTimeOffset? LastWaited(
         IReadOnlyList<Issue> rows, IReadOnlyList<Move> moves, IReadOnlyList<PullRequestChange> prRecords,
         IReadOnlyList<PreApprovalChange> levels, IReadOnlyList<FlowReport.Question> questions,
-        IReadOnlyList<EfHatchStatus> statuses, DateTimeOffset from, DateTimeOffset to, IReadOnlySet<string>? projectKeys)
+        IReadOnlyList<EfHatchStatus> statuses, DateTimeOffset from, DateTimeOffset to, IReadOnlySet<string>? projectKeys,
+        Pauses? pauses = null)
     {
+        var paused = pauses ?? Pauses.None;
+        var tick = TimeSpan.FromTicks(1);
+
         var ordered = statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
         var board = Columns.Board(ordered);
         var review = Columns.AwaitingReview(ordered);
@@ -522,10 +597,17 @@ public static class BoardHealthReport
                     .Min();
                 var ends = new[] { q.AnsweredAt, q.LapsedAt, terminalEntry }
                     .Where(e => e is not null).Select(e => e!.Value).ToList();
-                if (ends.Count == 0) continue;
+                var end = ends.Count == 0 ? (DateTimeOffset?)null : ends.Min();
 
-                var end = ends.Min();
-                if (end > q.AskedAt) Ended(end);
+                bool Open(DateTimeOffset r) => q.AskedAt <= r && !(end is { } x && x <= r) && !paused.At(row.Id, r);
+
+                // A pause can end an open question's wait too. An edge outside the range is dropped before
+                // anything is asked about it: a span's can be the first or last instant there is.
+                var turns = paused.Edges(row.Id);
+                if (end is { } closing) turns = turns.Append(closing);
+
+                foreach (var e in turns.Where(e => e > q.AskedAt && (end is null || e <= end) && e >= from && e <= to))
+                    if (Open(e - tick) && !Open(e)) Ended(e);
             }
 
             if (review is not { } reviewColumn) continue;
@@ -534,7 +616,8 @@ public static class BoardHealthReport
             {
                 if (!stretches.Any(s => s.Id == reviewColumn.Id && Stands(s, r))) return false;
                 if (!RecordedAt(issue, recordsByIssue[row.Id], r).Recorded) return false;
-                return EffectiveLevel(row.Id, everyone, levelsByIssue, r) != PreApprovalLevels.PreApprovedName;
+                return EffectiveLevel(row.Id, everyone, levelsByIssue, r) != PreApprovalLevels.PreApprovedName
+                    && !paused.At(row.Id, r);
             }
 
             var candidates = new HashSet<DateTimeOffset>();
@@ -545,6 +628,7 @@ public static class BoardHealthReport
             }
 
             foreach (var c in recordsByIssue[row.Id]) candidates.Add(c.At);
+            candidates.UnionWith(paused.Edges(row.Id));
 
             var seen = new HashSet<long>();
             long? up = row.Id;
@@ -556,7 +640,7 @@ public static class BoardHealthReport
 
             foreach (var e in candidates.Where(e => e >= from && e <= to))
             {
-                if (Waits(e - TimeSpan.FromTicks(1)) && !Waits(e)) Ended(e);
+                if (Waits(e - tick) && !Waits(e)) Ended(e);
             }
         }
 

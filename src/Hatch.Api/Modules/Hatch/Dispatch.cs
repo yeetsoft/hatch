@@ -902,7 +902,8 @@ public sealed class Dispatch(
             // A task waiting on its story's pull request has none of its own to
             // merge, so it has no place in the train - and left in, a row with no
             // checks at all would be elected head over a real pull request.
-            var merging = inTrain.Where(i => !family.IsWaiting(i.Id)).Select(MergesRow.Of).ToList();
+            // A parked row is not in the line either: it is never the head, and takes no position.
+            var merging = inTrain.Where(i => !family.IsWaiting(i.Id) && !gate.IsPaused(i.Id)).Select(MergesRow.Of).ToList();
             (_, trainSlots) = await ReadTrainAsync(merging, effective, verdicts, builds, fixOutages, fixes, now, ct);
 
             if (keys is not null && runners is not null)
@@ -951,7 +952,7 @@ public sealed class Dispatch(
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        return canonicals.Count == 0 ? NoOutages : await TrunkOutages.ForAsync(db, canonicals, ct);
+        return canonicals.Count == 0 ? NoOutages : await TrunkOutages.ForAsync(db, canonicals, actors, ct);
     }
 
     /// <summary>No trunk has an outage: what a judge is handed where nothing was read.</summary>
@@ -2083,8 +2084,14 @@ public sealed class Dispatch(
     /// </summary>
     public sealed record TrainRide(long IssueId, string StoryKey, int Level = 0, string? FromKey = null);
 
-    /// <summary>One project's train: its rows in <see cref="Train"/>'s order, then the tasks riding a story.</summary>
-    public sealed record ProjectTrain(EfHatchProject Project, IReadOnlyList<TrainRow> Rows, IReadOnlyList<TrainRide> Rides);
+    /// <summary>
+    /// A row in the merges column that a person parked: it is not in the line. <paramref name="Sentence"/> is the pause's own.
+    /// </summary>
+    public sealed record TrainPark(MergesRow Issue, string Sentence, int Level, string? FromKey);
+
+    /// <summary>One project's train: its rows in <see cref="Train"/>'s order, then the tasks riding a story, and apart from both the parked rows.</summary>
+    public sealed record ProjectTrain(
+        EfHatchProject Project, IReadOnlyList<TrainRow> Rows, IReadOnlyList<TrainRide> Rides, IReadOnlyList<TrainPark>? Parked = null);
 
     /// <summary>
     /// What one walk of the merges column read, for every project that has anything
@@ -2150,7 +2157,7 @@ public sealed class Dispatch(
 
         // A walk with no judged row reads no outage, since nothing is judged against it; a trunk that is failing
         // with an open fix is still the trunk's fact, and an idle project's trunk shows it.
-        var outages = walk.Trains.All(t => t.Rows.Count == 0) ? await TrunkOutages.OpenFixesAsync(db, ct) : walk.Outages;
+        var outages = walk.Trains.All(t => t.Rows.Count == 0) ? await TrunkOutages.OpenFixesAsync(db, actors, ct) : walk.Outages;
 
         return walk with { Trains = walk.Trains.Concat(idle).OrderBy(t => t.Project.Id).ToList(), Outages = outages };
     }
@@ -2178,14 +2185,23 @@ public sealed class Dispatch(
         // same question this already has the tree for. WaitingIds also holds
         // tasks in other columns at or past review; only this column's are its.
         var waiting = tree.WaitingIds(statuses);
-        var merging = inTrain.Where(i => !waiting.ContainsKey(i.Id)).ToList();
+        var merging = inTrain.Where(i => !waiting.ContainsKey(i.Id) && !tree.IsPaused(i.Id)).ToList();
+        var parkedByProject = inTrain
+            .Where(i => !waiting.ContainsKey(i.Id) && tree.IsPaused(i.Id))
+            .GroupBy(i => i.ProjectId)
+            .ToDictionary(g => g.Key, g => g.Select(i =>
+            {
+                var effective = tree.Effective(i.Id);
+                var paused = PausedFold(i.Project!.Key, tree.ProjectLevel(i.Id), effective)!;
+                return new TrainPark(i, paused.Sentence!, effective.Level, effective.FromKey);
+            }).ToList());
 
         var verdicts = new Dictionary<long, IReadOnlyList<EfHatchMergeCheck>>();
         var builds = new Dictionary<long, IReadOnlyList<EfHatchBuildCheck>>();
         var fixOutages = TrunkOutageMap.Empty;
         var rowsByProject = new Dictionary<int, List<TrainRow>>();
 
-        // Nothing to judge when every row rides a story: no check, outage or order is read.
+        // Nothing to judge when every row rides a story or is parked: no check, outage or order is read.
         if (merging.Count > 0)
         {
             var effective = merging.ToDictionary(i => i.Id, i => tree.Effective(i.Id));
@@ -2194,7 +2210,7 @@ public sealed class Dispatch(
             foreach (var (id, read) in await MergeChecksAsync(ids, ct)) verdicts[id] = read;
             foreach (var (id, read) in await BuildChecksAsync(ids, ct)) builds[id] = read;
 
-            fixOutages = await TrunkOutages.OpenFixesAsync(db, ct);
+            fixOutages = await TrunkOutages.OpenFixesAsync(db, actors, ct);
             var fixes = fixOutages.FixIssueIds;
             var (judged, slots) = await ReadTrainAsync(merging, effective, verdicts, builds, fixOutages, fixes, now, ct);
 
@@ -2220,14 +2236,15 @@ public sealed class Dispatch(
             }).ToList());
 
         // Projects in the order their first judged row appears, as the heads have always come;
-        // a project with only riders follows them.
+        // a project with only riders or parked rows follows them.
         var trains = inTrain
-            .OrderBy(i => waiting.ContainsKey(i.Id) ? 1 : 0)
+            .OrderBy(i => waiting.ContainsKey(i.Id) || tree.IsPaused(i.Id) ? 1 : 0)
             .GroupBy(i => i.ProjectId)
             .Select(g => new ProjectTrain(
                 g.First().Project!,
                 rowsByProject.TryGetValue(g.Key, out var rows) ? rows.OrderBy(r => r.Slot.Position).ToList() : [],
-                ridesByProject.TryGetValue(g.Key, out var rides) ? rides : []))
+                ridesByProject.TryGetValue(g.Key, out var rides) ? rides : [],
+                parkedByProject.TryGetValue(g.Key, out var parked) ? parked : []))
             .ToList();
 
         return new TrainWalk(trains, verdicts, builds, fixOutages);
@@ -3624,6 +3641,23 @@ public sealed class Dispatch(
         $"waiting on {storyKey}'s pull request - its work is pushed to its parent's branch, and the parent opens the one pull request";
 
     /// <summary>
+    /// What a paused issue says, or null where nothing has paused it: the one
+    /// sentence the queue, the review read and the train read all give. The
+    /// project's pause is said ahead of the issue's own.
+    /// </summary>
+    internal static Blocking? PausedFold(string projectKey, string projectLevel, (int Level, string? FromKey) priority)
+    {
+        if (projectLevel == ProjectPriorities.Paused)
+            return new Blocking($"project {projectKey} is paused - a person set it aside, and nothing in it picks up until they set it back", BlockedKinds.Person) { Stuck = false };
+
+        if (priority.Level != PriorityLevels.Paused) return null;
+
+        return new Blocking(priority.FromKey is null
+            ? "paused - a person set it aside, and nothing picks it up until they set it back"
+            : $"paused from {priority.FromKey} - a person set it aside, and nothing picks it up until they set it back", BlockedKinds.Person) { Stuck = false };
+    }
+
+    /// <summary>
     /// What a row in the merges column says, given <see cref="MergeWork.Judge"/>'s
     /// judgement of it: the judge's sentence, with the turn it is waiting for or the
     /// driver acting on it where those apply, and the kind that goes with it. The one
@@ -3742,6 +3776,11 @@ public sealed class Dispatch(
 
         if (from.MergesPullRequest)
         {
+            // A parked row is not in the line, so it says the pause and nothing
+            // of what the judge would have it do.
+            if (PausedFold(issue.Project!.Key, gate.ProjectLevel(issue.Id), gate.Effective(issue.Id)) is { } set)
+                return set;
+
             var judgement = MergeWork.Judge(
                 issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                 verdicts, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, claimed.Now,
@@ -3803,17 +3842,12 @@ public sealed class Dispatch(
                 claimed.Claims!.StallResumeSeconds, claimed.Claims!.StallResumeLimit, claimed.Now) is { } stalled)
             return stalled;
 
-        // A person paused the whole project. Beside the issue fold, after the
-        // merge judge, claim and stall folds, so a hop still holds and a
-        // merge-column row keeps the judge's sentence.
-        if (gate.ProjectLevel(issue.Id) == ProjectPriorities.Paused)
-            return new Blocking($"project {issue.Project!.Key} is paused - a person set it aside, and nothing in it picks up until they set it back", BlockedKinds.Person) { Stuck = false };
-
+        // A person paused the whole project, or this issue. Beside the claim and
+        // stall folds, so a hop still holds; a merge-column row is asked the
+        // same ahead of the judge, above.
         var (pausedLevel, pausedFrom) = gate.Effective(issue.Id);
-        if (pausedLevel == PriorityLevels.Paused)
-            return new Blocking(pausedFrom is null
-                ? "paused - a person set it aside, and nothing picks it up until they set it back"
-                : $"paused from {pausedFrom} - a person set it aside, and nothing picks it up until they set it back", BlockedKinds.Person) { Stuck = false };
+        if (PausedFold(issue.Project!.Key, gate.ProjectLevel(issue.Id), (pausedLevel, pausedFrom)) is { } paused)
+            return paused;
 
         if (gate.EffectiveHumanWork(issue.Id) is { Human: true } human)
         {
@@ -5782,7 +5816,7 @@ public sealed record ScanLoad(
         // The issues a failing trunk names as its fix, in the one statement
         // the whole request shares: the walk, both listings and the train all
         // put these first among their own priority, so they read one answer.
-        var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct, tree);
+        var fixOutages = await TrunkOutages.OpenFixesAsync(db, actors, ct, tree);
 
         // The lineage follows the caller's scope, so it is laid over afterwards too: see Dispatch.ForCallerAsync.
         return new ScanLoad(now, statuses, tree, ClaimLineage.Empty, gate, family, wip, playbooks, runnerConfigs, fixOutages, joined, fleet, goodUntil);
@@ -6453,6 +6487,19 @@ public sealed class PriorityTree
         _projectLevels.TryGetValue(issueId, out var level) ? level : ProjectPriorities.Normal;
 
     /// <summary>
+    /// Whether a person has set this issue aside: its project is paused, or the
+    /// priority live on it (its own or an ancestor's) is. It reads the column of
+    /// nothing, so a row already in a column that is not done is parked - see
+    /// <see cref="IsParked"/>. Only a tree built with the project levels answers it.
+    /// </summary>
+    public bool IsPaused(long issueId) =>
+        ProjectLevel(issueId) == ProjectPriorities.Paused || Effective(issueId).Level == PriorityLevels.Paused;
+
+    /// <summary>Whether this issue is parked: <see cref="IsPaused"/> in a column that is not done.</summary>
+    public bool IsParked(long issueId) =>
+        IsPaused(issueId) && !(_onePr.TryGetValue(issueId, out var row) && row.Terminal);
+
+    /// <summary>
     /// Whether the level on <paramref name="id"/> may be read by
     /// <paramref name="issueId"/>. Inside one project always: no test is made.
     /// Across a project line only on the setter's authority - a person on
@@ -6896,21 +6943,6 @@ public sealed class PriorityTree
         && !_statuses.Any(s => s.Id == row.StatusId && s.IsDeferred);
 
     /// <summary>
-    /// Whether this issue is paused now: by its own level, one inherited from above, or its project's.
-    /// Only a whole-board tree (<see cref="ForAsync(HatchContext, IActorDirectory, CancellationToken, bool)"/>)
-    /// answers it.
-    /// </summary>
-    internal bool IsPaused(long id) =>
-        Effective(id).Level == PriorityLevels.Paused || ProjectLevel(id) == ProjectPriorities.Paused;
-
-    /// <summary>
-    /// Whether this issue is parked: paused, and still open (<see cref="IsOpen"/>). A parked issue waits on
-    /// nobody, so what reads "waiting on a person" leaves it out; one in a done column is never parked.
-    /// False for an id the tree has none for.
-    /// </summary>
-    internal bool IsParked(long id) => IsOpen(id) && IsPaused(id);
-
-    /// <summary>
     /// The strictest open question on this issue or any ancestor: its level, the
     /// number of questions at that level, and the key it was found on, which is
     /// null for the issue's own. A tie in level keeps the nearer issue. Like
@@ -7171,6 +7203,9 @@ public sealed class DependencyGate
 
     /// <summary>The level of this issue's project - see <see cref="PriorityTree.ProjectLevel"/>.</summary>
     public string ProjectLevel(long issueId) => _tree.ProjectLevel(issueId);
+
+    /// <summary>Whether a person has set this issue aside - see <see cref="PriorityTree.IsPaused"/>.</summary>
+    public bool IsPaused(long issueId) => _tree.IsPaused(issueId);
 
     /// <summary>The pre-approval live on this issue - see <see cref="PriorityTree.EffectivePreApproval"/>.</summary>
     public (int Level, string? FromKey) EffectivePreApproval(long issueId) => _tree.EffectivePreApproval(issueId);
