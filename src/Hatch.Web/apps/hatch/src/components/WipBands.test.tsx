@@ -122,7 +122,7 @@ describe('WipBands', () => {
     expect(html).toContain('WIP 3 of 5');
     expect(html).toContain('hatch-wip-aside');
     expect(html).toContain('tabindex="0"');
-    expect(html).toContain('(1 on the way, 8 parked)');
+    expect(html).toContain('(1 on the way, 8 exempt)');
   });
 
   it('draws the trigger span only once parked is above zero', () => {
