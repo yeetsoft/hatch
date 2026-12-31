@@ -1,5 +1,6 @@
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Hatch;
+using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -12,6 +13,7 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-4000's acceptance, rendered: the Ballot card of an open question says when it settles and on
 /// what, and Stop the clock stops it - the line then says the clock is stopped and the button goes.
+/// HA-4127: while the ticket is parked the line says so, names no time and offers no Stop the clock.
 ///
 /// <para>The real API and bundle against the harness's own scratch databases,
 /// never a real board. Each look is saved as a PNG beside the case's artifacts.</para>
@@ -61,6 +63,87 @@ public class BallotQuestionClockTests(ITestOutputHelper output)
         return RunAsync(
             "BallotQuestionClockFallbackPhone", "phone", DeviceProfile.IPhone14Pro, FallbackOptions, "Q-fallback: by hand or skip it?",
             ["Goes ahead on \"skip\" at", ", since the recommendation needs a person. Easy to undo."]);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task AParkedTicket_SaysItsClockIsStopped_AtTheDesktopProfile() =>
+        RunParkedAsync("BallotQuestionClockParkedDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task AParkedTicket_SaysItsClockIsStopped_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunParkedAsync("BallotQuestionClockParkedPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    private async Task RunParkedAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var questionId = await deadline.BoundAsync("filing the question", () => SeedAsync(baseUrl, Options, "Q-parked: per node or per tree?"));
+            await deadline.BoundAsync("starting its clock", () => StartClockAsync(harness.Services, questionId));
+            await deadline.BoundAsync("parking the ticket", () => ParkAsync(harness.Services, questionId, PriorityLevels.Paused));
+
+            await harness.OpenAsync(deadline, baseUrl, "/ballot");
+            var page = harness.Page!;
+            await harness.WaitForVisibleAsync(deadline, ".hatch-ballot-card-settle");
+            var card = page.Locator(".hatch-ballot-card");
+            var line = card.Locator(".hatch-ballot-card-settle");
+            await deadline.BoundAsync("reading the parked line", () =>
+                Assertions.Expect(line).ToHaveTextAsync("The clock is stopped because the ticket is parked."));
+            var stop = card.GetByRole(AriaRole.Button, new() { Name = "Stop the clock", Exact = true });
+            await deadline.BoundAsync("finding no Stop the clock", () => Assertions.Expect(stop).ToHaveCountAsync(0));
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"{name}-parked")}");
+
+            var overflow = await deadline.BoundAsync("measuring the page", () =>
+                page.EvaluateAsync<double>("() => document.documentElement.scrollWidth - document.documentElement.clientWidth"));
+            Assert.True(overflow <= 0.5, $"the card scrolls sideways by {overflow}px at {profileName}");
+
+            await deadline.BoundAsync("bringing the ticket back", () => ParkAsync(harness.Services, questionId, null));
+            await deadline.BoundAsync("reading the page again", () => page.ReloadAsync());
+            await deadline.BoundAsync("reading the new time", () => Assertions.Expect(line).ToContainTextAsync("Goes ahead on \"per-node\" at"));
+            await deadline.BoundAsync("finding Stop the clock", () => Assertions.Expect(stop).ToBeVisibleAsync());
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"{name}-back")}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>Sets the priority of the question's ticket, with its trail, as the priority route does; null is inherit.</summary>
+    private static async Task ParkAsync(IServiceProvider services, long questionId, int? priority)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+
+        var issue = (await db.Comments.Include(c => c.Issue).SingleAsync(c => c.Id == questionId)).Issue!;
+        db.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = issue.Id, Actor = "person", Kind = EfHatchIssueEvent.PriorityChanged, At = DateTimeOffset.UtcNow,
+            Payload = JsonSerializer.Serialize(new { from = PriorityLevels.OwnName(issue.Priority), to = PriorityLevels.OwnName(priority) }),
+        });
+        issue.Priority = priority;
+        await db.SaveChangesAsync();
     }
 
     private async Task RunAsync(

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
 
 namespace Hatch.Api.Services.Chat;
 
@@ -53,9 +54,9 @@ public static class QuestionSettleNotes
     /// see <see cref="QuestionSettling.Forecast"/>. Reads what is saved, so a caller saves its own change first.
     /// </summary>
     public static async Task<QuestionSettleNote?> ReadAsync(
-        HatchContext db, DateTimeOffset now, long questionId, CancellationToken ct)
+        HatchContext db, DateTimeOffset now, long questionId, CancellationToken ct, IActorDirectory? actors = null)
     {
-        if (await QuestionSettleRead.ReadAsync(db, now, questionId, ct) is not { } read) return null;
+        if (await QuestionSettleRead.ReadAsync(db, now, questionId, ct, actors) is not { } read) return null;
 
         return QuestionSettling.Forecast(read.Facts, read.Clock) is { } forecast ? Open(forecast, now) : null;
     }

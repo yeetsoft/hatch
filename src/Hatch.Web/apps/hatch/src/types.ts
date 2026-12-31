@@ -1407,7 +1407,8 @@ export interface QuestionSettle {
   /** The recommended option needs a person to do something. */
   needsPerson: boolean;
   /** Why it never settles: `stopped`, `level-set`, `no-wait`,
-      `no-recommendation`, `needs-person`, `dangerous` or `no-grade`. */
+      `no-recommendation`, `needs-person`, `dangerous`, `no-grade` or `parked`
+      (the clock is stopped while the ticket is parked). */
   why: string | null;
   /** The sentence for `why`. */
   whyText: string | null;

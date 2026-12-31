@@ -11,7 +11,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// Settling asks nothing of a person: it settles on the recommendation where a session can act on that
 /// alone, on the option that goes on without a person where it cannot, and on nothing where there is
 /// no such option. It never settles dangerous work, nor a question a person has set a level on
-/// (<see cref="EfHatchComment.PersonLevelAt"/>), nor once a person has stopped the clock. What it changes is
+/// (<see cref="EfHatchComment.PersonLevelAt"/>), nor once a person has stopped the clock. The clock does not
+/// run while the ticket is parked (<see cref="QuestionParking"/>), and the time parked is not part of the wait.
+/// What it changes is
 /// <see cref="EfHatchComment.Level"/>, <see cref="EfHatchComment.SettledAt"/>,
 /// <see cref="EfHatchComment.SettledWaitMinutes"/> and <see cref="EfHatchComment.SettledOn"/>. From then on
 /// the question is a look back (<see cref="Questions.IsLookBack"/>) that a person keeps or overturns.
@@ -30,10 +32,12 @@ public static class QuestionSettling
     /// <param name="Dangerous">Whether the issue or an ancestor is flagged dangerous.</param>
     /// <param name="ClockStopped">Whether a person has stopped this question's clock - see <see cref="EfHatchComment.ClockStoppedAt"/>.</param>
     /// <param name="PersonLevelAt">When a person last set its level, or null. Where set, the board leaves it alone.</param>
+    /// <param name="Parked">Whether the issue is parked now, so the clock is not running - see <see cref="QuestionParking"/>.</param>
+    /// <param name="Paused">How long the issue was parked since the question was asked, which is added to the wait.</param>
     public record Facts(
         string? Level, string? Undo, string? Options, DateTimeOffset CreatedAt, bool Answered,
         DateTimeOffset? SettledAt, bool Terminal, bool Deferred, bool Dangerous, bool ClockStopped = false,
-        DateTimeOffset? PersonLevelAt = null);
+        DateTimeOffset? PersonLevelAt = null, bool Parked = false, TimeSpan Paused = default);
 
     /// <summary>The three values of a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>.</summary>
     public record Clock(int? EasyMinutes, int? HardMinutes, string? Level);
@@ -94,6 +98,7 @@ public static class QuestionSettling
         public const string NeedsPerson = "needs-person";
         public const string Dangerous = "dangerous";
         public const string NoGrade = "no-grade";
+        public const string Parked = "parked";
     }
 
     /// <summary>The sentence a person reads for a <see cref="WhyCodes"/> value.</summary>
@@ -106,6 +111,7 @@ public static class QuestionSettling
         WhyCodes.NeedsPerson => "The recommendation needs a person, so it waits for you.",
         WhyCodes.Dangerous => "The ticket is flagged dangerous, so it waits for you.",
         WhyCodes.NoGrade => "Nobody said how hard it is to undo, so it waits for you.",
+        WhyCodes.Parked => "The clock is stopped because the ticket is parked.",
         _ => throw new ArgumentOutOfRangeException(nameof(why), why, "not a forecast why code"),
     };
 
@@ -144,9 +150,11 @@ public static class QuestionSettling
             : facts.Dangerous ? WhyCodes.Dangerous
             : grade is null ? WhyCodes.NoGrade
             : wait is null ? WhyCodes.NoWait
+            // Last: a question that waits for a person anyway still says so while its ticket is parked.
+            : facts.Parked ? WhyCodes.Parked
             : null;
 
-        var at = why is null ? facts.CreatedAt + TimeSpan.FromMinutes(wait!.Value) : (DateTimeOffset?)null;
+        var at = why is null ? facts.CreatedAt + TimeSpan.FromMinutes(wait!.Value) + facts.Paused : (DateTimeOffset?)null;
 
         return new QuestionForecast(at, grade, wait, level, taken?.Label, needsPerson, why);
     }
@@ -166,7 +174,8 @@ public static class QuestionSettling
     /// <summary>
     /// The settling that applies to <paramref name="facts"/> at <paramref name="now"/>, or null where none does -
     /// a <see cref="Forecast"/> with no <see cref="QuestionForecast.Why"/> whose <see cref="QuestionForecast.At"/>
-    /// has come. The wait is plain elapsed time since the question was asked, and exactly the wait settles.
+    /// has come. The wait is elapsed time since the question was asked, less the time its ticket was parked,
+    /// and exactly the wait settles.
     /// </summary>
     public static Settling? Decide(Facts facts, Clock clock, DateTimeOffset now)
     {

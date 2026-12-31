@@ -1484,7 +1484,7 @@ public class WorkController(
             {
                 var content = QuestionChatContent.Build(
                     links, question.Id, key, issue.Title, question.Body, null, QuestionLevels.Normalise(question.Level),
-                    settle: await QuestionSettleNotes.ReadAsync(db, now, question.Id, ct));
+                    settle: await QuestionSettleNotes.ReadAsync(db, now, question.Id, ct, actors));
                 await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{question.Id}", issue.ProjectId, content, ct);
             }
         }
@@ -2304,7 +2304,7 @@ public class WorkController(
         // Both halves in one read: the open ones decide whether an agent is
         // dispatched at all, and the answered ones are what it is dispatched
         // knowing.
-        var questions = await Questions.ForIssueAsync(db, issue.Id, ct);
+        var questions = await Questions.ForIssueAsync(db, issue.Id, ct, time, actors);
         var buildPast = await BuildPastAsync(issue, ct);
 
         var issueDto = await IssueProjection.ToDtoAsync(db, actors, issue, claims, claimed.Now, ct);
@@ -2626,7 +2626,7 @@ public class WorkController(
                 .FirstOrDefaultAsync(ct);
         }
 
-        var open = await Questions.ProjectAsync(db, Questions.Holding(db).Where(c => ids.Contains(c.IssueId)), ct);
+        var open = await Questions.ProjectAsync(db, Questions.Holding(db).Where(c => ids.Contains(c.IssueId)), ct, time: time, actors: actors);
         return open
             .Where(q => QuestionLevels.Rank(q.Level) > 0 && q.Options?.Any(o => o.Recommended) == true)
             .ToList();

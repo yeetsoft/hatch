@@ -76,6 +76,41 @@ public class QuestionForecastTests
         Assert.Equal(QuestionLevels.MergeName, forecast.Level);
     }
 
+    // ---- Parked ----
+
+    [Fact]
+    public void AParkedQuestion_SaysParked_AndNamesNoTime()
+    {
+        var forecast = QuestionSettling.Forecast(Facts() with { Parked = true }, Clock);
+
+        Assert.NotNull(forecast);
+        Assert.Equal(QuestionSettling.WhyCodes.Parked, forecast.Why);
+        Assert.Null(forecast.At);
+        Assert.Equal("The clock is stopped because the ticket is parked.", QuestionSettling.Sentence(forecast.Why!));
+    }
+
+    [Fact]
+    public void TheTimeParked_MovesTheTimeOn()
+    {
+        var forecast = QuestionSettling.Forecast(Facts() with { Paused = TimeSpan.FromHours(3) }, Clock);
+
+        Assert.Equal(CreatedAt.AddMinutes(60).AddHours(3), forecast!.At);
+    }
+
+    [Fact]
+    public void EveryOtherReason_WinsOverParked()
+    {
+        string? Why(QuestionSettling.Facts facts, QuestionSettling.Clock? clock = null) =>
+            QuestionSettling.Forecast(facts with { Parked = true }, clock ?? Clock)!.Why;
+
+        Assert.Equal(QuestionSettling.WhyCodes.Stopped, Why(Facts(clockStopped: true)));
+        Assert.Equal(QuestionSettling.WhyCodes.LevelSet, Why(Facts(personLevelAt: CreatedAt)));
+        Assert.Equal(QuestionSettling.WhyCodes.NoWait, Why(Facts(), Clock with { Level = null }));
+        Assert.Equal(QuestionSettling.WhyCodes.NoWait, Why(Facts(), Clock with { EasyMinutes = null }));
+        Assert.Equal(QuestionSettling.WhyCodes.Dangerous, Why(Facts(dangerous: true)));
+        Assert.Equal(QuestionSettling.WhyCodes.NoGrade, Why(Facts(undo: null)));
+    }
+
     // ---- Why, first match wins ----
 
     [Fact]
