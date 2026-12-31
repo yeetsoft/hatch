@@ -9,6 +9,7 @@ import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
 import { MomentChip } from './MomentChip';
 import { HumanWorkBelow } from './HumanWorkBelow';
+import { HumanWorkStrip } from './HumanWorkStrip';
 import { Waiting } from './OpenQuestions';
 import { PullRequestLink } from './PullRequestLink';
 import { StatusPicker } from './StatusPicker';
@@ -59,6 +60,8 @@ const textsOf = (issue: Issue): PeekTextsValue => ({
 interface Asked {
   key: string | null;
   texts?: PeekTextsValue;
+  /** What the issue itself waits on, for the strip's ready sentence to count. */
+  dependsOnKeys?: string[];
   pullRequestUrl?: string | null;
   loadError?: string;
   /** What the last save of each text was refused with. */
@@ -137,6 +140,7 @@ export function IssuePeek({
   directory,
   project,
   humanBelow,
+  cards,
   projectsByKey,
   onExpedited,
   onPriority,
@@ -165,6 +169,9 @@ export function IssuePeek({
       five rows at most. Omitted or empty draws no list and no heading (the
       Ballot passes none). */
   humanBelow?: IssueCard[];
+  /** The board's scoped cards by key, for the strip's rows of what the card
+      waits on. Omitted (the Ballot passes none), a row draws as its key alone. */
+  cards?: Map<string, IssueCard>;
   /** Every project, keyed, for the move permission check - independent of
       `project` above, which is display-only and reads null on a single-project
       board regardless of the real project's `canApprove`. Omitted the same as
@@ -244,6 +251,7 @@ export function IssuePeek({
     getIssue(key)
       .then((issue) => apply(key, {
           texts: textsOf(issue),
+          dependsOnKeys: issue.dependsOnKeys,
           pullRequestUrl: issue.pullRequestUrl,
         }),
       )
@@ -430,6 +438,14 @@ export function IssuePeek({
     >
       {/* data-console-over: the console may open over this dialog (components/ConsoleProvider.tsx). */}
       <div className="hatch-peek" data-console-over="">
+        <HumanWorkStrip
+          subject={card}
+          cards={cards}
+          statuses={statuses}
+          dependsOnKeys={asked.dependsOnKeys}
+          onFollow={onClose}
+          compact
+        />
         <HumanWorkBelow cards={humanBelow ?? []} moreTo={`/issues/${card.key}`} onFollow={onClose} />
         <div className="hatch-peek-meta">
           <TypeBadge type={card.type} />

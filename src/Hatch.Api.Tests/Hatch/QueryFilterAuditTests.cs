@@ -43,7 +43,7 @@ public class QueryFilterAuditTests
             + "the session still says one was named rather than silently dropping it. The read carries only the "
             + "project key and the number already in the text, never the ticket's title, type or column, and "
             + "narrows to boards, so a list's todo is never read this way."),
-        ["IssueSplitController.GetSplit"] = (1, ListRule.LeftOut,
+        ["SplitPlans.ReadAsync"] = (1, ListRule.LeftOut,
             "Every dependency edge of the boards, for the plan of a split (HA-4139). A ticket in a project the reader "
             + "cannot see still waits on one that would move, so a plan that left its edge out would offer a split that "
             + "leaves it behind. What leaves of a hidden ticket is a count, a refusal that names nothing, and its part "

@@ -37,6 +37,7 @@ BoardTouchDragTests.cs 3
 BulkClosedParentTests.cs 1
 BulkLevelsTests.cs 6
 BulkTicksTests.cs 3
+CategoryPageTests.cs 8
 ChatPageTests.cs 7
 ChildBulkStatusTests.cs 16
 ChildComposerPillTests.cs 5

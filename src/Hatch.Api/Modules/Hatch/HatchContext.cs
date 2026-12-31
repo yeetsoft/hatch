@@ -604,6 +604,17 @@ public class HatchContext : DbContext, IModuleContext
             .OnDelete(DeleteBehavior.SetNull);
         issue.HasIndex(i => i.StopgapCauseId);
 
+        // The question a parked ticket waits for. SetNull, so deleting the question leaves the ticket parked
+        // and asking nothing. Partial and concurrent for the reason Comments.AskedAgainId is: almost no
+        // ticket holds one, and the table holds rows.
+        issue.HasOne(i => i.WaitsForQuestion)
+            .WithMany()
+            .HasForeignKey(i => i.WaitsForQuestionId)
+            .OnDelete(DeleteBehavior.SetNull);
+        issue.HasIndex(i => i.WaitsForQuestionId)
+            .HasFilter("\"WaitsForQuestionId\" IS NOT NULL")
+            .IsCreatedConcurrently();
+
         // The claim heartbeat's one cheap question - is any open issue at
         // emergency level - reads only these rows (Preemption), so the index
         // holds only them: nearly every issue is normal and has no entry.

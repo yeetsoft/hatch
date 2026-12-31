@@ -255,6 +255,16 @@ A test that fails and then passes within one run leaves the check green, so nobo
 
 **Turning it off.** It is on by default. An owner clears **File a bug for a test that keeps needing a second try** in the project's edit dialog on the Projects page, and from then on nothing is recorded.
 
+## A nightly run that fails
+
+A nightly run can fail with nobody watching. Hatch turns the failure into a bug and keeps it open as later runs keep failing the same way.
+
+**Saying so from CI.** Write a check annotation titled exactly `Nightly run failed`. The first line of its message is the run's name, such as `Runner image`. The rest is what failed. Any CI that writes the annotation is covered, and one that does not files nothing - there is no setting for this. The runner driving the project reads it in the same look it reads [tests that need a second try](#tests-that-need-a-second-try) in, with no extra call to the forge.
+
+**What is filed.** One bug at normal priority, with no pre-approval, titled `Nightly run failing:` and the run's name. Its Specification links the run and holds the rest of the message. While the bug is open, a later run of the same name is a comment on it. Once it closes, a run from before the close is left alone, and a later one files a new bug.
+
+**Turning it off.** There is none. A project's CI writing no `Nightly run failed` annotation is what turns this off - **File a bug for a test that keeps needing a second try**, above, does not: a project with that cleared still gets a bug for a failed nightly run.
+
 ## Contributions
 
 A contribution is work that came from outside the board: a pull request somebody else opened, or the mirror of an issue on another Hatch. This section is the reading order for how one gets from the forge to Done; each step is told in full where it is linked, and not again here.
