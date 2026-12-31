@@ -36,7 +36,7 @@ public class PoolExhaustionTwoAppsTests
             // A startup job can hold one slot while it waits for a second. With A's long
             // wait, one that did so against the slots held here would outlast the loop
             // below, so A's first firings are over, and no more begin, before any is held.
-            await FirstFirings.SettleAsync(a.Factory.Services.GetRequiredService<IScheduler>());
+            await FirstFirings.SettleAsync(a.Factory.Services);
 
             // The host's background services use this pool too, so keep trying until every slot is held.
             var factoryDb = a.Factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
@@ -104,7 +104,7 @@ public class PoolExhaustionTwoAppsTests
 
         public async ValueTask DisposeAsync()
         {
-            await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
+            await FirstFirings.SettleAsync(factory.Services);
             await factory.DisposeAsync();
             await MinimalDatabases.DropAsync(hatch, quartz);
         }
