@@ -4,14 +4,16 @@ using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
 using Xunit.Abstractions;
 
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// HA-3780: a card's peek lists the open human work beneath it. An epic with a human task two levels down
+/// HA-3780: a card's peek lists the ready human work beneath it. An epic with a human task two levels down
 /// shows one row, and pressing it closes the peek and opens the task's page; an epic with six shows five and
-/// "and 1 more", which opens the epic's own page; a card with none draws no list. Drawn in the light and the
+/// "and 1 more", which opens the epic's own page; a card with none draws no list, and nor does an epic whose
+/// only human task waits on an open story (HA-4187). Drawn in the light and the
 /// dark theme. The desktop only: a phone has no peek, since a tap on a card opens the issue page.
 /// </summary>
 public class PeekHumanWorkBelowTests(ITestOutputHelper output)
@@ -25,7 +27,7 @@ public class PeekHumanWorkBelowTests(ITestOutputHelper output)
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
-    private sealed record Seeded(string Deep, string DeepTask, string Many, string None);
+    private sealed record Seeded(string Deep, string DeepTask, string Many, string None, string Blocked);
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task ThePeek_ListsTheHumanWorkBeneath_AtDesktop()
@@ -61,7 +63,7 @@ public class PeekHumanWorkBelowTests(ITestOutputHelper output)
                 await harness.WaitForVisibleAsync(deadline, List);
                 var deep = await ReadAsync(harness, deadline);
                 output.WriteLine($"{theme} deep: {deep}");
-                Assert.Equal("Human work below", deep.GetProperty("heading").GetString());
+                Assert.Equal("Human work ready below", deep.GetProperty("heading").GetString());
                 Assert.Equal(1, deep.GetProperty("rows").GetInt32());
                 Assert.Contains(seeded.DeepTask, deep.GetProperty("text").GetString());
                 Assert.True(deep.GetProperty("beforeMeta").GetBoolean(), "the list comes before the meta row");
@@ -95,6 +97,14 @@ public class PeekHumanWorkBelowTests(ITestOutputHelper output)
                 await harness.WaitForVisibleAsync(deadline, ".hatch-peek");
                 Assert.Equal(0, await harness.Page!.Locator(".hatch-humanbelow").CountAsync());
                 await harness.ScreenshotAsync(deadline, $"{theme}-none");
+
+                // 4. Human work that waits on an open story is not ready, so there is no list either.
+                await harness.GoToAsync(deadline, "/");
+                await harness.WaitForFirstColumnAsync(deadline);
+                await harness.ClickAsync(deadline, $"[data-issue-key=\"{seeded.Blocked}\"]");
+                await harness.WaitForVisibleAsync(deadline, ".hatch-peek");
+                await deadline.BoundAsync("reading no list on the blocked epic", () => Assertions.Expect(harness.Page!.Locator(".hatch-humanbelow")).ToHaveCountAsync(0));
+                await harness.ScreenshotAsync(deadline, $"{theme}-blocked");
             }
 
             harness.AssertNoPageErrors();
@@ -129,8 +139,8 @@ public class PeekHumanWorkBelowTests(ITestOutputHelper output)
             """);
 
     /// <summary>
-    /// An epic holding a story holding a human task, an epic holding six human tasks, and a plain agent story.
-    /// A column so the board draws them.
+    /// An epic holding a story holding a human task, an epic holding six human tasks, a plain agent story, and an
+    /// epic whose human task waits on that story. A column so the board draws them.
     /// </summary>
     private static async Task<Seeded> SeedAsync(string baseUrl, IServiceProvider services)
     {
@@ -165,7 +175,12 @@ public class PeekHumanWorkBelowTests(ITestOutputHelper output)
         for (var i = 1; i <= 6; i++) await FileAsync("task", $"Person task number {i}", many.Key, human: true);
 
         var none = await FileAsync("story", "Story for agents", null);
-        return new Seeded(deep.Key, deepTask.Key, many.Key, none.Key);
+        var blocked = await FileAsync("epic", "Epic with a blocked task", null);
+        var waiting = await FileAsync("task", "Stick a label on the door", blocked.Key, human: true);
+        using (var response = await http.PostAsJsonAsync($"/api/issues/{waiting.Key}/dependencies", new { dependsOnKey = none.Key }, Web))
+            Assert.True(response.IsSuccessStatusCode, $"POST dependencies answered {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+
+        return new Seeded(deep.Key, deepTask.Key, many.Key, none.Key, blocked.Key);
     }
 
     private static async Task<TResponse> PostAsync<TRequest, TResponse>(HttpClient http, string path, TRequest body)
