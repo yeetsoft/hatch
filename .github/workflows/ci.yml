@@ -10,11 +10,15 @@ on:
 
 # A push to a pull request's branch cancels that branch's earlier run, so the
 # author gets the result of the latest push and not a queue of superseded ones
-# (HA-3649). A run on main or by hand is never cancelled: each gets a group of
-# its own, since a shared group would drop the pending runs behind the running
-# one, and publishing follows main's run.
+# (HA-3649). Every push to main shares one group (HA-4179): it waits behind the
+# run in progress, and a newer push drops the one still waiting, so a burst of
+# merges runs two of them and not all. A dropped run is a merge nobody tested
+# alone. That is accepted: a red run then covers a few merges, and git blame
+# finds the cause. A run in progress on main is never cancelled, since the `CI`
+# gate fails for a cancelled job and the board would file a trunk bug for it.
+# A run by hand gets a group of its own.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && format('push-{0}', github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

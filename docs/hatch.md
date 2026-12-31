@@ -4500,6 +4500,14 @@ then once every 15 minutes while the tip stays put, counted from `CheckedAt`
 checks by the same rule as a build check, so a failed scheduled run never reads
 as a broken trunk.
 
+Not every push to this repository's own trunk is built. Its `ci.yml` puts every
+trunk push in one concurrency group: a push waits behind the run in progress,
+and a newer push drops the one waiting. A dropped run starts no job and ends
+`cancelled` with no check run, so it is never red and never published. A runner
+reads only the trunk's tip, and only a newer push drops a run, so no verdict is
+left waiting on a dropped sha. A red run may hold several merges, and git blame
+finds which one broke it.
+
 **One verdict per repository per trunk**, unique on `(Canonical, Trunk)`: two
 projects may bind one repository with different base branches, and a single
 verdict would let one project's trunk overwrite another's. A second write for
