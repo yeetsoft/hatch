@@ -843,14 +843,26 @@ jobs:
 
       # Every case's time, green run or red, for whoever rebuilds the test
       # times file. The second try is not dealt, so again.trx stays out.
+      #
+      # Copied into the workspace first. In a container job the runner rewrites
+      # an input that starts with its own temp folder to the mounted one, and
+      # only at the start of the input, so naming both files under runner.temp
+      # found the second and lost the first.
+      - name: Gather the test times
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p test-times
+          for lane in phone wide; do
+            cp "${{ runner.temp }}/test-results/$lane/$lane.trx" test-times/ || echo "The $lane lane left no report."
+          done
+
       - name: Upload the test times
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: e2e-times-${{ matrix.group }}
-          path: |
-            ${{ runner.temp }}/test-results/phone/phone.trx
-            ${{ runner.temp }}/test-results/wide/wide.trx
+          path: test-times/
           if-no-files-found: warn
           retention-days: 14
 

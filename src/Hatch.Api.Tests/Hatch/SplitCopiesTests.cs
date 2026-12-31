@@ -76,12 +76,11 @@ public class SplitCopiesTests
         nameof(EfHatchIssue.NeedsTicket), nameof(EfHatchIssue.LeftOutOfReport),
         // A person keeps the loop off this ticket: the stall check reads it from that ticket's own row.
         nameof(EfHatchIssue.Held),
-        // The question a parked ticket waits for is a comment on the original or below it; the copy has none.
+        // The question a parked ticket waits for is a comment on the original or below it, so it is not
+        // copied. For a parked epic the split sets it on the new epic itself, after the pause.
         nameof(EfHatchIssue.WaitsForQuestionId), nameof(EfHatchIssue.WaitsForQuestion),
         // The write sets Paused.
         nameof(EfHatchIssue.Priority), nameof(EfHatchIssue.PrioritySetBy),
-        // The question a parked epic waits for: the split sets it on the new epic itself, after the pause.
-        nameof(EfHatchIssue.WaitsForQuestionId), nameof(EfHatchIssue.WaitsForQuestion),
         // Computed from the pull request fields above, and not stored.
         nameof(EfHatchIssue.RecordedBranch),
         // Collections and navigations.
