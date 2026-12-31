@@ -28,7 +28,7 @@ public class AttentionHumanWorkTests(ITestOutputHelper output)
     /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
-    private const string EmptySentence = "No human work is waiting.";
+    private const string EmptySentence = "No human work is ready.";
 
     private const string PanelSelector = ".hatch-attention-panel";
 

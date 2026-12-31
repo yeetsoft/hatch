@@ -644,6 +644,172 @@ public class DispatchTests
         Assert.Equal("its parent epic is not running, so nothing pulls it in", RowFor(scan, epic).Blocked);
     }
 
+    // ---- A work ticket is run by its shape: an epic with children, a story with none ----
+
+    [Fact]
+    public async Task ScanAsync_ATopLevelWorkTicketWithChildren_IsCarriedByTheEpicHop()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var work = await h.FileAsync("work", "W", h.Todo);
+        await h.FileAsync("story", "under W", h.Todo, parentId: work.Id);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(HopKinds.Epic, RowFor(scan, work).HopKind);
+        Assert.Equal(h.InProgress, RowFor(scan, work).To?.Id);
+        Assert.Null(RowFor(scan, work).Blocked);
+    }
+
+    [Theory]
+    [InlineData("work", true, HopKinds.Epic)]
+    [InlineData("work", false, HopKinds.Under)]
+    [InlineData("story", false, HopKinds.Under)]
+    [InlineData("bug", false, HopKinds.Under)]
+    public async Task ScanAsync_AChildOfARunningWorkTicket_HopsByItsShape(string type, bool hasChildren, string expected)
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        await h.TickExpressSkipsAsync(h.Todo);
+        var work = await h.FileAsync("work", "running", h.InProgress);
+        var child = await h.FileAsync(type, "C", h.Todo, parentId: work.Id);
+        if (hasChildren) await h.FileAsync("story", "under C", h.Todo, parentId: child.Id);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(expected, RowFor(scan, child).HopKind);
+        Assert.Null(RowFor(scan, child).Blocked);
+    }
+
+    [Theory]
+    [InlineData("work")]
+    [InlineData("story")]
+    public async Task ScanAsync_AChildlessWorkTicketUnderAParentNotRunning_ReadsAsAStoryDoes(string type)
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var parent = await h.FileAsync("work", "not started", h.Todo);
+        var child = await h.FileAsync(type, "C", h.Todo, parentId: parent.Id);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Null(RowFor(scan, child).HopKind);
+        Assert.Equal("its parent has not reached the implementation column, so nothing pulls it forward yet", RowFor(scan, child).Blocked);
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("work")]
+    public async Task ScanAsync_AParentUnderAWorkTicketNotRunning_IsFoldedAsItsParentNotRunning(string type)
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var parent = await h.FileAsync("work", "not started", h.Todo);
+        var child = await h.FileAsync(type, "C", h.Todo, parentId: parent.Id);
+        await h.FileAsync("story", "under C", h.Todo, parentId: child.Id);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Null(RowFor(scan, child).HopKind);
+        Assert.Equal("its parent is not running, so nothing pulls it in", RowFor(scan, child).Blocked);
+    }
+
+    [Theory]
+    [InlineData("work")]
+    [InlineData("story")]
+    public async Task ScanAsync_AChildlessWorkTicketUnderARunningParentAcrossAProjectLine_IsHeldAsAStoryIs(string type)
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        await h.TickExpressSkipsAsync(h.Todo);
+        var epic = await h.FileAsync("epic", "E", h.InProgress, projectId: other);
+        await h.SetLevelAsync(epic, PreApprovalLevels.Express, Guid.NewGuid());
+        var child = await h.FileAsync(type, "C", h.Todo, parentId: epic.Id);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Null(RowFor(scan, child).HopKind);
+        Assert.StartsWith("OTH-1 is in progress, but the person who", RowFor(scan, child).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AStoryUnderARunningWorkTicket_InTheFeederColumn_IsAnalysedNotPulled()
+    {
+        var h = await NewAsync();
+        await h.TickParentPullsAsync(h.Todo);
+        await h.AddPlaybookAsync(h.Todo, h.InProgress);
+        var work = await h.FileAsync("work", "running", h.InProgress);
+        var story = await h.FileAsync("story", "S", h.Todo, parentId: work.Id);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.False(RowFor(scan, story).Hop);
+        Assert.Null(RowFor(scan, story).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AWorkTicketInProgressWithEveryChildClosedOrDeferred_IsSentToReview()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        await h.AddPlaybookAsync(h.InProgress, h.Review, shape: EfHatchPlaybook.ParentShape);
+        var shelved = new EfHatchStatus { Name = "shelved", SortOrder = 50, IsDeferred = true };
+        h.Db.Statuses.Add(shelved);
+        await h.Db.SaveChangesAsync();
+        var work = await h.FileAsync("work", "W", h.InProgress);
+        await h.FileAsync("story", "shipped", h.Done, parentId: work.Id);
+        await h.FileAsync("story", "shelved", shelved.Id, parentId: work.Id);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(h.Review, RowFor(scan, work).To?.Id);
+        Assert.False(RowFor(scan, work).Hop);
+        Assert.Null(RowFor(scan, work).Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APreApprovedWorkTicketInReviewWithEveryChildClosedOrDeferred_IsClosedByTheBoard()
+    {
+        var h = await NewAsync();
+        var shelved = new EfHatchStatus { Name = "shelved", SortOrder = 50, IsDeferred = true };
+        h.Db.Statuses.Add(shelved);
+        await h.Db.SaveChangesAsync();
+        var work = await h.FileAsync("work", "W", h.Review);
+        await h.PreApprovedAsync(work);
+        await h.FileAsync("story", "shipped", h.Done, parentId: work.Id);
+        await h.FileAsync("story", "shelved", shelved.Id, parentId: work.Id);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(HopKinds.Close, RowFor(scan, work).HopKind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_WorkTicketsThreeLevelsDeep_AreEachRunByTheirShape()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        await h.TickExpressSkipsAsync(h.Todo);
+        var top = await h.FileAsync("work", "top", h.InProgress);
+        var middle = await h.FileAsync("work", "middle", h.Todo, parentId: top.Id);
+        var bottom = await h.FileAsync("work", "bottom", h.Todo, parentId: middle.Id);
+
+        var before = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(HopKinds.Epic, RowFor(before, middle).HopKind);
+        Assert.Null(RowFor(before, bottom).HopKind);
+        Assert.Equal("its parent has not reached the implementation column, so nothing pulls it forward yet", RowFor(before, bottom).Blocked);
+
+        middle.StatusId = h.InProgress;
+        await h.Db.SaveChangesAsync();
+
+        var after = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(HopKinds.Under, RowFor(after, bottom).HopKind);
+        Assert.Equal("its only child is not done - a work ticket is verified once its children are", RowFor(after, middle).Blocked);
+        Assert.Equal("its only child is not done - a work ticket is verified once its children are", RowFor(after, top).Blocked);
+    }
+
     [Fact]
     public async Task ScanAsync_AnEpicHopInATagRequiringProject_IsTagGated()
     {
@@ -5241,6 +5407,17 @@ public class DispatchTests
         }
 
         return question;
+    }
+
+    [Fact]
+    public async Task ScanAsync_AQuestionSetAside_IsAimedAtByNoAmbition()
+    {
+        var (h, ambition, _, story) = await AnswerAsync();
+        var question = await QuestionAsync(h, story, QuestionLevels.BuildName);
+        // The copy carries no level the board set, so it holds, and a pass cannot be aimed at it.
+        await QuestionSetAsideTests.SetAsideAsync(h.Db, question.Id, story.Id);
+
+        Assert.Null((await PassRowForAsync(h, ambition)).Answering);
     }
 
     private static void AssertReadsAsToday(ScanRow row)

@@ -181,7 +181,7 @@ public sealed class RefuseOversizeUploadFixture : IAsyncLifetime
         Client?.Dispose();
         if (factory is not null)
         {
-            await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
+            await FirstFirings.SettleAsync(factory.Services);
             await factory.DisposeAsync();
         }
 

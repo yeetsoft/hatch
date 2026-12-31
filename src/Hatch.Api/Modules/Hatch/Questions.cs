@@ -8,7 +8,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// One definition of "open," and one of "waiting on somebody" - used by
 /// everything that asks either.
 ///
-/// A question is open when no comment answers it - computed here rather than
+/// A question is open when no comment answers it and it was not asked again
+/// elsewhere (<see cref="StillOpen"/>) - computed here rather than
 /// stored as a flag on the row, so a question cannot be open and answered at
 /// the same time because two writes disagreed. Waiting narrows that to a
 /// question whose issue stands outside a terminal or deferred column, or one
@@ -39,8 +40,16 @@ public static class Questions
         var comments = Comments(db, ignoreFilters);
         return comments.AsNoTracking()
             .Where(c => c.Kind == EfHatchComment.Question)
-            .Where(c => !comments.Any(a => a.AnswersId == c.Id));
+            .StillOpen(comments);
     }
+
+    /// <summary>
+    /// The questions among these that are open: nothing in <paramref name="comments"/> answers them, and none was
+    /// set aside and asked again elsewhere (<see cref="EfHatchComment.AskedAgainId"/>). The one place that says so.
+    /// </summary>
+    public static IQueryable<EfHatchComment> StillOpen(
+        this IQueryable<EfHatchComment> questions, IQueryable<EfHatchComment> comments) =>
+        questions.Where(c => c.AskedAgainId == null && !comments.Any(a => a.AnswersId == c.Id));
 
     private static IQueryable<EfHatchComment> Comments(HatchContext db, bool ignoreFilters) =>
         ignoreFilters ? db.Comments.IgnoreQueryFilters().BoardsOnly() : db.Comments;
@@ -103,7 +112,7 @@ public static class Questions
     {
         var comments = Comments(db, ignoreFilters);
         return comments.AsNoTracking()
-            .Where(c => c.Kind == EfHatchComment.Question)
+            .Where(c => c.Kind == EfHatchComment.Question && c.AskedAgainId == null)
             .Where(c => c.Level == QuestionLevels.BuildName || c.Level == QuestionLevels.MergeName)
             .Where(c => comments.Any(a => a.AnswersId == c.Id))
             .Where(c => !comments.Any(a => a.AnswersId == c.Id && a.AuthorKind != ActorKind.Key));
@@ -144,6 +153,7 @@ public static class Questions
     /// </summary>
     public static bool HoldsMerge(QuestionDto question) =>
         question.SettledAt is not null
+        && question.AskedAgain is null
         && question.Level == QuestionLevels.BuildName
         && question.Answers.Count == 0
         && !question.Obviated;
@@ -163,7 +173,7 @@ public static class Questions
 
         var question = await comments.AsNoTracking()
             .Where(c => c.Id == questionId && c.Kind == EfHatchComment.Question)
-            .Select(c => new { c.IssueId, c.Level, c.SettledAt, IsTerminal = c.Issue!.Status!.IsTerminal })
+            .Select(c => new { c.IssueId, c.Level, c.SettledAt, c.AskedAgainId, IsTerminal = c.Issue!.Status!.IsTerminal })
             .FirstOrDefaultAsync(ct);
         if (question is null) return null;
 
@@ -174,7 +184,8 @@ public static class Questions
             .ToListAsync(ct);
         var latest = answers.LastOrDefault();
 
-        var stand = IsLookBack(question.Level, question.IsTerminal, answers.Select(a => a.AuthorKind).ToList(), question.SettledAt is not null) ? QuestionStand.LookBack
+        var stand = question.AskedAgainId is not null ? QuestionStand.SetAside
+            : IsLookBack(question.Level, question.IsTerminal, answers.Select(a => a.AuthorKind).ToList(), question.SettledAt is not null) ? QuestionStand.LookBack
             : answers.Count == 0 ? QuestionStand.Unanswered
             : QuestionStand.Answered;
 
@@ -227,7 +238,7 @@ public static class Questions
         var waiting = ignoreFilters
             ? db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(c => c.Kind == EfHatchComment.Question)
-                .Where(c => !db.Comments.Any(a => a.AnswersId == c.Id))
+                .StillOpen(db.Comments)
                 .Where(c => !c.Issue!.Status!.IsTerminal)
             // Holding, not Waiting: a merge question on a closed ancestor is owed a look back, not a hold on its children.
             : Holding(db);
@@ -323,7 +334,7 @@ public static class Questions
                 c.Issue!.Status!.IsTerminal, c.Issue!.Status!.IsDeferred, c.Issue!.Project!.QuestionClockEasyMinutes,
                 c.Issue!.Project!.QuestionClockHardMinutes, c.Issue!.Project!.QuestionClockLevel,
                 c.Issue!.ProjectId, c.Issue!.Project!.QuestionClockAwayEasyMinutes, c.Issue!.Project!.QuestionClockAwayHardMinutes,
-                c.Issue!.Project!.Priority))
+                c.Issue!.Project!.Priority, c.AskedAgainId))
             .ToListAsync(ct);
 
         if (rows.Count == 0) return [];
@@ -361,6 +372,8 @@ public static class Questions
             foreach (var found in named) ambitionKeys[found.Id] = IssueKey.Format(found.Key, found.Number);
         }
 
+        var elsewhere = await QuestionAskedAgain.ReadAsync(db, rows.Select(r => r.AskedAgainId), ct);
+
         var ids = rows.Select(r => r.Id).ToList();
         var answers = await db.Comments.AsNoTracking()
             .Where(c => c.AnswersId != null && ids.Contains(c.AnswersId.Value))
@@ -383,7 +396,7 @@ public static class Questions
         // option the board could go ahead on. Anything else's forecast is decided before dangerous ever matters,
         // so it is left out of the walk and reads as not dangerous. No candidates, no statement.
         var dangerCandidates = rows
-            .Where(r => !byQuestion.ContainsKey(r.Id) && r.SettledAt is null && r.ClockStoppedAt is null && r.PersonLevelAt is null)
+            .Where(r => !byQuestion.ContainsKey(r.Id) && r.AskedAgainId is null && r.SettledAt is null && r.ClockStoppedAt is null && r.PersonLevelAt is null)
             .Where(r => r.ClockLevel is QuestionLevels.BuildName or QuestionLevels.MergeName)
             .Where(r => QuestionSettling.Taken(ReadOptions(r.Options)) is not null)
             .Select(r => r.IssueId)
@@ -404,7 +417,7 @@ public static class Questions
         // The pause is asked only for the questions that would otherwise settle, once for all of them.
         var parking = await QuestionParking.ReadAsync(
             db, actors,
-            rows.Where(r => !byQuestion.ContainsKey(r.Id) && QuestionSettling.Forecast(FactsOf(r), ClockOf(r)) is { Why: null })
+            rows.Where(r => !byQuestion.ContainsKey(r.Id) && r.AskedAgainId is null && QuestionSettling.Forecast(FactsOf(r), ClockOf(r)) is { Why: null })
                 .Select(r => new QuestionParking.Asked(r.Id, r.IssueId, r.CreatedAt, r.ProjectPriority))
                 .ToList(),
             now, ct);
@@ -424,7 +437,8 @@ public static class Questions
                 answered,
                 r.IssueIsTerminal || r.IssueIsDeferred,
                 QuestionLevels.Normalise(r.Level),
-                LookBack: IsLookBack(r.Level, r.IssueIsTerminal, answered.Select(a => a.AuthorKind).ToList(), r.SettledAt is not null),
+                LookBack: r.AskedAgainId is null
+                    && IsLookBack(r.Level, r.IssueIsTerminal, answered.Select(a => a.AuthorKind).ToList(), r.SettledAt is not null),
                 AmbitionKey: ambitionIds[r.IssueId] is { } ambitionId ? ambitionKeys.GetValueOrDefault(ambitionId) : null,
                 Undo: r.Undo,
                 SettledAt: r.SettledAt,
@@ -433,7 +447,8 @@ public static class Questions
                     ? r.SettledOn
                     : null,
                 OverturnedAt: r.OverturnedAt,
-                Settle: answered.Count > 0 ? null : SettleDto(
+                AskedAgain: r.AskedAgainId is { } newer ? elsewhere[newer] : null,
+                Settle: answered.Count > 0 || r.AskedAgainId is not null ? null : SettleDto(
                     r,
                     parking.TryGetValue(r.Id, out var parked)
                         ? FactsOf(r) with { Parked = parked.Parked, Paused = parked.Paused }
@@ -469,11 +484,11 @@ public static class Questions
         DateTimeOffset CreatedAt, long IssueId, DateTimeOffset? IssueClosedAt, string IssueProjectKey,
         int IssueNumber, string IssueTitle, bool IssueIsTerminal, bool IssueIsDeferred,
         int? ClockEasyMinutes, int? ClockHardMinutes, string? ClockLevel,
-        int ProjectId, int? ClockAwayEasyMinutes, int? ClockAwayHardMinutes, string ProjectPriority);
+        int ProjectId, int? ClockAwayEasyMinutes, int? ClockAwayHardMinutes, string ProjectPriority, long? AskedAgainId);
 }
 
-/// <summary>Where a question stands: nobody has answered it, somebody has, or the work went ahead on it and what is left is a look back.</summary>
-public enum QuestionStand { Unanswered, Answered, LookBack }
+/// <summary>Where a question stands: nobody has answered it, somebody has, the work went ahead on it and what is left is a look back, or it was set aside and asked again elsewhere.</summary>
+public enum QuestionStand { Unanswered, Answered, LookBack, SetAside }
 
 /// <summary>What <see cref="Questions.StandingAsync"/> reads. See that method.</summary>
 /// <param name="Stand">Where the question stands.</param>

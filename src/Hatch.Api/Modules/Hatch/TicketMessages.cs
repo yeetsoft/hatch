@@ -42,7 +42,8 @@ public sealed class TicketMessages(HatchContext db, Waiting waiting, ChatLinks l
 
         // Unanswered only: a key's answer leaves a look back waiting, and it has nothing left to press.
         var open = await (await Questions.WaitingAsync(db, ct))
-            .Where(c => c.Options != null && !c.Issue!.Status!.IsTerminal && !db.Comments.Any(a => a.AnswersId == c.Id))
+            .Where(c => c.Options != null && !c.Issue!.Status!.IsTerminal)
+            .StillOpen(db.Comments)
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
             .Select(c => new { c.Id, c.IssueId, c.Body, c.Options })
             .ToListAsync(ct);

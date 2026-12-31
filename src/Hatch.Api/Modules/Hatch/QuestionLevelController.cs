@@ -75,6 +75,9 @@ public class QuestionLevelController(
             c => c.Id == id && c.IssueId == issue.Id && c.Kind == EfHatchComment.Question, ct);
         if (row is null) return BadRequest($"comment {id} is not a question on {key}");
 
+        if (row.AskedAgainId is not null && await QuestionAskedAgain.ForAsync(db, issue.Id, id, ct) is { } gone)
+            return Conflict(QuestionAskedAgain.Sentence(gone.Key));
+
         if (await db.Comments.AnyAsync(a => a.AnswersId == id, ct))
             return BadRequest($"question {id} is already answered, so its level no longer matters");
 

@@ -347,8 +347,43 @@ public static class Wip
         HatchContext db, IssueClaims claims, List<EfHatchStatus> statuses, DateTimeOffset now, CancellationToken ct,
         FleetReach reach, PriorityTree tree, FamilyGate family, IReadOnlyDictionary<long, long?> parents)
     {
-        // Every id with a live claim, and every ancestor of one: a runner is
-        // on the issue or on something under it.
+        var claimedLine = ClaimedLine(claims, tree, parents, now);
+        var ownReason = await OwnReasonsAsync(db, claims, now, reach, tree, ct);
+
+        var judged = new Dictionary<long, string?>();
+        var visiting = new HashSet<long>();
+
+        string? Judge(long id)
+        {
+            if (judged.TryGetValue(id, out var known)) return known;
+            if (!tree.TryGetFamily(id, out var row)) return null;
+            if (!visiting.Add(id)) return null;
+
+            string? why = null;
+            if (!claimedLine.Contains(id))
+            {
+                why = ownReason(id);
+                if (why is null)
+                {
+                    var open = IssueTypeKinds.RunsChildren(row.Type, family.Children(id).Count > 0) ? family.EpicOpenChildren(id, statuses) : family.OpenWorkChildren(id);
+                    if (open.Count > 0 && open.All(child => Judge(child) is not null)) why = WhyChildren;
+                }
+            }
+
+            visiting.Remove(id);
+            return judged[id] = why;
+        }
+
+        return Judge;
+    }
+
+    /// <summary>
+    /// Every id with a live claim, and every ancestor of one: a runner is on the issue or on
+    /// something under it, so it is neither parked nor stuck.
+    /// </summary>
+    internal static HashSet<long> ClaimedLine(
+        IssueClaims claims, PriorityTree tree, IReadOnlyDictionary<long, long?> parents, DateTimeOffset now)
+    {
         var claimedLine = new HashSet<long>();
         foreach (var id in tree.OrderedIds)
         {
@@ -359,6 +394,18 @@ public static class Wip
                 at = parents.GetValueOrDefault(a);
         }
 
+        return claimedLine;
+    }
+
+    /// <summary>
+    /// The first of an issue's own reasons to be parked - <see cref="WhyHumanWork"/>,
+    /// <see cref="WhyHeld"/>, <see cref="WhyQuestion"/>, <see cref="WhyNoRunner"/> - or null,
+    /// and null for an id the tree has none for. It takes no account of claims or children.
+    /// The one statement it may add is the let-go trail of the issues stalled past the resume window.
+    /// </summary>
+    internal static async Task<Func<long, string?>> OwnReasonsAsync(
+        HatchContext db, IssueClaims claims, DateTimeOffset now, FleetReach reach, PriorityTree tree, CancellationToken ct)
+    {
         // Held for a person: a hold, or a stall that never resumes, or has
         // stalled as many times as the board lets it. The let-go trail is read
         // only for the issues stalled past their resume window, where it matters.
@@ -385,43 +432,15 @@ public static class Wip
                 heldForPerson.Add(id);
         }
 
-        bool NoRunnerCanTake(long id, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy) row) =>
-            reach.NoRunnerCanTake(id, row);
-
-        string? OwnReason(long id, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy) row)
+        return id =>
         {
+            if (!tree.TryGetFamily(id, out var row)) return null;
             if (tree.EffectiveHumanWork(id).Human) return WhyHumanWork;
             if (heldForPerson.Contains(id)) return WhyHeld;
             if (Dispatch.QuestionParks(tree.EffectiveQuestion(id), tree.EffectiveDangerous(id).Reason is not null)) return WhyQuestion;
-            if (NoRunnerCanTake(id, row)) return WhyNoRunner;
+            if (reach.NoRunnerCanTake(id, row)) return WhyNoRunner;
             return null;
-        }
-
-        var judged = new Dictionary<long, string?>();
-        var visiting = new HashSet<long>();
-
-        string? Judge(long id)
-        {
-            if (judged.TryGetValue(id, out var known)) return known;
-            if (!tree.TryGetFamily(id, out var row)) return null;
-            if (!visiting.Add(id)) return null;
-
-            string? why = null;
-            if (!claimedLine.Contains(id))
-            {
-                why = OwnReason(id, row);
-                if (why is null)
-                {
-                    var open = IssueTypeKinds.RunsChildren(row.Type) ? family.EpicOpenChildren(id, statuses) : family.OpenWorkChildren(id);
-                    if (open.Count > 0 && open.All(child => Judge(child) is not null)) why = WhyChildren;
-                }
-            }
-
-            visiting.Remove(id);
-            return judged[id] = why;
-        }
-
-        return Judge;
+        };
     }
 
     internal static async Task<Dictionary<string, (int Limit, int? PerRunner)>> RowsAsync(HatchContext db, CancellationToken ct) =>

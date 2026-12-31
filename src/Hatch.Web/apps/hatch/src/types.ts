@@ -477,6 +477,10 @@ export type LocalModel = 'none' | 'prefer' | 'require';
 /** How far a session may change an issue's title - see TitleLevels. Never inherited. */
 export type TitleLevel = 'rewrite' | 'tidy' | 'locked';
 
+/** What a ticket is, whatever its type: a new feature, a bug fix, or neither
+    said - see Categories in Dtos.cs. Its own, never inherited. */
+export type Category = 'feature' | 'bug' | 'none';
+
 /** Who works an issue: `human` is a person's own, `local` is somebody working
     it outside the runners, `agent` is the loop's, and `inherit` takes the
     nearest ancestor's own value, or `agent` with nothing set. Human and local
@@ -499,6 +503,8 @@ export interface IssueCard {
   /** Questions on this issue nobody has answered. Non-zero means it is waiting
       on a person, and the board says so - see IssueCardDto.OpenQuestions. */
   openQuestions: number;
+  /** The ticket's own category - see IssueCardDto.Category. Absent reads as none. */
+  category?: Category;
   /** When it entered the column it is in now, or absent. The server reads it off
       the issue's own events. */
   enteredColumnAt?: string;
@@ -512,6 +518,9 @@ export interface IssueCard {
   activityAt?: string | null;
   /** Why the ticket is parked, or null where it is not. Absent from a server older than the field. */
   parked?: Parked | null;
+  /** Whether open human work can be started, and what blocks it. Null on every
+      other issue, and absent from a server older than the field. */
+  humanWorkState?: HumanWorkState | null;
   /** Who owns this card, or null for nobody - which is most of the board, and
       why the card draws no element at all rather than an empty chip. */
   assignee: Assignee | null;
@@ -1044,6 +1053,8 @@ export interface Issue {
   key: string;
   /** Why the ticket is parked, or null where it is not. See IssueCard.parked. */
   parked?: Parked | null;
+  /** See IssueCard.humanWorkState. */
+  humanWorkState?: HumanWorkState | null;
   /** A todo's alone, and absent or null where it does not say. */
   askedBy?: AskedBy | null;
   /** The same, for where the ask came from. */
@@ -1178,6 +1189,9 @@ export interface Issue {
       Its own, never inherited. Absent from a board that sends none, which reads
       as tidy. */
   titleLevel?: TitleLevel;
+  /** The ticket's own category - see IssueDto.Category. Absent from a board
+      that sends none, which reads as none. */
+  category?: Category;
   /** True while the title is one the board composed itself and nobody has
       retitled since, so a session may still replace it - see
       IssueDto.TitleStandIn. */
@@ -1360,6 +1374,15 @@ export interface Comment {
       the board wrote in its own voice, and on one written before the column
       existed. */
   authorKind: AssigneeKind | null;
+  /** On a question set aside and asked again elsewhere: where it is asked now.
+      Null on everything else. Mirrors AskedAgainDto. */
+  askedAgain?: AskedAgain | null;
+}
+
+/** Where a question that was set aside is asked now. `key` is null where the
+    reader may not see that ticket. */
+export interface AskedAgain {
+  key: string | null;
 }
 
 /** How far work may go on an issue before one of its questions is answered:
@@ -1367,8 +1390,8 @@ export interface Comment {
     merges. Strictest first. */
 export type QuestionLevel = "hold" | "build" | "merge";
 
-/** A question with whatever has been said back to it. Empty `answers` is what
-    "open" means - there is no second flag saying so. See QuestionDto. */
+/** A question with whatever has been said back to it. It is open where
+    `answers` is empty and it was not asked again elsewhere. See QuestionDto. */
 export interface Question {
   id: number;
   issueKey: string;
@@ -1404,6 +1427,8 @@ export interface Question {
   /** How long the question's issue was paused since it was asked, which a wait
       leaves out. Sent by the Ballot alone; absent elsewhere. */
   parkedSeconds?: number;
+  /** Set only on a question that was set aside: where it is asked now. */
+  askedAgain?: AskedAgain | null;
 }
 
 /** The forecast of a question's clock. Mirrors QuestionSettleDto. */
@@ -1857,6 +1882,7 @@ export type IssueEventKind =
   | 'design_changed'
   | 'local_model_changed'
   | 'title_level_changed'
+  | 'category_changed'
   | 'texts_split'
   | 'texts_put_back'
   | 'question_level_changed'
@@ -2143,6 +2169,20 @@ export interface Parked {
   since: string;
   /** Who set it, a name, or null where nobody is recorded or the ancestor is not the reader's to see. */
   by: string | null;
+}
+
+/** Whether open human work is ready: not paused, no start date ahead and
+    nothing waited on. A pause is read off `Parked`. Mirrors HumanWorkStateDto. */
+export interface HumanWorkState {
+  ready: boolean;
+  /** The issue's own start date while it is still ahead, else null. See `Moment` in lib/schedule.ts. */
+  startsAt: string | null;
+  /** The keys of the open issues it waits on - its own, or the nearest ancestor's - that the reader may see. */
+  waitsOn: string[];
+  /** The ancestor whose dependencies these are; null where they are the issue's own, or the reader may not see it. */
+  waitsOnFrom: string | null;
+  /** It also waits on an issue the reader may not see. */
+  waitsOnBeyondScope: boolean;
 }
 
 /** One terminal column's card count for one project, as `Board.terminalCounts`
@@ -2479,6 +2519,9 @@ export interface IssueCreateRequest {
   /** Left out for Tidy, the dialog's starting level - the server refuses the
       field's raw presence from a key even as `tidy` (see CreateLevelRefusal). */
   titleLevel?: TitleLevel | null;
+  /** Left out until the category is pressed, so the server's own rule decides:
+      Bug for a bug, else the parent's, else None. */
+  category?: Category | null;
   /** The column the issue starts in. Left out for the leftmost, the dialog's
       starting step, which is where the server files an issue that names none. */
   statusId?: number | null;
@@ -2512,6 +2555,9 @@ export interface IssuePatchRequest {
   pullRequestUrl?: string | null;
   projectId?: number | null;
   moveDescendants?: boolean | null;
+  /** `feature`, `bug` or `none`; anything else is refused. Setting the one it
+      holds writes nothing. A key may send it. */
+  category?: Category | null;
   /** `true` to move into a full WIP section anyway - a person's call, and a
       key sending it is refused with `403`, whatever the load. */
   wipOverride?: boolean;
@@ -3030,6 +3076,8 @@ export interface IssueBulkEditRequest {
   priority?: PriorityOwn | null;
   preApproval?: PreApprovalOwn | null;
   humanWork?: HumanWork | null;
+  /** `feature`, `bug` or `none`. A key may send it. */
+  category?: Category | null;
 }
 
 export interface IssueBulkFailure {

@@ -42,6 +42,14 @@ public static class QuestionPressReplyContent
                         : [QuestionChatContent.AnswerLine(outcome.AnsweredBy, outcome.AnswerBody, outcome.LookBack)],
                     outcome.IssueKey is { } answered ? [new ChatLink(answered, links.Issue(answered))] : [new ChatLink("Ballot", links.Ballot())]);
 
+            case PressCase.AskedAgain:
+                // The newer ticket where the presser may see it, and the one they pressed about where not.
+                return new ChatMessageContent(
+                    QuestionAskedAgain.Sentence(outcome.AskedAgainKey),
+                    null,
+                    [],
+                    (outcome.AskedAgainKey ?? outcome.IssueKey) is { } now ? [new ChatLink(now, links.Issue(now))] : []);
+
             case PressCase.WorkWentAhead:
                 return new ChatMessageContent(
                     "The work already went ahead on this question",

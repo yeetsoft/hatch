@@ -42,6 +42,18 @@ public class QuestionTrailTests
         return new Board { Db = db, IssueId = issue.Id };
     }
 
+    [Fact]
+    public async Task AQuestionSetAside_IsInNoWindow()
+    {
+        var b = await NewAsync();
+        var asked = await AskAsync(b, From.AddHours(1));
+        var newer = await QuestionSetAsideTests.SetAsideAsync(b.Db, asked.Id, b.IssueId);
+
+        var read = await QuestionTrail.ReadAsync(b.Db, From, null, default, laterAnswerBeatsLapse: true);
+
+        Assert.Equal([newer.Id], read.Select(q => q.Id));
+    }
+
     private static async Task<EfHatchComment> AskAsync(Board b, DateTimeOffset at)
     {
         var asked = new EfHatchComment

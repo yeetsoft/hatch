@@ -146,7 +146,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         var candidates = await db.Issues.AsNoTracking()
             .Where(i => listedIds.Contains(i.Id))
             .OrderBy(i => i.Status!.SortOrder).ThenBy(i => i.Rank).ThenBy(i => i.Id)
-            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Type, i.Title, i.StalledAt, i.StalledWhy, i.Held, i.HumanNoteDo, i.HumanNoteMinutes, i.HumanNoteWith })
+            .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number, i.Type, i.Title, i.StalledAt, i.StalledWhy, i.Held, i.HumanNoteDo, i.HumanNoteMinutes, i.HumanNoteWith, i.ReadyAt, i.ReadyAtHasTime })
             .ToListAsync(ct);
         var stalledCandidates = candidates.Where(i => i.StalledAt != null || i.Held).ToList();
         var marked = stalledCandidates.Where(i => i.StalledAt is not null).Select(i => i.Id).ToList();
@@ -160,8 +160,15 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
             return new StalledIssueDto(IssueKey.Format(c.ProjectKey, c.Number), c.Title, c.Type, c.StalledAt, c.StalledWhy, c.Held, letGo, blocking?.Sentence, kind);
         }).ToList();
 
+        // Ready only - not paused, own start date not ahead, nothing open it waits
+        // on - the same rule HumanWorkStates.Read gives the board and the cards.
+        // Judged at UTC offset 0: /api/attention and the chat reader take no
+        // offsetMinutes, so a start date with an hour can read differently here
+        // than on the board for some hours on the day a ticket starts.
+        var humanWorkToday = Dispatch.DayNumber(time.GetUtcNow(), 0);
         var humanWork = new List<HumanWorkRowDto>();
-        foreach (var c in candidates.Where(c => humanWorkIds.Contains(c.Id)))
+        foreach (var c in candidates.Where(c => humanWorkIds.Contains(c.Id)
+            && HumanWorkStates.Read(load.Dependencies, c.Id, c.ReadyAt, c.ReadyAtHasTime, parked.Contains(c.Id), humanWorkToday, 0).Ready))
         {
             var (_, _, fromKey) = tree.HumanWorkNames(c.Id);
             humanWork.Add(new HumanWorkRowDto(
@@ -208,7 +215,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
             && !(family is not null
                 && tree.EffectivePreApproval(i.Id).Level == PreApprovalLevels.PreApproved
                 && family.Children(i.Id).Count > 0
-                && (IssueTypeKinds.RunsChildren(i.Type)
+                && (IssueTypeKinds.RunsChildren(i.Type, hasChildren: true)
                     ? family.EpicFold(i.Id, statuses) is null
                     : family.OpenChildren(i.Id).Count == 0)));
 

@@ -774,11 +774,15 @@ take for want of a model, a tool, a dependency its project declares, or - where
 the project allows only signed commits - a runner that signs them, and links to the Runners page, where each runner shows what it offers
 ([the runner](the-runner#what-a-runner-advertises) covers what that is); like
 **Backups**, it lights the control and adds no pill to the bar.
-**Human work** lists each open issue a person does themselves: its
-[human-work level](issues#human-work) is human, set on it or inherited. Each
-row is the issue's key and title, and "from KEY" where the level is inherited
-from that ancestor, and it opens the issue. It lights the control, adds no pill,
-and an issue at the local-work level is not listed.
+**Human work** lists each open issue a person does themselves and can start
+now: its [human-work level](issues#human-work) is human, set on it or
+inherited, it is not paused, its own start date is not ahead, and nothing open
+it waits on. Each row is the issue's key and title, and "from KEY" where the
+level is inherited from that ancestor, and it opens the issue. It lights the
+control, adds no pill, and an issue at the local-work level is not listed. A
+blocked one is not listed or counted either - it joins the list on the next
+read, once it is ready - and the section reads "No human work is ready." when
+none is.
 **Waiting on another project's approver** lists each issue that a level or a
 pull from another project would carry, but that the loop does not honour,
 because the person who set it has no say in this project. Each row is the

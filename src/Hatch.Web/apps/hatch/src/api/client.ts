@@ -289,9 +289,13 @@ const asJson = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
     one must not be able to reach outside its path segment. */
 const seg = (key: string) => encodeURIComponent(key);
 
+/** The reader's minutes east of UTC. A read that answers `humanWorkState` sends
+    it, so a date-only start is judged in the reader's day. */
+const readerOffset = () => String(-new Date().getTimezoneOffset());
+
 // ---- Board ----
 
-export const getBoard = () => fetchJson<Board>('/api/board');
+export const getBoard = () => fetchJson<Board>(`/api/board?offsetMinutes=${readerOffset()}`);
 
 /** The most keys `GET /api/board/cards` answers at once. */
 const CARDS_AT_A_TIME = 100;
@@ -307,7 +311,7 @@ export const getBoardCards = async (keys: string[], signal?: AbortSignal): Promi
   const reads: Promise<IssueCard[]>[] = [];
   for (let at = 0; at < keys.length; at += CARDS_AT_A_TIME) {
     const chunk = keys.slice(at, at + CARDS_AT_A_TIME);
-    reads.push(fetchJson<IssueCard[]>(`/api/board/cards?keys=${chunk.join(',')}`, { signal }));
+    reads.push(fetchJson<IssueCard[]>(`/api/board/cards?keys=${chunk.join(',')}&offsetMinutes=${readerOffset()}`, { signal }));
   }
   return (await Promise.all(reads)).flat();
 };
@@ -324,7 +328,8 @@ export const getBoardTrimmed = (fullColumns: readonly number[] = [], parked?: 'c
   fetchJson<Board>(
     `/api/board?terminalCards=${BOARD_LIMITED_CARDS}&columnCards=${BOARD_LIMITED_CARDS}` +
       (fullColumns.length > 0 ? `&fullColumns=${fullColumns.join(',')}` : '') +
-      (parked ? `&parked=${parked}` : ''),
+      (parked ? `&parked=${parked}` : '') +
+      `&offsetMinutes=${readerOffset()}`,
   );
 
 // ---- Projects ----
@@ -671,7 +676,7 @@ export const pauseAllSessions = (name: string) =>
 export const stopAllSessions = (name: string) =>
   fetchJson<void>(`/api/runners/${seg(name)}/stop-all`, { method: 'POST' });
 
-export const getIssue = (key: string) => fetchJson<Issue>(`/api/issues/${seg(key)}`);
+export const getIssue = (key: string) => fetchJson<Issue>(`/api/issues/${seg(key)}?offsetMinutes=${readerOffset()}`);
 
 export const getIssueQuestions = (key: string, open = true) =>
   fetchJson<Question[]>(`/api/issues/${seg(key)}/questions${open ? '' : '?open=false'}`);
@@ -695,6 +700,7 @@ export const searchIssues = async (filter: IssueSearch) => {
     if (Array.isArray(value)) for (const v of value) params.append(name, String(v));
     else params.set(name, String(value));
   }
+  params.set('offsetMinutes', readerOffset());
 
   const seen = new Set<string>();
   const cards: IssueCard[] = [];

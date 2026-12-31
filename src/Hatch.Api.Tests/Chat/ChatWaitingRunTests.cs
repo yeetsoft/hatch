@@ -2,6 +2,7 @@ using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -414,6 +415,44 @@ public class ChatWaitingRunTests
         Assert.Equal("This one is already done", Assert.Single(w.Provider.Replies).Content.Title);
         Assert.Equal(2, w.Provider.ThreadPosts.Count);
         Assert.Equal(1, Assert.Single(await w.RunsAsync()).DoneCount);
+    }
+
+    [Fact]
+    public async Task APressAfterTheQuestionWasSetAside_SaysSo_AndWritesNoAnswer()
+    {
+        var w = await RunWorld.NewAsync();
+        var (first, issue, question) = await w.AskAsync("First?");
+        await w.SayAsync("five minutes");
+        var item = Assert.Single(await w.ItemsAsync());
+
+        await QuestionSetAsideTests.SetAsideAsync(w.Db, question.Id, issue.Id);
+        await w.PressAsync(item, "a0");
+
+        Assert.Empty(await w.AnswersAsync());
+        Assert.Equal($"☑️ Not decided now. Asked again on {w.Key(first)}.", Assert.Single(w.Provider.Sends).Content.Title);
+        Assert.Equal(EfHatchChatWaitingRunItem.Cleared, (await w.ItemsAsync())[0].State);
+    }
+
+    [Fact]
+    public async Task TypedWordsForASetAsideQuestion_AreNotSent()
+    {
+        var w = await RunWorld.NewAsync();
+        var (first, issue, question) = await w.AskAsync("First?");
+        await w.SayAsync("five minutes");
+        var item = await w.Db.ChatWaitingRunItems.SingleAsync();
+        item.OfferText = "my words";
+        await w.Db.SaveChangesAsync();
+        await QuestionSetAsideTests.SetAsideAsync(w.Db, question.Id, issue.Id);
+
+        var answers = new QuestionAnswers(w.Db, w.W.Time);
+        var typed = new RunTypedWords(
+            w.Db, answers, RosterSeed.For(w.Db, w.W.AppDb, false),
+            Microsoft.Extensions.Options.Options.Create(new AuthOptions { Enabled = false }), w.Links, w.W.Time);
+        var outcome = await typed.SendAsync(item, w.W.Ann.Id, default);
+
+        var written = Assert.IsType<TypedOutcome.Written>(outcome);
+        Assert.Equal($"☑️ Not sent. Not decided now. Asked again on {w.Key(first)}.", written.OfferEdit.Title);
+        Assert.Empty(await w.AnswersAsync());
     }
 
     [Fact]

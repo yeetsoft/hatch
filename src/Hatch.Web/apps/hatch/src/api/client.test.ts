@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Issue, Runner, Status } from '../types';
 import {
   getBoardCards,
+  getIssue,
+  getBoard,
   getBoardTrimmed,
   addCapability,
   addPitch,
@@ -75,6 +77,9 @@ import {
   withdrawOrder,
   withdrawSessionOrder,
 } from './client';
+
+/** What the reads that carry `humanWorkState` send, in this machine's zone. */
+const OFFSET = `offsetMinutes=${-new Date().getTimezoneOffset()}`;
 
 const status: Status = {
   id: 7,
@@ -888,20 +893,20 @@ describe('searchIssues', () => {
   };
 
   it('sends no query string with no filter set', async () => {
-    expect(await urlOf({})).toBe('/api/issues?limit=500&offset=0');
+    expect(await urlOf({})).toBe(`/api/issues?${OFFSET}&limit=500&offset=0`);
   });
 
   it('sends one projectId, as a single value', async () => {
-    expect(await urlOf({ projectId: 3 })).toBe('/api/issues?projectId=3&limit=500&offset=0');
+    expect(await urlOf({ projectId: 3 })).toBe(`/api/issues?projectId=3&${OFFSET}&limit=500&offset=0`);
   });
 
   it('repeats projectId once per id, given a list', async () => {
-    expect(await urlOf({ projectId: [3, 5] })).toBe('/api/issues?projectId=3&projectId=5&limit=500&offset=0');
+    expect(await urlOf({ projectId: [3, 5] })).toBe(`/api/issues?projectId=3&projectId=5&${OFFSET}&limit=500&offset=0`);
   });
 
   it('treats an empty or null projectId as none', async () => {
-    expect(await urlOf({ projectId: [] })).toBe('/api/issues?limit=500&offset=0');
-    expect(await urlOf({ projectId: null })).toBe('/api/issues?limit=500&offset=0');
+    expect(await urlOf({ projectId: [] })).toBe(`/api/issues?${OFFSET}&limit=500&offset=0`);
+    expect(await urlOf({ projectId: null })).toBe(`/api/issues?${OFFSET}&limit=500&offset=0`);
   });
 
   const cardsOf = (count: number) =>
@@ -921,9 +926,9 @@ describe('searchIssues', () => {
 
     expect(found.map((c) => c.key)).toEqual(all.map((c) => c.key));
     expect(fetchMock.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
-      '/api/issues?ancestorKey=AER-9&limit=500&offset=0',
-      '/api/issues?ancestorKey=AER-9&limit=500&offset=500',
-      '/api/issues?ancestorKey=AER-9&limit=500&offset=1000',
+      `/api/issues?ancestorKey=AER-9&${OFFSET}&limit=500&offset=0`,
+      `/api/issues?ancestorKey=AER-9&${OFFSET}&limit=500&offset=500`,
+      `/api/issues?ancestorKey=AER-9&${OFFSET}&limit=500&offset=1000`,
     ]);
   });
 
@@ -1562,7 +1567,7 @@ describe('getBoardCards', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     expect(await getBoardCards(['HA-1', 'HA-2'])).toEqual([{ key: 'HA-1' }]);
-    expect(fetchMock).toHaveBeenCalledWith('/api/board/cards?keys=HA-1,HA-2', expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith(`/api/board/cards?keys=HA-1,HA-2&${OFFSET}`, expect.anything());
   });
 
   it('reads past the server\'s hundred keys in more than one request', async () => {
@@ -1572,6 +1577,24 @@ describe('getBoardCards', () => {
     await getBoardCards(Array.from({ length: 230 }, (_, i) => `HA-${i + 1}`));
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('the reads that answer humanWorkState', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['the board', () => getBoard(), `/api/board?${OFFSET}`],
+    ['one issue', () => getIssue('AER-1'), `/api/issues/AER-1?${OFFSET}`],
+  ])('send the reader\'s offset on %s', async (_name, read, url) => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await read();
+
+    expect(fetchMock).toHaveBeenCalledWith(url, expect.anything());
   });
 });
 
@@ -1586,7 +1609,7 @@ describe('getBoardTrimmed', () => {
 
     await getBoardTrimmed();
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/board?terminalCards=30&columnCards=30', expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith(`/api/board?terminalCards=30&columnCards=30&${OFFSET}`, expect.anything());
   });
 
   it('names the columns pressed whole', async () => {
@@ -1596,7 +1619,7 @@ describe('getBoardTrimmed', () => {
     await getBoardTrimmed([7, 8]);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/board?terminalCards=30&columnCards=30&fullColumns=7,8',
+      `/api/board?terminalCards=30&columnCards=30&fullColumns=7,8&${OFFSET}`,
       expect.anything(),
     );
   });

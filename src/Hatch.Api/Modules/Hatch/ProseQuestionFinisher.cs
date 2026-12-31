@@ -32,7 +32,8 @@ public sealed class ProseQuestionFinisher(HatchContext db) : IWaitingFinisher
 
         // Not a look back: those have an answer already, and the work went ahead on them.
         var asked = await (await Questions.WaitingAsync(db, ct, issueIds: [id]))
-            .Where(c => c.Options == null && !db.Comments.Any(a => a.AnswersId == c.Id))
+            .Where(c => c.Options == null)
+            .StillOpen(db.Comments)
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
             .Select(c => new { c.Id, c.Body })
             .ToListAsync(ct);

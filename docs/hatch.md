@@ -87,6 +87,8 @@ the next heading of the same level and stop.
   may reach Hatch, and how does an API key differ from a person?
 - [API surface](#api-surface) - Which routes exist under `/api`, and
   who may call each?
+  - [What a split would move](#what-a-split-would-move) - What would move if an
+    epic were split at its blocker?
 - [The battery](#the-battery) - How much Claude is left, and when does it
   come back?
 - [What is waiting on you](#what-is-waiting-on-you) - Has the loop stopped on
@@ -2655,10 +2657,25 @@ loop-only one.** An issue whose `EffectiveHumanWork` reads `human` is
 refused by `work/next`, `work/queue`, `work/{key}` and a hop alike, with
 kind `BlockedKinds.Person`: *"human work - a person does this one, and
 no runner picks it up"*, or *"human work from `HA-12` - ..."* when the
-value is inherited from an ancestor. A local issue is refused the same way,
+value is inherited from an ancestor. That is **ready** human work. Human work
+that cannot be started yet is still refused, and says what it waits on, in the
+words an agent's row gets for the same hold with *"human work, "* in front: a
+start date ahead reads *"human work, not workable until ..."* with kind
+`other`, and a ticket it waits on that is not done reads *"human work, `HA-12`
+is not done, and this cannot be implemented until it is"* with kind
+`dependency` and the blocker ids, in any column. The date is judged first, then
+the dependencies; a pause is folded before either, as for any ticket. The test
+is `HumanWorkStates.Read`, the one the card's `humanWorkState` reads, so the
+queue row and the card cannot disagree. A named dispatch takes no loop and
+judges no start date, as for any row. Only ready human work is kind `person`,
+so only it wears **Needs you** in the flow view. A scan row carries
+`HumanWork`, set whatever kind the fold answered, and a reader that means
+"human work" asks it and not the kind: the goose's standing-still check and the
+train read do. A local issue is refused the same way,
 in the same place and with the same kind, with its own words: *"worked
 locally - somebody is working this outside the runners, and no runner picks
-it up"*, or *"worked locally from `HA-12` - ..."* when inherited. Not conditional on a hop the way the
+it up"*, or *"worked locally from `HA-12` - ..."* when inherited, and says
+nothing of what it waits on. Not conditional on a hop the way the
 economy and low-priority folds are: a hop is exactly a move with no
 session, and a human issue gets none. Moving it by hand - the board, or
 `hatch move` - is unaffected; dispatch is the only reader of the override,
@@ -4400,6 +4417,13 @@ Two workflows that both fail a `build` job still show one `build` row. A run no
 workflow claims counts at its app's newest run of that name. Where the workflow
 runs cannot be read, every failed run counts, as before.
 
+A check from a workflow run whose event is `schedule` does not count, whether
+it failed, passed or is still running: GitHub puts a scheduled run's checks on
+the newest commit of the trunk, and a nightly job tests the world on that day,
+not the commit. A run started by hand still counts, and so does a run whose
+event cannot be read. Where only scheduled checks are left, the verdict is
+`none`. Commit statuses are not workflow runs and count as before.
+
 **One verdict per issue per repository**, unique on `(IssueId, Canonical)`, for
 the reason the [merge check](#merge-check) is: a passing repository must not
 overwrite a failing one. An issue's build failed if any of its rows says so.
@@ -4463,7 +4487,9 @@ of a repository's trunk rather than an issue's branch — a trunk build is
 nobody's issue, so it is not keyed on one. `Verdict` is the same four
 ([above](#build-check)), by the same rules: a check run or a commit status
 fails the same way, a pending build carries whatever has already failed, and a
-runner asks about `none` again until ten minutes after `ShaSince`.
+runner asks about `none` again until ten minutes after `ShaSince`. It counts
+checks by the same rule as a build check, so a failed scheduled run never reads
+as a broken trunk.
 
 **One verdict per repository per trunk**, unique on `(Canonical, Trunk)`: two
 projects may bind one repository with different base branches, and a single
@@ -4723,7 +4749,7 @@ gap](#the-changelog-task).
 ### Comment, question and answer
 
 `EfHatchComment` — `IssueId`, `Author`, `Body` (markdown), `Kind`, `AnswersId`,
-`Options`, `Level`, `DeliveredAt`, `DeliveredTo`, `CreatedAt`.
+`AskedAgainId`, `Options`, `Level`, `DeliveredAt`, `DeliveredTo`, `CreatedAt`.
 
 `Level` is how far work may go before a question is answered: `hold`, `build`
 or `merge`, strictest first. It is null on everything that is not a question and
@@ -4772,9 +4798,24 @@ has to be able to *act* on it. Prose in a thread can be searched; it cannot be
 counted, and it cannot block a dispatch.
 
 **Open is computed, never stored** — a question is open when no comment points
-at it. That is why the link runs answer→question rather than the other way: a
+at it and it was not set aside (`Questions.StillOpen`, the one place that says
+so). That is why the link runs answer→question rather than the other way: a
 decision can be refined by a second answer without editing the first, and a
 question can never be open and answered at once because two writes disagreed.
+
+**A question set aside points at the one that took its place.** `AskedAgainId`
+is null on every other comment, and runs old→new, to a question on any ticket.
+`QuestionSetAside.StageAsync` writes it, for the split of a ticket alone: it
+stages the new question with the same body, options, undo grade and stored
+action, copies `Level` only where `PersonLevelAt` is set, saves nothing and
+queues no chat message. It is a column and not an answer saying "not now",
+which would be read under *Decisions already made*, counted as a decision by
+the reports and, written by a session, offered on the Ballot as a look back. A
+set-aside question is not open, waiting or a look back; answering it, changing
+its level, stopping its clock and overturning it are `409`s. `QuestionDto` and
+`CommentDto` carry `AskedAgain` (`{ key }`, the key null where the reader may
+not see the ticket). The foreign key is `ON DELETE SET NULL`, so deleting the
+new question opens the old one again.
 
 **Waiting on somebody is open, and either outside a terminal column or asked
 at `merge`.** A `hold` or `build` question on a ticket that has shipped is
@@ -6640,6 +6681,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`, and — a person's call, `403` from a key whatever the value — `priority`, `preApproval` and `humanWork`, each a name, `inherit` the clear, `400` on any other. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
+| `/issues/{key}/split` | GET | [What a split would move](#what-a-split-would-move). `?blocked=…&stays=…`, both repeatable; writes nothing |
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
 | `/issues/{key}/questions` | GET | `?open=false` for the answered ones too |
@@ -6674,7 +6716,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |
 | `/issues/{key}/priority` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ priority }` — `"paused"`, `"economy"`, `"low"`, `"normal"`, `"expedited"` or `"emergency"`. Every level but paused floats on the board and is taken first by the dispatcher, most severe first; paused sinks to the bottom and is folded by every dispatch with its own sentence. Setting what it already holds writes nothing; an unknown name is `400` |
-| `/issues/{key}/trunk-fix` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ on }` — `true` names the issue as the fix for every failing trunk of its project, taking the name from any other issue; `false` lets go of every trunk it fixes. `409` with a sentence for an epic, an ambition, an issue in a finished or deferred column, and a project with no failing trunk. Setting what already holds writes nothing |
+| `/issues/{key}/trunk-fix` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ on }` — `true` names the issue as the fix for every failing trunk of its project, taking the name from any other issue; `false` lets go of every trunk it fixes. `409` with a sentence for an epic, an ambition, a work ticket with a child, an issue in a finished or deferred column, and a project with no failing trunk. Setting what already holds writes nothing |
 | `/issues/{key}/expedite` | PUT | **Person only** — plain `[RequireRole(User)]`. Legacy two-level alias for `/priority` above. `{ expedited }` — `true` sets expedited, `false` sets normal. Setting what it already holds writes nothing |
 | `/issues/{key}/pre-approval` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action so it holds with the wall off. `{ level }` — `"none"`, `"express"` or `"preapproved"` — see [Express](#pre-approval). Express needs the same permission a move into the column that feeds implementation needs; preapproved needs an approver. Setting what it already holds writes nothing; an unknown name is `400` |
 | `/issues/{key}/one-pr` | PUT | **Open to a key** — `[RequireRole(User, AcceptKey = true)]`. `{ value }` — `"on"`, `"off"` or `"inherit"` (the project's default) — see [One pull request](#one-pull-request). A story only: anything else is `400` naming its type; an unknown value is `400`. `409` once work under the story has started. Setting what it already holds writes nothing |
@@ -6787,6 +6829,51 @@ one. They are a person's call, so a key naming any of them gets a `403` before
 any issue is looked up. A person's edit writes each issue's own setting, with the
 single route's event, and asks pre-approval its own gate per issue — a failing
 one is a per-key failure, the rest go through.
+
+### What a split would move
+
+`GET /api/issues/{key}/split?blocked=AER-20&stays=AER-21` answers how a ticket
+would be split at its blocker, before anything changes. It writes nothing. Both
+filters repeat, and a person or a key may read it.
+
+The ticket split is `{key}` if it is an epic, else the nearest epic above it,
+else the topmost ticket above. A `{key}` below that ticket counts as blocked.
+
+**What moves.** A ticket is *done* where its column is terminal, or it is a task
+waiting on its story's pull request. It is *open* where it is neither done nor
+deferred.
+
+- Each blocked ticket moves, with everything under it.
+- An open ticket that waits on one that moves, or on a story cut in two, moves.
+  Where the wait is held above it, the holder moves whole.
+- A story on the way down moves whole where every open ticket in it moves and
+  none is done. Otherwise it is cut in two. A deferred ticket never moves on its
+  own, and goes with a story that moves whole.
+- A ticket named in `stays` is never moved by the rule. If that leaves it under
+  a moved ticket, or waiting on a moving one, the answer carries a `refusal`
+  naming both, still with a `200`.
+
+**The answer** is a `SplitPlanDto`:
+
+| Field | Says |
+|---|---|
+| `key` | The ticket split, or null where the reader may not see it |
+| `moves` | Every ticket that moves, flat: `{ key, type, title, parentKey, status, waitsOn }`. `waitsOn` is null for a blocked one and for one that only follows its parent |
+| `cuts` | Each ticket cut in two: `{ key, title, goes, stays }`, the keys of its direct children. A child that is itself cut is in both |
+| `stays` | The unfinished tickets that stay, deferred ones included, shaped as `moves` |
+| `done` | How many done tickets stay |
+| `elsewhere`, `waitOnEpic` | Unfinished tickets outside that wait on one that moves, and on the split ticket: `{ key, title, waitsOn }` |
+| `stuck` | With no `blocked`, the open tickets that cannot move on their own: `{ key, title, why }`. The reasons are the WIP section's: human work, held for a person, an open question, or no runner that can take it. A reason the parent has too is not listed, nor is a ticket a runner is on |
+| `hidden` | How many tickets the reader may not see. They are counted and never named; if one would move, a `refusal` says so |
+| `whole` | Nothing is done and no open ticket would stay. There is then no `title` |
+| `title` | The new ticket's title: the split one's with `, part 2`, or its part counted on |
+| `closes` | When the split ticket could close, in a sentence; null on a refusal |
+| `refusal` | Why the split cannot be made. A finished or deferred ticket, or one in a protected column, answers this and empty lists |
+| `stamp` | Changes only when a ticket under the split one is added, moved, finished or reparented, or a dependency among them changes. Empty where the ticket is refused outright |
+
+A `400` names a `blocked` or `stays` key that is not under the split ticket (a
+hidden one reads the same), a `blocked` one that is not open, or one named in
+both.
 
 ## The battery
 
@@ -7100,15 +7187,18 @@ answer worth having, and it is the one it gives most of the time.
 ```
 
 `humanWork` is every open issue whose effective [human
-work](#human-work) is `human` - a person does it, and no runner picks it up.
-Open means its column is neither terminal nor deferred. A `local` issue is
-worked outside the runners by someone who said so, and is left out, as is a
-child that inherits `local`. `from` is the key of the ancestor the value was
-inherited from, or null when it is the issue's own. The walk uses the whole
-tree, so an issue under an ancestor in a project the reader cannot see is still
-listed; only the name is withheld, and `from` reads null. Rows come in board
-order - column, then rank, then id - as `stalled` does. It is listed whatever
-the board's shape, and is counted towards no badge.
+work](#human-work) is `human` - a person does it, and no runner picks it up -
+and that is ready: not paused, its own start date not ahead, and nothing open
+it waits on. Open means its column is neither terminal nor deferred. A `local`
+issue is worked outside the runners by someone who said so, and is left out,
+as is a child that inherits `local`. A blocked issue is left out too, and
+joins the list on the next read once it is ready. `from` is the key of the
+ancestor the value was inherited from, or null when it is the issue's own. The
+walk uses the whole tree, so an issue under an ancestor in a project the
+reader cannot see is still listed; only the name is withheld, and `from` reads
+null. Rows come in board order - column, then rank, then id - as `stalled`
+does. It is listed whatever the board's shape, and is counted towards no
+badge.
 
 `approvedHeld` is every merge-column issue the judge called **hold** or
 **pushback** — nothing in that column is an agent's to fix, so a row
@@ -7271,7 +7361,8 @@ this.
 
 An issue is a candidate when all of these hold:
 
-- It is in the project the bug would be filed in, and is a story, a bug or a task.
+- It is in the project the bug would be filed in, and is a story, a bug, a task, or a work ticket with no children (one with a child,
+  visible to the caller or not, is never a candidate).
 - It stands in the review column, or in a code column — board order from where
   code is written up to, not including, review.
 - It is not held, has no person assigned (a key assigned is a runner and does
@@ -10040,6 +10131,14 @@ and the queue says "pre-approved on AER-1, not honoured in OPS - its setter has
 no say there, so a person moves it". Runner tags, a dangerous reason, omitted
 runners, the epic's story limit and the local-model level still cross.
 
+**A [work ticket](#issue) is read by its shape, on every pass.** With something
+filed under it — any child, in any column — it is an epic wherever these kinds
+say epic. With nothing under it, it is a story wherever they say story. The
+shape is never stored, so a ticket that gains its first child is run as a parent
+from the next pass. The kinds keep their names, `epic` and `under`, since they
+are stored on events. A playbook row still matches on the ticket's own type,
+`work`.
+
 1. **express** — an issue that is [express](#pre-approval) and stands in a column
    marked [`ExpressSkips`](#status), with no unanswered question, and that is
    not a [stopgap](#stopgap) with no cause issue - that one waits for a
@@ -10073,7 +10172,8 @@ runners, the epic's story limit and the local-model level still cross.
    and none of whose own [dependencies](#dependency) is unmet, which folds the
    pull instead (HA-1017). Out of the column that feeds the implementation
    column (`Columns.SendBack`) it carries a child only when the parent is not a
-   type that runs children (a task under a story, not a story under an epic)
+   type that runs children (a task under a story, not a story under an epic or
+   a work ticket)
    and the child is not over the `BriefLimit` the implementation column's
    playbook would send it back on; either is analysed instead, so the
    sendback hop never carries a pulled child straight back (AR-52). A
@@ -10491,6 +10591,13 @@ re-deriving either here.
 Setting a board up so this whole path runs for one epic, start to finish,
 with nobody pressing anything but the one drag nothing skips, is [its own
 walkthrough](#a-night-mode-board).
+
+**A work ticket with children runs the same way.** It is carried in, carries
+what is under it, waits for its children and closes as an epic does, at any
+depth. Its own sentences are two: *"a work ticket is verified once its children
+are"*, and, on a ticket filed under one that is not running, *"its parent is not
+running, so nothing pulls it in"*. It counts in no WIP slice yet. One with no
+children is moved as a story is.
 
 ### Running a pass
 
@@ -12066,7 +12173,9 @@ epic is never itself the thing being implemented. It names how many of the
 epic's counted children are still open — `{n} of its {m} children {is/are} not
 done`, `its only child is not done` for exactly one, or `nothing is filed under
 it` for none at all — each closing with "an epic is verified once its stories
-are".
+are". A [work ticket](#issue) with children is held by the same rule, and its
+sentences close with "a work ticket is verified once its children are". One
+with no children is held by the generic fold, as a story is.
 
 **An ambition's own pass has its own five sentences, from `FamilyGate.PassFold`.**
 Where fewer epics are open than the ambition's own limit allows, it is clear;
@@ -13126,7 +13235,10 @@ sentence saying which one it failed is what `work/queue` reports:
     the value is inherited, kind `person`; where the value found is `local`,
     with *worked locally - somebody is working this outside the runners, and
     no runner picks it up*, or *worked locally from `HA-12` - ...* when
-    inherited, kind `person` as well; asked beside the paused fold,
+    inherited, kind `person` as well. Human work that cannot start yet says what
+    it waits on, behind *human work, *, with kind `other` for a start date ahead
+    and `dependency` for a ticket not done (see [Human work](#human-work));
+    only ready human work is kind `person`. Asked beside the paused fold,
     ahead of every loop-only one, and not conditional on a hop — a hop is a
     move with no session, and a human issue gets none. Unlike the paused
     fold, an explicit `agent` on a nearer row stops the walk the same as an

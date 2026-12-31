@@ -67,7 +67,26 @@ internal sealed class ReadCounter : DbCommandInterceptor
         /// <summary>The rows Postgres read, as one string a literal can hold: <c>Table=n;Table=n</c>, by name, empty tables left out.</summary>
         public string Read => string.Join(';', RowsRead.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}={r.Value}"));
 
-        
+        /// <summary>
+        /// The tables Postgres read more of than <paramref name="ceiling"/> allows, one line each. The ceiling is
+        /// written as <see cref="Read"/> is, <c>Table=n;Table=n</c>: a table read above its figure is listed, and so
+        /// is one the ceiling does not name. Nothing is listed when every table is at or under its figure.
+        /// </summary>
+        public IReadOnlyList<string> Over(string ceiling)
+        {
+            var allowed = ceiling
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(part => part.Split('='))
+                .ToDictionary(p => p[0], p => long.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture));
+
+            return RowsRead
+                .OrderBy(r => r.Key, StringComparer.Ordinal)
+                .Where(r => !allowed.TryGetValue(r.Key, out var most) || r.Value > most)
+                .Select(r => allowed.TryGetValue(r.Key, out var most)
+                    ? $"{r.Key}: {r.Value} rows read, over {most}"
+                    : $"{r.Key}: {r.Value} rows read, and the ceiling names no such table")
+                .ToList();
+        }
     }
 
     /// <summary>A measured call: its cost, and the statements behind it.</summary>
@@ -230,10 +249,11 @@ internal sealed class ReadCounter : DbCommandInterceptor
     /// keeps what it wrote. A call that begins a transaction of its own cannot
     /// be measured: Entity Framework refuses a second one on the connection.</para>
     /// </summary>
-    public static async Task<Measured> MeasureAsync(string connectionString, Func<HatchContext, Task> call)
+    public static async Task<Measured> MeasureAsync(
+        string connectionString, Func<HatchContext, Task> call, params IInterceptor[] more)
     {
         var counter = new ReadCounter();
-        await using var db = new HatchContext(counter.Options(connectionString));
+        await using var db = new HatchContext(counter.Options(connectionString, more));
         await db.Database.OpenConnectionAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
 

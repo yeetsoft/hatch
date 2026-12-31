@@ -1710,7 +1710,8 @@ the channel shows it. Each reply is below, headed by its title, then what it
 means and what to do.
 
 **Stop the clock** shares them: no link, a project you cannot see, a question
-already answered, a question the board has already settled (**The work already
+[set aside and asked again](questions-and-decisions#where-the-answer-lives-afterwards)
+(**Not decided now. Asked again on `AER-40`**), a question already answered, a question the board has already settled (**The work already
 went ahead on this question**), and a message Hatch did not send. It picks no
 option, so a missing option never refuses it.
 
@@ -1729,6 +1730,11 @@ one, stands. If you see no reply, answer from the ticket or the
 - **Your Hatch account cannot see this project.** Ask an admin to add you to it,
   then press the button again. The reply names no ticket, project or question,
   because you cannot see them.
+- **Not decided now. Asked again on `AER-40`.** The question was
+  [set aside](questions-and-decisions#where-the-answer-lives-afterwards), so
+  there is nothing to answer here. The reply links to the ticket it is asked on
+  now. Where you may not see that ticket, it says **Asked again on another
+  ticket** and links to the one you pressed about.
 - **This question already has an answer.** It says who answered and with what,
   the same way the question's message does: a program is not named. Nothing is
   needed. To change the answer, use the ticket or the Ballot.
@@ -2246,7 +2252,9 @@ button can finish. Your own list is what you can clear, in the projects you can
 see: the same as the waiting list with `for=me`, kept to your projects.
 
 A run gives out eight kinds of item. Every other kind of waiting is not given out
-yet, and is counted in the last message.
+yet, and is counted in the last message. Human work is given out only once it
+is ready - not paused, its own start date not ahead, nothing open it waits on
+- and joins the run on the next read once it is.
 
 | What waits | Buttons | What a press does |
 | --- | --- | --- |
@@ -2254,7 +2262,7 @@ yet, and is counted in the last message.
 | A question with no options | None: you reply in the thread | Nothing from a button; a reply is sent as the answer with **Send as my answer** ([Replying in a run](#replying-in-a-run)) |
 | A review | **Approve**, and a link button to the pull request | Moves the ticket on from the review column |
 | A finished ticket | **Close** | Moves the ticket into the done column to its right |
-| Human work | **Done**, or one **Done** for each ticket where several are done in one sitting | Moves the ticket into the done column, as **Close** does |
+| Human work, once ready | **Done**, or one **Done** for each ticket where several are done in one sitting | Moves the ticket into the done column, as **Close** does |
 | An ambition | **Start it** | Moves the ticket into the implementation column |
 | A stalled ticket | **Try again**, and **Make it human work** | **Try again** resumes the ticket, as **Resume now** does on its page. **Make it human work** sets its human work to `human`; the stall mark stays |
 | A goose finding | **File a bug** | Files a bug for the finding, in its project, as **File a bug** does on the attention panel |

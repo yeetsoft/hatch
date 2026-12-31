@@ -43,6 +43,11 @@ public class QueryFilterAuditTests
             + "the session still says one was named rather than silently dropping it. The read carries only the "
             + "project key and the number already in the text, never the ticket's title, type or column, and "
             + "narrows to boards, so a list's todo is never read this way."),
+        ["IssueSplitController.GetSplit"] = (1, ListRule.LeftOut,
+            "Every dependency edge of the boards, for the plan of a split (HA-4139). A ticket in a project the reader "
+            + "cannot see still waits on one that would move, so a plan that left its edge out would offer a split that "
+            + "leaves it behind. What leaves of a hidden ticket is a count, a refusal that names nothing, and its part "
+            + "in an opaque digest, never a key or title. List: the read is narrowed to boards, so a list's edge never leaves it."),
         ["ListReport.ReadTicketsAsync"] = (1, ListRule.LeftOut,
             "The tickets a list's todos sent to engineering are counted whether or not the reader may see them, so a "
             + "report does not read short to a member scoped out of a board. The read takes ids, times and the column's "
@@ -447,6 +452,16 @@ public class QueryFilterAuditTests
             + "whoever asks, and a scoped read would find different neighbours for different people. What is kept is the ids of "
             + "the neighbours, in the proposal's own row; no key, title or column of another ticket leaves."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["QuestionAskedAgain.ReadAsync"] = (1, ListRule.LeftOut,
+            "Which ticket holds the question asked in a set-aside one's place, read past the filters so a reader who "
+            + "may not see it is told it was asked elsewhere rather than nothing. What leaves is an issue id, and the "
+            + "key is then read through the filters, so a hidden ticket is named to nobody."
+            + " List: the read is narrowed to boards, so a list's comment never leaves it."),
+        ["QuestionAskedAgain.ForAsync"] = (2, ListRule.LeftOut,
+            "Whether the question a caller has already reached was set aside, and, for a press with no request behind "
+            + "it, the project the newer one is in, which the presser's own scope is then asked about. What leaves is "
+            + "an id and a project id, and the key only where ReadAsync may name it."
+            + " List: both reads are narrowed to boards, so a list's comment never leaves them."),
         ["QuestionAsks.OpenBodiesAsync"] = (1, ListRule.LeftOut,
             "The words of a board ticket's unanswered questions, read when the part proposes asking one and again when a person "
             + "presses, to see that the same question is not already open. The ticket's own comments are one thread whoever asks, "

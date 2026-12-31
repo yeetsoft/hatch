@@ -1645,6 +1645,8 @@ holds and frees, the minutes it takes a person, how long it has waited, and what
 
 A group of human work tickets done in one sitting is one line named by all its keys, joined by `+`:
 `3  PYC-2610+PYC-2611  human-work  Holds 2 tickets, frees 2  40m  1d  Letters asking for written leave: PYC-2610, PYC-2611.`
+A `human-work` line appears only once the ticket is ready - not paused, its own
+start date not ahead, nothing open it waits on - and joins the list once it is.
 
 `+2 more` is two further reasons the same ticket waits. An item that is about no ticket shows its kind
 where the ticket would be. `Holds` and `frees` are the route's own numbers and are not worked out again.

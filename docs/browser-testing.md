@@ -188,6 +188,7 @@ wait is bounded by the case's `Deadline`, so a stuck one fails naming its phase.
 | The address to change | `WaitForAddressAsync` with a glob (`**/issues/AAA-*`); the static form takes any page, for a second tab | `page.WaitForURLAsync`, which can lose a `pushState` made as it starts |
 | A save, or any call's answer | `ClickAndWaitForResponseAsync(deadline, selector, "PUT", "/api/path")`: it presses, then returns the answer, status unchecked | A hand `RunAndWaitForResponseAsync` |
 | A value the page works out | `WaitForFunctionAsync` | Reading it once and hoping |
+| A count, a text, a value or a state to be right | `Assertions.Expect(...)` inside `deadline.BoundAsync`, as `AssistantPanelFollowsTests.cs:79` does (`ToHaveCountAsync`, `ToHaveTextAsync`, `ToHaveValueAsync`, `ToBeVisibleAsync` and the like) | An `Assert` around a one-time read (`CountAsync`, `InputValueAsync`, `IsVisibleAsync`) |
 
 A press, fill or pick (`ClickAsync`, `FillAsync`, `SelectOptionAsync`) waits
 for its element to be there, visible and enabled, but gives up after
@@ -203,6 +204,29 @@ instead. It also counts every `Task.Delay`/`WaitForTimeoutAsync` against that
 file's number in `E2e/PauseCounts.txt` (0 where the file is unlisted); a
 deliberate pause clears it with a `// Pause: <reason>` comment on the line
 above it.
+
+It also counts every one-time read inside the brackets of an `Assert.` call:
+`CountAsync`; `InnerTextAsync`, `TextContentAsync`, `AllInnerTextsAsync` and
+`AllTextContentsAsync`; `InputValueAsync`; `GetAttributeAsync`; and the `Is...Async`
+reads (`IsVisible`, `IsHidden`, `IsEnabled`, `IsDisabled`, `IsEditable`,
+`IsChecked`). Each is counted against that file's number in `E2e/ReadCounts.txt`
+(0 where the file is unlisted), and every read past it fails the build,
+naming the file, the line, the read and the call to use instead
+(`ToHaveCountAsync`, `ToHaveTextAsync` or `ToContainTextAsync`,
+`ToHaveValueAsync`, `ToHaveAttributeAsync`, `ToBeVisibleAsync` and so on). A read
+that is meant is excused with `// Read once: <reason>` on the line above its
+`Assert`. The number only goes down: a file with fewer reads than its number, or
+an entry for a file that is gone, fails until the line is lowered or removed.
+The failure on a number that is too high says what to lower it to. The rule
+follows the brackets, so an `Assert` over several lines is read whole, and it
+skips comments and string text. It sees names only: a read behind a test's own
+helper, such as `Count(...)` in `NewIssueFromConsoleTests`, is not seen.
+
+`Assertions.Expect` waits up to 5 seconds unless it is given a `Timeout`. Bound
+it with `deadline.BoundAsync` so a stuck one names its phase. A check that
+something did *not* happen passes at once with `Expect` (a count of 0 is true
+before the page has drawn anything), so it needs a real wait on the thing that
+would have happened before it.
 
 ## Render any page with no code written
 

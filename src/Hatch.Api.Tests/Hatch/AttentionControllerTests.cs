@@ -120,6 +120,23 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Attention_LeavesOutAWorkTicketCloseHopRowWithADoneAndADeferredChild()
+    {
+        var h = await NewAsync();
+        var shelf = await h.ShelfAsync(37);
+        var issue = await h.FileAsync("work", "ready to close itself", h.Review);
+        issue.PreApproval = PreApprovalLevels.PreApproved;
+        await h.Db.SaveChangesAsync();
+        await h.FileAsync("story", "a done child", h.Done, parentId: issue.Id);
+        await h.FileAsync("story", "a deferred child", shelf, parentId: issue.Id);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Empty(attention.Reviews);
+        Assert.Equal(0, attention.InReviewWithoutPullRequest);
+    }
+
+    [Fact]
     public async Task Attention_LeavesOutATaskWaitingOnItsStorysPullRequest_FromInReviewWithoutPullRequest()
     {
         var h = await NewAsync();
@@ -3960,6 +3977,80 @@ public class AttentionControllerTests : IDisposable
         var issue = await bare.FileAsync("story", "done and human", bare.Done);
         await SetHumanWorkAsync(bare, issue, true);
         Assert.Empty(Value(await bare.Attention.GetAttention(default)).HumanWork!);
+    }
+
+    [Fact]
+    public async Task HumanWork_LeavesOutATicketWaitingOnAnOpenOne_UntilTheBlockerIsDone()
+    {
+        var h = await NewAsync();
+        var ticket = await h.FileAsync("story", "a person's", h.Todo);
+        var blocker = await h.FileAsync("task", "blocks it", h.Todo);
+        await SetHumanWorkAsync(h, ticket, true);
+        await h.DependsAsync(ticket, blocker);
+
+        Assert.Empty(Value(await h.Attention.GetAttention(default)).HumanWork!);
+
+        blocker.StatusId = h.Done;
+        await h.Db.SaveChangesAsync();
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+        Assert.Equal([Key(ticket)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task HumanWork_LeavesOutATicketWithAStartDateAhead_UntilTimePassesIt()
+    {
+        var h = await NewAsync();
+        var ticket = await h.FileAsync("story", "a person's", h.Todo);
+        await SetHumanWorkAsync(h, ticket, true);
+        ticket.ReadyAt = h.Time.GetUtcNow().AddDays(1);
+        await h.Db.SaveChangesAsync();
+
+        Assert.Empty(Value(await h.Attention.GetAttention(default)).HumanWork!);
+
+        h.Time.Advance(TimeSpan.FromDays(1));
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+        Assert.Equal([Key(ticket)], rows.Select(r => r.Key));
+    }
+
+    [Fact]
+    public async Task HumanWork_LeavesOutAChildOfABlockedHumanParent()
+    {
+        var h = await NewAsync();
+        var parent = await h.FileAsync("epic", "a person's epic", h.Todo, rank: 1024);
+        var child = await h.FileAsync("story", "inherits it", h.Todo, rank: 2048, parentId: parent.Id);
+        var blocker = await h.FileAsync("task", "blocks the parent", h.Todo);
+        await SetHumanWorkAsync(h, parent, true);
+        await h.DependsAsync(parent, blocker);
+
+        Assert.Empty(Value(await h.Attention.GetAttention(default)).HumanWork!);
+
+        blocker.StatusId = h.Done;
+        await h.Db.SaveChangesAsync();
+
+        var rows = Value(await h.Attention.GetAttention(default)).HumanWork!;
+        Assert.Equal(
+            new[] { Key(parent), Key(child) }.OrderBy(k => k, StringComparer.Ordinal),
+            rows.Select(r => r.Key).OrderBy(k => k, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task HumanWork_AReadyTicket_KeepsItsNote()
+    {
+        var h = await NewAsync();
+        var ticket = await h.FileAsync("story", "a person's", h.Todo);
+        await SetHumanWorkAsync(h, ticket, true);
+        ticket.HumanNoteDo = "call the vendor";
+        ticket.HumanNoteMinutes = 15;
+        ticket.HumanNoteWith = "the invoice";
+        await h.Db.SaveChangesAsync();
+
+        var row = Assert.Single(Value(await h.Attention.GetAttention(default)).HumanWork!);
+        Assert.Equal(Key(ticket), row.Key);
+        Assert.Equal("call the vendor", row.Note!.Do);
+        Assert.Equal(15, row.Note.Minutes);
+        Assert.Equal("the invoice", row.Note.With);
     }
 
     // ---- The goose: findings and whether it has stopped ----

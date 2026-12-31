@@ -1885,6 +1885,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<long?>("AnswersId")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("AskedAgainId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Author")
                         .IsRequired()
                         .HasMaxLength(240)
@@ -1963,6 +1966,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AnswersId");
+
+                    b.HasIndex("AskedAgainId")
+                        .HasFilter("\"AskedAgainId\" IS NOT NULL")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("IssueId", "CreatedAt");
 
@@ -7081,6 +7088,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasForeignKey("AnswersId")
                         .OnDelete(DeleteBehavior.NoAction);
 
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchComment", "AskedAgain")
+                        .WithMany()
+                        .HasForeignKey("AskedAgainId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "Issue")
                         .WithMany("Comments")
                         .HasForeignKey("IssueId")
@@ -7088,6 +7100,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired();
 
                     b.Navigation("Answers");
+
+                    b.Navigation("AskedAgain");
 
                     b.Navigation("Issue");
                 });
