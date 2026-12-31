@@ -24,6 +24,8 @@ deploy, backup and log pipeline. What it does is in
     --project ./src/Hatch.Api/Hatch.Api.csproj -o Modules/Hatch/Migrations
   ```
 
+  Its `.Designer.cs` comes out with no model, and `migrations remove` refuses:
+  see [`docs/migrations.md`](../../../docs/migrations.md#the-designer-file-holds-no-model).
   Startup migrates every registered `IModuleContext` automatically.
 - **Controllers** are found anywhere in the assembly by `AddControllers`. Each
   one in Hatch carries [`RequireRole`](../Common/RequireRoleAttribute.cs), and
