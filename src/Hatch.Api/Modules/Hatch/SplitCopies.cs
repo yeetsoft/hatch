@@ -60,11 +60,9 @@ internal static class SplitCopies
         copy.Category = original.Category;
 
         // Read by the issue's id, never through a navigation: the caller may
-        // not have loaded them. The scope filter on issues reaches these rows
-        // through their required issue; the caller has already read the
-        // original, so what it may see is settled and the filter is let go.
+        // not have loaded them. The scope filter stays on: it lets these rows
+        // through for whoever can see the original.
         var omissions = await db.RunnerOmissions
-            .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(o => o.IssueId == original.Id)
             .ToListAsync(ct);
@@ -84,7 +82,6 @@ internal static class SplitCopies
 
         // What it serves.
         var links = await db.CapabilityLinks
-            .IgnoreQueryFilters()
             .AsNoTracking()
             .Where(l => l.IssueId == original.Id)
             .ToListAsync(ct);

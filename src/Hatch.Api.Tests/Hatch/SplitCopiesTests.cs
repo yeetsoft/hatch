@@ -147,6 +147,8 @@ public class SplitCopiesTests
     public async Task Omissions_AndCapabilityLinks_ArriveOneRowEach_WithWhoAndWhen_AndSaveNothing()
     {
         using var db = NewContext();
+        // The rows are read through the scope filter, which joins to the issue's project.
+        db.Projects.Add(new EfHatchProject { Id = 1, Key = "AB", Name = "a board", CreatedAt = Then });
         var original = Bare();
         var other = Bare();
         db.Issues.AddRange(original, other);
