@@ -317,9 +317,13 @@ export const matchesFilter = (
   return (
     filter.types.includes(card.type) &&
     (!filter.needsPerson ||
-      group.some(
-        (c) => c.humanWork === 'human' || c.openQuestions > 0 || (rows !== null && needsPerson(rows.get(c.key), c)),
-      )) &&
+      // Nobody is waited on for a parked ticket, on its own card or a dot on it.
+      (!card.parked &&
+        group.some(
+          (c) =>
+            !c.parked &&
+            (c.humanWork === 'human' || c.openQuestions > 0 || (rows !== null && needsPerson(rows.get(c.key), c))),
+        ))) &&
     group.some((c) => matchesAssignee(c, filter.assignee)) &&
     group.some((c) => matchesFiledBy(c, filter.filedBy)) &&
     (filter.project === '' || card.projectKey === filter.project) &&

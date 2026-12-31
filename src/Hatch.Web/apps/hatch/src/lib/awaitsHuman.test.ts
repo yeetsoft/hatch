@@ -246,3 +246,21 @@ describe('aboveHumanWork', () => {
     }
   });
 });
+
+describe('parked human work', () => {
+  const parked = { pause: 'own', from: null, since: '2026-01-01T00:00:00Z', by: null } as const;
+  const epic = card('AER-1', DOING, null);
+  const story = { ...card('AER-2', TODO, 'AER-1', 'human'), parked };
+  const task = card('AER-3', TODO, 'AER-2', 'human');
+
+  it('marks nothing and is never named below', () => {
+    expect([...awaitingHuman([epic, story], statuses)]).toEqual([]);
+    expect(humanWorkBeneath([epic, story], statuses, 'AER-1')).toEqual([]);
+    expect([...aboveHumanWork([epic, story], statuses)]).toEqual([]);
+  });
+
+  it('is still walked through to work that is not parked', () => {
+    expect([...awaitingHuman([epic, story, task], statuses)]).toEqual(['AER-1']);
+    expect(humanWorkBeneath([epic, story, task], statuses, 'AER-1')).toEqual([task]);
+  });
+});

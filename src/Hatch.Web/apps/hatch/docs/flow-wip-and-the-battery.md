@@ -77,7 +77,8 @@ which slice or epic is full and at what count:
 A project can hold its own stories and bugs back too, by how many decisions it
 owes. Give it a decisions limit and, while it owes that many - questions waiting
 on an answer, and pull requests waiting on an approver, none of them on a
-[parked](questions-and-decisions#parked-tickets) ticket - a story or a bug of it
+[parked](questions-and-decisions#parked-tickets) ticket, which waits in the
+board's [Parking Lot](the-board-and-its-columns#the-parking-lot) - a story or a bug of it
 cannot enter the section, from a move, a patch, a bulk edit or a filing. The
 sentence names the keys to deal with first, up to five:
 

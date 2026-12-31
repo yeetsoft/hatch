@@ -1,0 +1,323 @@
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Tests.Hatch;
+using Hatch.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Xunit.Abstractions;
+
+namespace Hatch.Api.Tests.E2e;
+
+/// <summary>
+/// HA-4122's acceptance, rendered: the Parking Lot closed and open at 1440 by 900, its cells under
+/// their columns, a card that does not drag, Back and a fresh open, the filter, the console bringing up
+/// a card past the lane's cut, a ticket paused from its peek and moved from it, and a close that lists a
+/// parked child with the lot closed. On a phone the stacked board is as it was.
+/// </summary>
+public class BoardParkingLotTests(ITestOutputHelper output)
+{
+    private const int CaseBudgetSeconds = 90;
+
+    private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+
+    /// <summary>One more than the page loads for a column, so the last parked in Draft is past the cut.</summary>
+    private const int ParkedDrafts = 31;
+
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    private const string Strip = ".hatch-lot-head";
+
+    private sealed record Seeded(
+        string Working, string InToDo, string InBacklog, string Parent, string Child, string LastDraft, int ToDoTrack);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheLot_ClosedAndOpen_AtTheDesktopProfile() =>
+        RunAsync("BoardParkingLotOpen", null, async (harness, deadline, baseUrl, seeded) =>
+        {
+            var page = harness.Page!;
+            var strip = page.Locator(Strip);
+            var toDo = page.Locator(E2eHarness.Column).Nth(seeded.ToDoTrack);
+
+            // Closed: parked cards are out of their columns, and the strip says how many and where.
+            await deadline.BoundAsync("waiting for the count", () => Said(strip.Locator(".hatch-lot-count"), "34 parked"));
+            await deadline.BoundAsync("reading where", () => Said(strip.Locator(".hatch-lot-where"), "Draft 31 · Backlog 1 · To Do 2"));
+            await deadline.BoundAsync("reading aria-expanded", () => Attribute(strip, "aria-expanded", "false"));
+            await deadline.BoundAsync("waiting for To Do's count", () => Said(toDo.Locator(".hatch-column-count"), "1"));
+            Assert.Equal(0, await page.Locator(Card(seeded.InToDo)).CountAsync());
+            Assert.Equal(0, await page.Locator(".hatch-lot-cell").CountAsync());
+
+            var bar = await Box(deadline, strip);
+            Assert.True(bar.Y + bar.Height <= 900, $"the strip ends at {bar.Y + bar.Height}px");
+            var scrolls = await deadline.BoundAsync("measuring the page", () =>
+                page.EvaluateAsync<double>("() => document.documentElement.scrollHeight - window.innerHeight"));
+            Assert.True(scrolls <= 0, $"the page scrolls by {scrolls}px");
+            await Shots(harness, deadline, "closed");
+
+            // Enter opens it: a cell under each column but Done, as wide as its column, two fifths of the height.
+            await deadline.BoundAsync("focusing the strip", () => strip.FocusAsync());
+            await harness.PressKeyAsync(deadline, "Enter");
+            await deadline.BoundAsync("waiting for it to open", () => Attribute(strip, "aria-expanded", "true"));
+            var cells = page.Locator(".hatch-lot-cell");
+            await deadline.BoundAsync("waiting for the cells", () => Count(cells, 6));
+            var draft = cells.Nth(0);
+            await deadline.BoundAsync("waiting for Draft's cards", () => Count(draft.Locator(".hatch-card"), 30));
+            await deadline.BoundAsync("reading Show all", () => Said(draft.Locator(".hatch-column-showall"), $"Show all {ParkedDrafts}"));
+            Assert.True(await draft.EvaluateAsync<bool>("cell => cell.scrollHeight > cell.clientHeight && getComputedStyle(cell).overflowY === 'auto'"));
+
+            for (var i = 0; i < 6; i++)
+            {
+                var column = await Box(deadline, page.Locator(E2eHarness.Column).Nth(i));
+                var cell = await Box(deadline, cells.Nth(i));
+                Assert.True(Math.Abs(column.X - cell.X) < 1 && Math.Abs(column.Width - cell.Width) < 1, $"cell {i} is not under its column");
+                Assert.True(Math.Abs(cell.Height / column.Height - 2.0 / 3.0) < 0.05, $"cell {i} is {cell.Height} under {column.Height}");
+            }
+
+            var parked = page.Locator($".hatch-lot-cell {Card(seeded.InToDo)}");
+            await deadline.BoundAsync("waiting for the parked card", () => parked.WaitForAsync());
+            Assert.Equal("1", await parked.EvaluateAsync<string>("card => getComputedStyle(card).opacity"));
+            await Shots(harness, deadline, "open");
+
+            // A parked card is not dragged: hauled onto a column, it stays where it is.
+            var from = await Box(deadline, parked);
+            var onto = await Box(deadline, page.Locator(E2eHarness.Column).Nth(seeded.ToDoTrack + 1));
+            await page.Mouse.MoveAsync(from.X + from.Width / 2, from.Y + from.Height / 2);
+            await page.Mouse.DownAsync();
+            await page.Mouse.MoveAsync(onto.X + onto.Width / 2, onto.Y + onto.Height / 2, new() { Steps = 12 });
+            // Pause: a drag that did lift would draw its preview by now, and nothing appears to wait on.
+            await Task.Delay(300);
+            Assert.Equal(0, await page.Locator(".hatch-card-preview").CountAsync());
+            await page.Mouse.UpAsync();
+
+            // Space closes it and a press opens it. The drop above may have opened the card's peek.
+            await harness.PressKeyAsync(deadline, "Escape");
+            await deadline.BoundAsync("focusing the strip", () => strip.FocusAsync());
+            await harness.PressKeyAsync(deadline, "Space");
+            await deadline.BoundAsync("waiting for it to close", () => Attribute(strip, "aria-expanded", "false"));
+            await deadline.BoundAsync("pressing the strip", () => strip.ClickAsync());
+            await deadline.BoundAsync("waiting for it to open", () => Attribute(strip, "aria-expanded", "true"));
+
+            // Open through Back.
+            await deadline.BoundAsync("peeking a parked card", () => parked.ClickAsync());
+            await deadline.BoundAsync("opening the issue", () => page.GetByRole(AriaRole.Link, new() { Name = "Open the issue" }).ClickAsync());
+            await harness.WaitForAddressAsync(deadline, $"**/issues/{seeded.InToDo}");
+            await deadline.BoundAsync("going Back", () => page.GoBackAsync());
+            await deadline.BoundAsync("waiting for the lot, open", () => Attribute(strip, "aria-expanded", "true"));
+
+            // A fresh open starts closed: by way of another page, since going to the same address is a reload.
+            await harness.GoToAsync(deadline, "/plan");
+            await harness.GoToAsync(deadline, "/");
+            await deadline.BoundAsync("waiting for the lot, closed", () => Attribute(strip, "aria-expanded", "false"));
+        });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheLot_IsFoundMovedAndClosedUnder_AtTheDesktopProfile() =>
+        RunAsync("BoardParkingLotActs", null, async (harness, deadline, baseUrl, seeded) =>
+        {
+            var page = harness.Page!;
+            var strip = page.Locator(Strip);
+            var count = strip.Locator(".hatch-lot-count");
+            var toDo = page.Locator(E2eHarness.Column).Nth(seeded.ToDoTrack);
+            await deadline.BoundAsync("waiting for the count", () => Said(count, "34 parked"));
+
+            // The strip follows the filter.
+            await harness.SearchBoardAsync(deadline, "waiting in backlog");
+            await deadline.BoundAsync("waiting for one match", () => Said(count, "1 parked"));
+            await harness.SearchBoardAsync(deadline, "nothing says this");
+            await deadline.BoundAsync("waiting for no match", () => Said(count, "none match the filter"));
+            await harness.SearchBoardAsync(deadline, "");
+            await deadline.BoundAsync("waiting for the count", () => Said(count, "34 parked"));
+
+            // The console opens the lot and rings a card past the cut. The search box still has the keys.
+            await deadline.BoundAsync("leaving the search box", () => page.EvaluateAsync("() => document.activeElement.blur()"));
+            await harness.PressKeyAsync(deadline, "/");
+            await harness.FillAsync(deadline, ".hatch-omni-input", seeded.LastDraft);
+            await harness.PressKeyAsync(deadline, "Enter");
+            await deadline.BoundAsync("waiting for the lot to open", () => Attribute(strip, "aria-expanded", "true"));
+            var found = page.Locator($".hatch-lot-cell {Card(seeded.LastDraft)}.found");
+            await deadline.BoundAsync("waiting for the ring", () => found.WaitForAsync());
+            await deadline.BoundAsync("waiting for the peek", () => page.Locator(".hatch-peek").WaitForAsync());
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "found")}");
+            await harness.PressKeyAsync(deadline, "Escape");
+            await deadline.BoundAsync("closing the lot", () => strip.ClickAsync());
+            await deadline.BoundAsync("waiting for it to close", () => Attribute(strip, "aria-expanded", "false"));
+
+            // Paused from its open peek with the lot closed, a ticket can still be moved from that peek.
+            await deadline.BoundAsync("peeking the working card", () => toDo.Locator(Card(seeded.Working)).ClickAsync());
+            await deadline.BoundAsync("opening the priority", () => page.Locator(".hatch-peek .hatch-priority-pill-press").ClickAsync());
+            await deadline.BoundAsync("pausing it", () =>
+                page.Locator(".hatch-peek .hatch-priority-step", new() { HasTextString = "Paused" }).ClickAsync());
+            await deadline.BoundAsync("waiting for the count", () => Said(count, "35 parked"));
+            await deadline.BoundAsync("waiting for the card to leave", () => Count(toDo.Locator(Card(seeded.Working)), 0));
+            await deadline.BoundAsync("opening the status", () => page.Locator(".hatch-peek .hatch-status-pill-press").ClickAsync());
+            await deadline.BoundAsync("moving it", () =>
+                page.Locator(".hatch-peek .hatch-status-step", new() { HasTextString = "In Review" }).ClickAsync());
+            await deadline.BoundAsync("waiting for the strip to say where", () =>
+                Assertions.Expect(strip.Locator(".hatch-lot-where")).ToContainTextAsync("In Review 1", new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("waiting for the peek's pill", () =>
+                Assertions.Expect(page.Locator(".hatch-peek .hatch-status-pill-press")).ToContainTextAsync("In Review", new() { Timeout = 20_000 }));
+            await harness.PressKeyAsync(deadline, "Escape");
+
+            // A move to done lists the parked child with the lot closed.
+            await deadline.BoundAsync("peeking the parent", () => page.Locator(Card(seeded.Parent)).ClickAsync());
+            await deadline.BoundAsync("opening the status", () => page.Locator(".hatch-peek .hatch-status-pill-press").ClickAsync());
+            await deadline.BoundAsync("closing it", () =>
+                page.Locator(".hatch-peek .hatch-status-step", new() { HasTextString = "Done" }).ClickAsync());
+            await deadline.BoundAsync("waiting for the parked child in the offer", () =>
+                page.GetByRole(AriaRole.Dialog).Filter(new() { HasTextString = "what is under" })
+                    .GetByText(seeded.Child).First.WaitForAsync());
+            await deadline.BoundAsync("reading aria-expanded", () => Attribute(strip, "aria-expanded", "false"));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "close-offer")}");
+        });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheStackedBoard_IsUnchanged_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        return RunAsync("BoardParkingLotPhone", DeviceProfile.IPhone14Pro, async (harness, deadline, _, seeded) =>
+        {
+            var page = harness.Page!;
+            var card = page.Locator(Card(seeded.InToDo));
+            await deadline.BoundAsync("waiting for the parked card in its column", () =>
+                card.WaitForAsync(new() { State = WaitForSelectorState.Attached }));
+            Assert.Equal(0, await page.Locator(Strip).CountAsync());
+            var asked = await deadline.BoundAsync("reading what was asked", () => page.EvaluateAsync<string[]>(
+                "() => performance.getEntriesByType('resource').map(e => e.name).filter(n => n.includes('/api/board?'))"));
+            Assert.NotEmpty(asked);
+            Assert.DoesNotContain(asked, url => url.Contains("parked="));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone", cssPixels: true)}");
+        });
+    }
+
+    private async Task RunAsync(string name, DeviceProfile? profile, Func<E2eHarness, Deadline, string, Seeded, Task> act)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            Seeded? seeded = null;
+            await deadline.BoundAsync("seeding the board", async () => seeded = await SeedAsync(baseUrl, harness.Services));
+
+            await harness.OpenAsync(deadline, baseUrl, "/", reducedMotion: true);
+            if (profile is null) await harness.SetViewportAsync(deadline, 1440, 900);
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForFirstColumnAsync(deadline);
+
+            await act(harness, deadline, baseUrl, seeded!);
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    private static string Card(string key) => $"[data-issue-key='{key}']";
+
+    private static async Task<LocatorBoundingBoxResult> Box(Deadline deadline, ILocator locator)
+    {
+        var box = await deadline.BoundAsync("measuring", () => locator.BoundingBoxAsync());
+        Assert.NotNull(box);
+        return box!;
+    }
+
+    private static Task Said(ILocator locator, string text) =>
+        Assertions.Expect(locator).ToHaveTextAsync(text, new() { Timeout = 20_000 });
+
+    private static Task Count(ILocator locator, int count) =>
+        Assertions.Expect(locator).ToHaveCountAsync(count, new() { Timeout = 20_000 });
+
+    private static Task Attribute(ILocator locator, string name, string value) =>
+        Assertions.Expect(locator).ToHaveAttributeAsync(name, value, new() { Timeout = 20_000 });
+
+    private async Task Shots(E2eHarness harness, Deadline deadline, string moment)
+    {
+        var page = harness.Page!;
+        foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+        {
+            await deadline.BoundAsync($"emulating {scheme}", () => page.EmulateMediaAsync(new() { ColorScheme = scheme }));
+            // Pause: buttons ease from one look to the other, and a shot taken at once catches them half way.
+            await Task.Delay(500);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"{moment}-{scheme.ToString().ToLowerInvariant()}")}");
+        }
+    }
+
+    /// <summary>
+    /// A working task and a parked one in To Do, a parked one in Backlog, a story in progress with a parked
+    /// task under it in To Do, and <see cref="ParkedDrafts"/> parked tasks in Draft.
+    /// </summary>
+    private static async Task<Seeded> SeedAsync(string baseUrl, IServiceProvider services)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        var project = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("LOT", "LOT"));
+
+        async Task<string> FileAsync(string type, string title, string? parent = null) =>
+            (await PostAsync<IssueCreateRequest, IssueDto>(
+                http, "/api/issues", new(project.Id, type, title, null, parent, null, null))).Key;
+
+        async Task ParkAsync(string key)
+        {
+            using var put = await http.PutAsJsonAsync($"/api/issues/{key}/priority", new { priority = "paused" }, Web);
+            Assert.True(put.IsSuccessStatusCode, $"pausing {key} answered {(int)put.StatusCode}: {await put.Content.ReadAsStringAsync()}");
+        }
+
+        var working = await FileAsync("task", "Being worked");
+        var inToDo = await FileAsync("task", "Waiting in to do");
+        var inBacklog = await FileAsync("task", "Waiting in backlog");
+        var parent = await FileAsync("story", "A story in progress");
+        var child = await FileAsync("task", "Set aside under the story", parent);
+        var drafts = new List<string>();
+        for (var n = 1; n <= ParkedDrafts; n++) drafts.Add(await FileAsync("task", $"Shelved idea {n:00}"));
+
+        var board = await http.GetFromJsonAsync<BoardDto>("/api/board", Web);
+        var columns = board!.Statuses.Where(s => !s.IsDeferred).OrderBy(s => s.SortOrder).ToList();
+        int Id(string column) => columns.Single(s => s.Name == column).Id;
+
+        using (var scope = services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
+            var stands = new List<(string Key, string Column)>
+            {
+                (working, "To Do"), (inToDo, "To Do"), (inBacklog, "Backlog"), (parent, "In Progress"), (child, "To Do"),
+            };
+            stands.AddRange(drafts.Select(key => (key, "Draft")));
+            foreach (var (key, column) in stands)
+            {
+                Assert.True(IssueKey.TryParse(key, out var projectKey, out var number));
+                var issue = await db.Issues.WithKey(projectKey, number).SingleAsync();
+                issue.StatusId = Id(column);
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var key in drafts.Append(inToDo).Append(inBacklog).Append(child)) await ParkAsync(key);
+
+        return new Seeded(working, inToDo, inBacklog, parent, child, drafts[^1], columns.FindIndex(c => c.Name == "To Do"));
+    }
+
+    private static async Task<TResponse> PostAsync<TRequest, TResponse>(HttpClient http, string path, TRequest body)
+    {
+        using var response = await http.PostAsJsonAsync(path, body, Web);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"POST {path} answered {(int)response.StatusCode}: {text}");
+        return JsonSerializer.Deserialize<TResponse>(text, Web)!;
+    }
+}

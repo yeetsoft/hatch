@@ -56,6 +56,9 @@ export interface CardProps {
 interface BoardCardProps {
   /** The console found this one: draw the ring. */
   found?: boolean;
+  /** It is not dragged and nothing is dropped on it: a card in the Parking Lot.
+      A plain link with the same face. */
+  fixed?: boolean;
   /** Absent at phone width (BoardPage's `PhoneColumn`): a tap falls through to
       the `<Link>`'s own navigation, which is AC2's "goes to the issue page" -
       the peek is a desk affordance, a modal over a board still visible behind
@@ -174,6 +177,7 @@ export function BoardCard({
   age = null,
   awaitsHuman = false,
   found = false,
+  fixed = false,
   onPeek,
   depth = 0,
   band = null,
@@ -184,7 +188,10 @@ export function BoardCard({
 }: CardProps & BoardCardProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: card.key,
+    disabled: fixed,
   });
+  // A disabled sortable still hands out a button's role and its drag wording.
+  const lifting = fixed ? null : { ...attributes, ...listeners };
   // Called whether or not there is a band - a hook cannot sit behind one. Only
   // the listeners and the description are conditional, so with flow-viz off
   // nothing is attached. The key is what Callout.Group's onOpenChange reports
@@ -210,7 +217,7 @@ export function BoardCard({
   // After the spreads: dnd-kit's attributes carry an aria-describedby of
   // their own, which a plain prop set earlier would lose to.
   const describedBy =
-    [attributes['aria-describedby'], band ? tip.describedBy : null].filter(Boolean).join(' ') || undefined;
+    [fixed ? null : attributes['aria-describedby'], band ? tip.describedBy : null].filter(Boolean).join(' ') || undefined;
 
   if (stories.length + trimmed === 0) {
     return (
@@ -225,8 +232,7 @@ export function BoardCard({
         style={style}
         onClick={onFaceClick}
         {...(band ? tip.focus : null)}
-        {...attributes}
-        {...listeners}
+        {...lifting}
         aria-describedby={describedBy}
       >
         <CardFace card={card} waiting={waiting} terminal={terminal} project={project} stories={stories} trimmed={trimmed} statuses={statuses} age={age} linkRunner />
@@ -248,8 +254,7 @@ export function BoardCard({
         draggable={false}
         onClick={onFaceClick}
         {...(band ? tip.focus : null)}
-        {...attributes}
-        {...listeners}
+        {...lifting}
         aria-describedby={describedBy}
       >
         <CardFace

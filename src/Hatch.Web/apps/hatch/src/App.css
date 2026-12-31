@@ -911,7 +911,9 @@
   gap: var(--sp-3);
   overflow-x: auto;
   padding-bottom: var(--sp-5);
-  transition: grid-template-columns 150ms ease;
+  transition:
+    grid-template-columns 150ms ease,
+    grid-template-rows 150ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1028,6 +1030,168 @@
 
 .hatch-board--wip > .hatch-column {
   grid-row: 2;
+}
+
+/* ---- The Parking Lot ----
+
+   A lane under the columns, in the board's own grid: the strip that names it in
+   a row of its own, and one cell under each column that is not a done one. The
+   tracks are the same in number closed and open, and each written the same way,
+   so a press slides the rows rather than jumping: the closed lane's row is
+   there, at no height. Every column and cell names its row, since the grid flows
+   by column and would otherwise stack columns into the rows below. */
+.hatch-board--lot {
+  grid-template-rows: minmax(0, 5fr) auto minmax(0, 0fr);
+}
+
+.hatch-board--lot.hatch-board--lot-open {
+  grid-template-rows: minmax(0, 3fr) auto minmax(0, 2fr);
+}
+
+.hatch-board--lot > .hatch-column {
+  grid-row: 1;
+}
+
+.hatch-board--lot > .hatch-lot-head {
+  grid-row: 2;
+}
+
+.hatch-board--lot > .hatch-lot-cells > .hatch-lot-cell {
+  grid-row: 3;
+}
+
+/* With the WIP band's row above the columns, everything sits one row lower. */
+.hatch-board--wip.hatch-board--lot {
+  grid-template-rows: auto minmax(0, 5fr) auto minmax(0, 0fr);
+}
+
+.hatch-board--wip.hatch-board--lot.hatch-board--lot-open {
+  grid-template-rows: auto minmax(0, 3fr) auto minmax(0, 2fr);
+}
+
+.hatch-board--wip.hatch-board--lot > .hatch-column {
+  grid-row: 2;
+}
+
+.hatch-board--wip.hatch-board--lot > .hatch-lot-head {
+  grid-row: 3;
+}
+
+.hatch-board--wip.hatch-board--lot > .hatch-lot-cells > .hatch-lot-cell {
+  grid-row: 4;
+}
+
+.hatch-lot-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--t-label);
+  text-align: left;
+  cursor: pointer;
+  /* Named, or the house button's `transition: all` would slide the margin below
+     for a reader who asked for no motion. */
+  transition:
+    border-color var(--transition),
+    color var(--transition);
+}
+
+.hatch-lot-head:hover {
+  border-color: var(--muted);
+  background: none;
+  color: var(--ink);
+}
+
+/* Closed, the row under the strip has no height, and the gap before it would be
+   left as a second margin under the board. */
+.hatch-board--lot:not(.hatch-board--lot-open) > .hatch-lot-head {
+  margin-bottom: calc(-1 * var(--sp-3));
+}
+
+.hatch-lot-chevron {
+  flex: none;
+  width: 1em;
+  font-size: 1.35em;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.hatch-lot-head > .hatch-lot-name {
+  flex: none;
+  color: var(--ink);
+}
+
+.hatch-lot-head > .hatch-lot-count {
+  flex: none;
+}
+
+.hatch-lot-where {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hatch-lot-note {
+  flex: none;
+  font-size: var(--t-micro);
+}
+
+/* No box of its own: the cells are items of the board's grid. */
+.hatch-lot-cells {
+  display: contents;
+}
+
+/* The diagonal hatch is the WIP report's way of drawing work out of the count,
+   and each cell wears its column's colour more quietly than the column does. */
+.hatch-lot-cell {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px dashed var(--line-strong);
+  border-top: 2px solid color-mix(in srgb, var(--status-color) 60%, var(--line));
+  border-radius: var(--r);
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 9px,
+    color-mix(in srgb, var(--line-strong) 45%, transparent) 9px 10px
+  );
+}
+
+.hatch-lot-cell--empty {
+  border-top-color: var(--line-strong);
+  background: none;
+}
+
+/* The cell scrolls; its cards keep their height. */
+.hatch-lot-cell > * {
+  flex-shrink: 0;
+}
+
+/* In the lot the lane says paused, so a card keeps its full ink. Named per
+   class, to outweigh the fades those classes carry elsewhere. */
+.hatch-lot-cell .hatch-card,
+.hatch-lot-cell .hatch-card.paused,
+.hatch-lot-cell .hatch-card.waiting {
+  opacity: 1;
+}
+
+/* A card here is pressed, not lifted. */
+.hatch-lot-cell .hatch-card,
+.hatch-lot-cell .hatch-card-face {
+  cursor: pointer;
 }
 
 /* The meter across one run of WIP columns - lib/wip.ts's `runs` says which,

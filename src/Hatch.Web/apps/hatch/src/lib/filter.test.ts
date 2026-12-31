@@ -929,3 +929,22 @@ describe('the board filter kept on a history entry', () => {
     expect(readBoardFilterState({ [BOARD_FILTER_STATE]: { waiting: 'yes', blocked: 1 } }).needsPerson).toBe(false);
   });
 });
+
+describe('Needs a person and a parked ticket', () => {
+  const asking = Object.assign({ key: 'AER-1', projectKey: 'AER', type: 'task', title: 'AER-1', parentKey: null, assignee: null, createdBy: 'Britta Perry', humanWork: 'agent', openQuestions: 0 }, { openQuestions: 1, parked: { pause: 'own', from: null, since: '2026-01-01T00:00:00Z', by: null } }) as unknown as IssueCard;
+  const epic = Object.assign({ key: 'AER-2', projectKey: 'AER', type: 'task', title: 'AER-2', parentKey: null, assignee: null, createdBy: 'Britta Perry', humanWork: 'agent', openQuestions: 0 }, { type: 'epic' }) as unknown as IssueCard;
+  const story = Object.assign({ key: 'AER-3', projectKey: 'AER', type: 'task', title: 'AER-3', parentKey: null, assignee: null, createdBy: 'Britta Perry', humanWork: 'agent', openQuestions: 0 }, { type: 'story', parentKey: 'AER-2', openQuestions: 1, parked: { pause: 'own', from: null, since: '2026-01-01T00:00:00Z', by: null } }) as unknown as IssueCard;
+  const parkedEpic = Object.assign({ key: 'AER-4', projectKey: 'AER', type: 'task', title: 'AER-4', parentKey: null, assignee: null, createdBy: 'Britta Perry', humanWork: 'agent', openQuestions: 0 }, { type: 'epic', parked: { pause: 'own', from: null, since: '2026-01-01T00:00:00Z', by: null } }) as unknown as IssueCard;
+  const ownLevel = Object.assign({ key: 'AER-5', projectKey: 'AER', type: 'task', title: 'AER-5', parentKey: null, assignee: null, createdBy: 'Britta Perry', humanWork: 'agent', openQuestions: 0 }, { type: 'story', parentKey: 'AER-4', humanWork: 'human' }) as unknown as IssueCard;
+  const on = { ...DEFAULT_FILTER, needsPerson: true };
+
+  it('never matches a parked card, nor counts a parked dot', () => {
+    expect(filterCards([asking], on)).toEqual([]);
+    expect(filterCards([epic], on, new Map([['AER-2', [story]]]))).toEqual([]);
+    expect(filterCards([parkedEpic], on, new Map([['AER-4', [ownLevel]]]))).toEqual([]);
+  });
+
+  it('leaves a parked card to the other filters', () => {
+    expect(filterCards([asking], { ...DEFAULT_FILTER, query: 'aer-1' })).toEqual([asking]);
+  });
+});

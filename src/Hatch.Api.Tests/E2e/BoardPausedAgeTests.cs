@@ -124,6 +124,7 @@ public class BoardPausedAgeTests(ITestOutputHelper output)
 
             // Paused: the project's issues are set aside, so no chip and nothing in flight.
             await SetLevelAsync(ProjectPriorities.Paused);
+            if (!phone) await FindInTheLotAsync(harness, deadline, card);
             Assert.Equal(1, await page.Locator(card).CountAsync());
             Assert.Equal(0, await page.Locator(".hatch-card-age").CountAsync());
             var during = await TileAsync();
@@ -148,6 +149,16 @@ public class BoardPausedAgeTests(ITestOutputHelper output)
         {
             await harness.DisposeAsync();
         }
+    }
+
+    /// <summary>The card is out of its column with the lot closed; opening the lot draws it.</summary>
+    private static async Task FindInTheLotAsync(E2eHarness harness, Deadline deadline, string card)
+    {
+        var page = harness.Page!;
+        await deadline.BoundAsync("waiting for the strip", () => page.Locator(".hatch-lot-head").WaitForAsync());
+        Assert.Equal(0, await page.Locator(card).CountAsync());
+        await deadline.BoundAsync("opening the lot", () => page.Locator(".hatch-lot-head").ClickAsync());
+        await deadline.BoundAsync("waiting for the parked card", () => page.Locator($".hatch-lot-cell {card}").WaitForAsync());
     }
 
     /// <summary>
@@ -237,6 +248,8 @@ public class BoardPausedAgeTests(ITestOutputHelper output)
             await deadline.BoundAsync("waiting for the chip", () => chip.WaitForAsync(new() { State = WaitForSelectorState.Attached }));
             Assert.Equal("2h", (await chip.InnerTextAsync()).Trim());
             Assert.Equal(Sentence, await chip.GetAttributeAsync("title"));
+            // Side by side, a paused card waits in the Parking Lot rather than its column.
+            if (profile is null) await FindInTheLotAsync(harness, deadline, paused);
             Assert.Equal(1, await page.Locator(paused).CountAsync());
             Assert.Equal(0, await page.Locator($"{paused} .hatch-card-age").CountAsync());
 

@@ -23,6 +23,9 @@ import type { IssueCard, Status } from '../types';
  * runners are waiting on, so it neither marks its ancestors nor is spared the
  * border itself.
  *
+ * A parked human-work card waits on nobody, so it marks nothing and is never
+ * returned below. It is still walked through, as a settled card is.
+ *
  * The walk goes up from each open human card rather than down from each card,
  * so one pass over the list answers for every card on the board. It climbs
  * *through* a settled or a human ancestor without marking it: an epic above a
@@ -43,7 +46,7 @@ export function awaitingHuman(cards: IssueCard[], statuses: Status[]): Set<strin
 
   const awaiting = new Set<string>();
   for (const card of cards) {
-    if (!isHumanWork(card.humanWork) || !open(card)) continue;
+    if (!isHumanWork(card.humanWork) || !open(card) || card.parked) continue;
 
     // Per climb, and seeded with the card itself: parenting refuses a loop,
     // but one that got in some other way must make this return a wrong answer
@@ -105,7 +108,7 @@ export function humanWorkBeneath(cards: IssueCard[], statuses: Status[], key: st
       for (const child of children.get(parentKey) ?? []) {
         if (seen.has(child.key)) continue;
         seen.add(child.key);
-        if (open(child) && isHumanWork(child.humanWork)) found.add(child.key);
+        if (open(child) && isHumanWork(child.humanWork) && !child.parked) found.add(child.key);
         else next.push(child.key);
       }
     }
@@ -142,7 +145,7 @@ export function aboveHumanWork(cards: IssueCard[], statuses: Status[]): Set<stri
 
   const above = new Set<string>();
   for (const card of cards) {
-    if (!isHumanWork(card.humanWork) || !open(card)) continue;
+    if (!isHumanWork(card.humanWork) || !open(card) || card.parked) continue;
 
     const seen = new Set<string>([card.key]);
     let parentKey = card.parentKey;

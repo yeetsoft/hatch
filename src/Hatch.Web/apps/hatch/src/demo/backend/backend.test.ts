@@ -401,9 +401,13 @@ describe('the parked read', () => {
     return res.json();
   }
 
-  it('says nothing is parked on a sample with nothing paused', async () => {
+  /* The sample's own parked tickets: what the tests below add theirs to. */
+  const SAMPLE_PARKED = ['CAFE-22', 'CAFE-23', 'CAFE-24', 'CAFE-32', 'CAFE-38', 'CAFE-41'];
+
+  it('holds a few parked tickets, each saying why, and nothing sent apart unless asked', async () => {
     const board = await read<Board>('/api/board');
-    for (const card of board.issues) expect(card.parked, card.key).toBeNull();
+    expect(board.issues.filter((card) => card.parked != null).map((card) => card.key).sort()).toEqual(SAMPLE_PARKED);
+    expect(board.issues.find((card) => card.key === 'CAFE-24')?.parked).toMatchObject({ pause: 'ancestor', from: 'CAFE-22' });
     expect(board).not.toHaveProperty('parkedCounts');
     expect(board).not.toHaveProperty('parkedCards');
   });
@@ -419,19 +423,24 @@ describe('the parked read', () => {
   });
 
   it('sends parked cards apart, counted by column and project, and cut at columnCards', async () => {
+    const before = await read<Board>('/api/board?parked=cards');
     const first = await file({ type: 'bug', title: 'one', priority: 'paused' });
     await file({ type: 'bug', title: 'two', priority: 'paused' });
+    const inColumn = (board: Board) => board.parkedCounts?.find((entry) => entry.statusId === first.statusId)?.count ?? 0;
+    const cardsInColumn = (board: Board) => (board.parkedCards ?? []).filter((card) => card.statusId === first.statusId);
 
     const counts = await read<Board>('/api/board?parked=counts');
     expect(counts.issues.map((card) => card.key)).not.toContain(first.key);
     expect(counts.issues.every((card) => card.parked == null)).toBe(true);
-    expect(counts.parkedCounts).toEqual([{ statusId: first.statusId, projectKey: first.projectKey, count: 2 }]);
+    expect(inColumn(counts)).toBe(inColumn(before) + 2);
     expect(counts).not.toHaveProperty('parkedCards');
 
     const cards = await read<Board>('/api/board?parked=cards');
-    expect(cards.parkedCards).toHaveLength(2);
-    expect((await read<Board>('/api/board?parked=cards&columnCards=1')).parkedCards).toHaveLength(1);
-    expect((await read<Board>(`/api/board?parked=cards&columnCards=1&fullColumns=${first.statusId}`)).parkedCards).toHaveLength(2);
+    expect(cards.parkedCards).toHaveLength((before.parkedCards?.length ?? 0) + 2);
+    expect(cardsInColumn(await read<Board>('/api/board?parked=cards&columnCards=1'))).toHaveLength(1);
+    expect(cardsInColumn(await read<Board>(`/api/board?parked=cards&columnCards=1&fullColumns=${first.statusId}`))).toHaveLength(
+      inColumn(counts),
+    );
   });
 
   it('answers any other value of parked with a 400 and one sentence', async () => {

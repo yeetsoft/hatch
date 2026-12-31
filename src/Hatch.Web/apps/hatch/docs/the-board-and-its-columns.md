@@ -58,7 +58,8 @@ priority tier (see [Rank and ordering](issues#rank-and-ordering) and
 [Priority](issues#priority)) — and, before that, by the level of the project
 it sits in: an expedited project's cards float above every other project's in
 each column, a low project's sink below every normal project's, and a paused
-project's sink below those. Inside its own priority
+project's sink below those. On a desktop window a paused card leaves its column
+altogether, for [the Parking Lot](#the-parking-lot) under it. Inside its own priority
 the card of the issue that fixes a failing trunk goes first, ahead of rank;
 an expedited card still goes before it, and its priority is not changed or
 shown differently. Once the trunk passes, rank decides again.
@@ -269,6 +270,47 @@ A read that fails keeps the last picture and says it failed and how old the pict
 is; a first read that fails says so and offers to try again. The dialog works out
 nothing itself: every state, order and sentence in it is the board's, from
 [`GET /api/trains`](api-reference).
+
+## The Parking Lot
+
+A paused ticket waits under the board, so the columns hold only work that can
+move. The Parking Lot holds every [parked](questions-and-decisions#parked-tickets)
+ticket: one paused by its own priority, by an ancestor's or by its project's,
+in a column the board draws that is not a done one. Those cards are not drawn in
+their columns, and the column's count and **Show all** number leave them out.
+
+It rests as a strip under the columns that reads **Parking Lot**, how many are
+parked and where: *6 parked*, *Draft 2 · To Do 4*. With nothing parked in the
+tab's scope there is no strip. When no column but a done one holds a ticket,
+the note at its right end reads *Everything in view is parked*.
+
+Press the strip, or focus it and press **Enter** or **Space**, to open it. A
+cell opens under each column but a done one, as wide as that column, and the
+lot takes two fifths of the board's height. Each cell scrolls by itself. A cell
+loads as many cards as a limited column does, and **Show all** loads the rest.
+The lot stays open through the board's own refresh, a reload and **Back**.
+Opening the board afresh starts it closed, and nothing about it is saved.
+
+A ticket goes in when it, or something above it, is set to
+[Paused](issues#priority), and comes out when that is set back. A card in the
+lot is read and opened like any other, but it cannot be dragged, and nothing can
+be dropped there. Its status can still be set from its peek or its page. A story
+that its epic draws as a dot goes where the epic goes.
+
+Nothing in the lot is worked, counted or timed. No runner picks up a parked
+ticket, the column counts leave it out, its card wears no
+[age](#cards-show-their-age), the flow view draws no band or arrow for it, and
+**Needs a person** never matches it.
+
+The strip follows the tab's scope and the board's filters. Its number is the
+number of cards the open lot draws, and under a filter that matches none it reads
+*none match the filter*. Asking [the console](#the-console) for a parked ticket,
+or pressing **Show it on the board** for one in the work queue or the merge
+trains, opens the lot and rings the card. Moving a parent to a done or deferred
+column lists its parked children with the rest, whether the lot is open or not.
+
+A phone's stacked board has no Parking Lot: a parked card stays in its column,
+faded, with a `⏸`.
 
 ## Narrowing the board
 

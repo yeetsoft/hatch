@@ -99,3 +99,24 @@ describe('boardLoader', () => {
     expect(boardLoader(false, new Set([7]))).not.toBe(boardLoader(true, new Set([7])));
   });
 });
+
+describe('boardLoader, asking about parked cards', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('passes the mode to the read, with the queue or without it', async () => {
+    vi.mocked(getBoardTrimmed).mockResolvedValue(board);
+    vi.mocked(getQueue).mockResolvedValue(queue);
+
+    await boardLoader(false, new Set([3]), 'counts')();
+    expect(getBoardTrimmed).toHaveBeenLastCalledWith([3], 'counts');
+
+    await boardLoader(true, new Set([3]), 'cards')();
+    expect(getBoardTrimmed).toHaveBeenLastCalledWith([3], 'cards');
+  });
+
+  it('gives another function for another mode, and the same for the same one', () => {
+    expect(boardLoader(false, new Set(), 'counts')).toBe(boardLoader(false, new Set(), 'counts'));
+    expect(boardLoader(false, new Set(), 'counts')).not.toBe(boardLoader(false, new Set(), 'cards'));
+    expect(boardLoader(false, new Set(), 'counts')).not.toBe(boardLoader(false, new Set()));
+  });
+});

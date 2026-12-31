@@ -1,5 +1,6 @@
 import { useImperativeHandle, useState } from 'react';
 import type { Ref } from 'react';
+import { useParkedCards } from '../lib/useParkedCards';
 import { useQueue } from '../lib/useQueue';
 import { QueueModal } from './QueueModal';
 import type { IssueCard, Runner } from '../types';
@@ -22,6 +23,7 @@ export interface QueueHandle {
  */
 export function QueueControl({
   cards,
+  parkedElsewhere = false,
   runners,
   onTake,
   handle,
@@ -29,6 +31,8 @@ export function QueueControl({
   onOpenTrains,
 }: {
   cards: readonly IssueCard[];
+  /** Some parked tickets are not among `cards`: the rows' are read while the modal is open. */
+  parkedElsewhere?: boolean;
   runners: Runner[] | null;
   onTake: (card: IssueCard) => void;
   /** The console's way in, and the arrival from another page's `>queue`. */
@@ -42,6 +46,7 @@ export function QueueControl({
 }) {
   const { status, queue, acts, error, runner, load, choose } = useQueue();
   const [open, setOpen] = useState(false);
+  const shown = useParkedCards(cards, open && parkedElsewhere ? queue.map((entry) => entry.issue.key) : []);
 
   const openQueue = () => {
     setOpen(true);
@@ -63,7 +68,7 @@ export function QueueControl({
         runners={runners}
         onChoose={choose}
         onRefresh={load}
-        cards={cards}
+        cards={shown}
         onTake={onTake}
         onOpenTrains={onOpenTrains}
       />

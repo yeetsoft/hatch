@@ -320,10 +320,11 @@ export const BOARD_LIMITED_CARDS = 30;
     limited column to its first. The answer carries `terminalCounts`,
     `columnCounts` and `trimmedStories`. `fullColumns` names the columns a
     person pressed "Show all" on, which come whole. */
-export const getBoardTrimmed = (fullColumns: readonly number[] = []) =>
+export const getBoardTrimmed = (fullColumns: readonly number[] = [], parked?: 'counts' | 'cards') =>
   fetchJson<Board>(
     `/api/board?terminalCards=${BOARD_LIMITED_CARDS}&columnCards=${BOARD_LIMITED_CARDS}` +
-      (fullColumns.length > 0 ? `&fullColumns=${fullColumns.join(',')}` : ''),
+      (fullColumns.length > 0 ? `&fullColumns=${fullColumns.join(',')}` : '') +
+      (parked ? `&parked=${parked}` : ''),
   );
 
 // ---- Projects ----
