@@ -144,6 +144,94 @@ public class IssueSplitWriteDatabaseTests
     }
 
     /// <summary>
+    /// HA-4256's own version of the test below: the same eight-done epic, split by a key's own claim rather than a
+    /// person. The original still closes by itself, and the parked half is never offered, before or after the
+    /// question is answered.
+    /// </summary>
+    [SkippableFact]
+    public async Task AKeysSplit_ClosesByItself_AndTheParkedHalfIsNeverOffered()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
+        var w = await World.SeedForClosingAsync();
+        await w.ClaimAsync(w.Epic, "a-session");
+
+        await using (var db = w.Context())
+        {
+            var request = await w.RequestAsync("ignored");
+            var question = await db.Comments.AsNoTracking().SingleAsync(c => c.Kind == EfHatchComment.Question);
+            var split = await w.ControllerForKey(db, "a-session")
+                .PostSplit(w.Epic.Key, request with { Question = null, QuestionId = question.Id }, default);
+            Assert.IsType<CreatedResult>(split.Result);
+        }
+
+        // The session that made the split lets go, the way a real one does once its increment ends.
+        await w.ReleaseClaimAsync(w.Epic);
+
+        await using var read = w.Context();
+        var newEpic = await read.Issues.AsNoTracking().SingleAsync(i => i.Title == "Payments, part 2");
+        Assert.Null(newEpic.PrioritySetBy);
+        var parked = await read.Issues.AsNoTracking()
+            .Where(i => i.Id == newEpic.Id || i.ParentId == newEpic.Id).Select(i => i.Id).ToListAsync();
+        Assert.Equal(3, parked.Count);
+
+        async Task AssertParkedAsync()
+        {
+            foreach (var id in parked)
+            {
+                var row = await w.ScanRowAsync(id);
+                Assert.True(row is { Blocked: not null }, $"a parked ticket is offered ({id})");
+            }
+        }
+
+        await AssertParkedAsync();
+
+        // The closeout: the epic as any epic, with what left named and nothing to press again.
+        var key = IssueKey.Format("AER", (await read.Issues.AsNoTracking().SingleAsync(i => i.Id == w.Epic.Id)).Number);
+        await using (var db = w.Context())
+        {
+            var work = (await w.Work(db).GetWork(key, null, default)).Value!;
+            Assert.Null(work.Blocked);
+            Assert.False(work.Hop);
+            Assert.Equal("review", work.ToStatus!.Name);
+            var split = Assert.Single(work.SplitOff!);
+            Assert.Equal("which processor?", split.Question);
+            Assert.Equal(IssueKey.Format("AER", newEpic.Number), split.NewKey);
+            Assert.Equal([w.Blocked.Key, w.Waiting.Key], split.Moved);
+        }
+
+        // The session's own move to review.
+        await using (var db = w.Context())
+        {
+            var epic = await db.Issues.SingleAsync(i => i.Id == w.Epic.Id);
+            epic.StatusId = (await db.Statuses.SingleAsync(s => s.Name == "review")).Id;
+            await db.SaveChangesAsync();
+        }
+
+        var closing = await w.ScanRowAsync(w.Epic.Id);
+        Assert.Equal((null, HopKinds.Close), (closing!.Blocked, closing.HopKind));
+
+        await using (var db = w.Context())
+        {
+            var hopped = await w.Work(db).HopWork(key, ct: default);
+            Assert.True(hopped.Result is null or OkObjectResult, $"the hop was refused: {(hopped.Result as ObjectResult)?.Value}");
+        }
+
+        var closed = await read.Issues.AsNoTracking().Include(i => i.Status).SingleAsync(i => i.Id == w.Epic.Id);
+        Assert.Equal("done", closed.Status!.Name);
+        await AssertParkedAsync();
+
+        // Answering the question lifts nothing: only a person does.
+        await using (var db = w.Context())
+        {
+            var asked = await db.Comments.AsNoTracking().SingleAsync(c => c.Kind == EfHatchComment.Question && c.AskedAgainId == null);
+            db.Comments.Add(new EfHatchComment { IssueId = newEpic.Id, Author = "Sam", Body = "this one", AnswersId = asked.Id, CreatedAt = Now });
+            await db.SaveChangesAsync();
+        }
+
+        await AssertParkedAsync();
+    }
+
+    /// <summary>
     /// The first of HA-4134's two tests: eight stories done, one blocked and one waiting on it. Once a person splits
     /// them off, the original goes to review and closes by itself, and nothing offers the parked half.
     /// </summary>
@@ -248,6 +336,45 @@ public class IssueSplitWriteDatabaseTests
             return new IssueSplitWriteController(
                 db, actors, claims, new Dispatch(db, actors, claims, time), new RankService(db),
                 new StubCallerIdentity { Local = me }, time);
+        }
+
+        /// <summary>A live claim on <paramref name="issue"/>, held by <paramref name="by"/>.</summary>
+        public async Task ClaimAsync(Seeded issue, string by)
+        {
+            await using var db = Context();
+            var row = await db.Issues.SingleAsync(i => i.Id == issue.Id);
+            row.ClaimToken = Guid.NewGuid();
+            row.ClaimedBy = by;
+            row.ClaimRunner = "runner-1";
+            row.ClaimedAt = Now;
+            row.ClaimHeartbeatAt = Now;
+            await db.SaveChangesAsync();
+        }
+
+        /// <summary>The session lets go, the way a real one does once its own increment ends.</summary>
+        public async Task ReleaseClaimAsync(Seeded issue)
+        {
+            await using var db = Context();
+            var row = await db.Issues.SingleAsync(i => i.Id == issue.Id);
+            row.ClaimToken = null;
+            row.ClaimedBy = null;
+            row.ClaimRunner = null;
+            row.ClaimedAt = null;
+            row.ClaimHeartbeatAt = null;
+            await db.SaveChangesAsync();
+        }
+
+        /// <summary>The board's own write controller, as a key named <paramref name="keyName"/> reaches it.</summary>
+        public IssueSplitWriteController ControllerForKey(HatchContext db, string keyName)
+        {
+            var actors = new StubActorDirectory();
+            var key = actors.AddKey(keyName);
+            actors.Me = key;
+            var claims = TestClaims.With();
+            var time = new FakeTimeProvider(Now);
+            return new IssueSplitWriteController(
+                db, actors, claims, new Dispatch(db, actors, claims, time), new RankService(db),
+                new StubCallerIdentity { Local = key }, time);
         }
 
         public async Task<SplitRequest> RequestAsync(string question)
