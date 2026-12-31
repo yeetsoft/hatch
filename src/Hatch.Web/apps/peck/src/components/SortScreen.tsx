@@ -7,6 +7,7 @@ import { ageWords } from '../lib/ageWords';
 import { givenWords } from '../lib/givenWords';
 import { landedOf, landedWords } from '../lib/landed';
 import { myInbox } from '../lib/inbox';
+import { onceEach } from '../lib/onceEach';
 import { isPlainClick } from '../lib/plainClick';
 import { listPath } from '../lib/route';
 import { sortPlace } from '../lib/sortPlace';
@@ -172,12 +173,14 @@ export function SortScreen({ listKey }: { listKey: string }) {
 
   const send = (change: ChangeInput) => keep.change(change);
 
-  // Already being sent - by the timer below, or by this same call a moment ago - is never sent twice.
-  const flush = (held: Pending): Promise<void> => {
-    if (making.current.has(held.key)) return Promise.resolve();
-    clearHeld(heldStore());
-    return makeInOrder(making.current, held.key, held.changes, send);
-  };
+  // A choice is sent once, whoever asks: the timer below, the next choice, Back to the list, or leaving the screen.
+  // A second ask, even after the send has ended, waits on the first and sends nothing.
+  const [flush] = useState(() =>
+    onceEach((held: Pending) => {
+      clearHeld(heldStore());
+      return makeInOrder(making.current, held.key, held.changes, send);
+    }),
+  );
 
   // A choice nobody took back sends itself once its window is up, so a walk left on this screen still reaches the queue.
   useEffect(() => {
@@ -198,7 +201,7 @@ export function SortScreen({ listKey }: { listKey: string }) {
     () => () => {
       if (pendingRef.current) void flush(pendingRef.current);
     },
-    [],
+    [flush],
   );
 
   const full = state.kind === 'found' ? state.list.full : null;
