@@ -12,6 +12,7 @@
 
 import { UNASSIGNED, assigneeToken, compareAssignees } from './assignee';
 import { toggleChoice } from './checklist';
+import { isReadyHumanWork } from './humanWorkState';
 import { needsPerson } from './queue';
 import { ISSUE_TYPES } from '../types';
 import type { Assignee, IssueCard, IssueType, QueueEntry } from '../types';
@@ -323,7 +324,7 @@ export const matchesFilter = (
         group.some(
           (c) =>
             !c.parked &&
-            (c.humanWork === 'human' || c.openQuestions > 0 || (rows !== null && needsPerson(rows.get(c.key), c))),
+            (isReadyHumanWork(c) || c.openQuestions > 0 || (rows !== null && needsPerson(rows.get(c.key), c))),
         ))) &&
     group.some((c) => matchesAssignee(c, filter.assignee)) &&
     group.some((c) => matchesFiledBy(c, filter.filedBy)) &&

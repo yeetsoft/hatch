@@ -13,9 +13,11 @@
 # true, and no path at all means all three. Only a change that is nothing but web files
 # and docs can turn either off:
 #
-#   - docker=false when every path is a web file or a doc. The runner image is
-#     built from src/Hatch.Cli and src/Hatch.Contracts and nothing under
-#     src/Hatch.Web or docs/ reaches it.
+#   - docker=false when every path is a web file, a doc or one of the .NET-only
+#     paths named in the last case below. The runner image reads src/Hatch.Cli,
+#     src/Hatch.Contracts, containers/hatch-runner and what the Docker jobs name;
+#     nothing under src/Hatch.Web or docs/ reaches it, nor does the API, the
+#     tests, the database image or the scripts.
 #   - dotnet=false when, besides, no path is one the .NET build or a .NET test
 #     reads. Those are listed below, each with what reads it, and
 #     CiScopeTests keeps the list honest: it finds every file those two
@@ -108,6 +110,14 @@ while IFS= read -r path || [ -n "$path" ]; do
 
     # --- Web files and docs nothing .NET reads ------------------------------
     src/Hatch.Web/* | docs/* ) ;;
+
+    # --- Built and tested by .NET, never by the runner image ---------------
+    # The image publishes src/Hatch.Cli and, through it, src/Hatch.Contracts, and
+    # nothing else; CiScopeTests reads the project references and the Dockerfile
+    # to keep that true.
+    src/Hatch.Api/* | src/Hatch.Api.Tests/* | src/Hatch.Cli.Tests/* | containers/hatch-db/* | scripts/*)
+      dotnet=true ;;
+
     */*) dotnet=true; docker=true ;;      # anywhere else but the root
     *.md) ;;                              # a root document: README.md and the like
     *) dotnet=true; docker=true ;;        # any other root file

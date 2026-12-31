@@ -84,6 +84,63 @@ export function blockedReasons(card: HumanWorkSubject): BlockedReason[] {
   return reasons;
 }
 
+/** `AER-1`, `AER-1 and AER-2`, `AER-1, AER-2 and AER-3`. */
+const namedKeys = (keys: string[]) =>
+  keys.length === 1 ? keys[0] : `${keys.slice(0, -1).join(', ')} and ${keys[keys.length - 1]}`;
+
+/** Why blocked work cannot start, as the clauses of one sentence: the order of
+    `blockedReasons`, but naming the tickets where that counts them. A key comes
+    only from `waitsOn` and `waitsOnFrom`, which the server limits to what the
+    reader may see. */
+function blockedClauses(card: Pick<IssueCard, 'humanWorkState' | 'parked'>): string[] {
+  const state = card.humanWorkState;
+  if (!state || state.ready) return [];
+
+  const clauses: string[] = [];
+
+  switch (card.parked?.pause) {
+    case 'own':
+      clauses.push('paused');
+      break;
+    case 'project':
+      clauses.push('its project is paused');
+      break;
+    case 'ancestor':
+      clauses.push(`${card.parked.from ?? 'a ticket'} above this is paused`);
+      break;
+  }
+
+  const starts = parseMoment(state.startsAt);
+  if (starts) clauses.push(`starts on ${dayWords(starts)}`);
+
+  if (state.waitsOn.length > 0) {
+    const through = state.waitsOnFrom ? ` through ${state.waitsOnFrom} above this` : '';
+    clauses.push(`waits on ${namedKeys(state.waitsOn)}${through}`);
+  }
+
+  if (state.waitsOnBeyondScope) clauses.push('waits on an issue in a project outside your scope');
+
+  return clauses;
+}
+
+/** The tooltip on a card's human-work mark. Work with no state is done or
+    deferred, and is neither ready nor blocked. */
+export function humanWorkTitle(
+  card: Pick<IssueCard, 'humanWork' | 'humanWorkFrom' | 'humanWorkState' | 'parked'>,
+): string {
+  const inherited = card.humanWorkFrom ? `, inherited from ${card.humanWorkFrom}` : '';
+
+  if (isReadyHumanWork(card)) {
+    return `Human work, ready - a person does this one now, and no runner picks it up${inherited}`;
+  }
+  if (isBlockedHumanWork(card)) {
+    const clauses = blockedClauses(card).join('; ');
+    const why = clauses ? ` - ${clauses}` : '';
+    return `Human work, blocked${why}. No runner picks it up${inherited || '.'}`;
+  }
+  return `Human work - a person does this one, and no runner picks it up${inherited}`;
+}
+
 /** What ready human work says, counting the tickets the issue itself waited on;
     null for anything that is not ready. */
 export function readyReason(issue: Pick<Issue, 'humanWorkState' | 'dependsOnKeys'>): string | null {

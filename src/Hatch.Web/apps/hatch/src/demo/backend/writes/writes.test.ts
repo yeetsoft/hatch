@@ -196,6 +196,37 @@ describe('editing an issue', () => {
   });
 });
 
+describe('a category', () => {
+  it('is set, said in the history once, and left alone when it is the one held', async () => {
+    const before = (await read<Issue>('/api/issues/CAFE-38')).category ?? 'none';
+    const next = before === 'bug' ? 'feature' : 'bug';
+    expect((await made<Issue>('PATCH', '/api/issues/CAFE-38', { category: next })).category).toBe(next);
+    expect((await read<IssueCard[]>('/api/issues')).find((card) => card.key === 'CAFE-38')?.category).toBe(next);
+    expect((await read<IssueEvent[]>('/api/issues/CAFE-38/events'))[0]).toMatchObject({ kind: 'category_changed', payload: { from: before, to: next } });
+
+    await made('PATCH', '/api/issues/CAFE-38', { category: next });
+    expect((await read<IssueEvent[]>('/api/issues/CAFE-38/events')).filter((e) => e.kind === 'category_changed')).toHaveLength(1);
+    await made('PATCH', '/api/issues/CAFE-38', { title: 'Same category, new title' });
+    expect((await read<Issue>('/api/issues/CAFE-38')).category).toBe(next);
+  });
+
+  it('refuses a name that is not one of the three, in the server\'s words', async () => {
+    expect(await refused('PATCH', '/api/issues/CAFE-38', { category: 'Bug' }, 400)).toBe('"Bug" is not a category - feature, bug or none');
+    expect(await refused('POST', '/api/issues', { projectId: 1, type: 'task', title: 'x', category: 'chore' }, 400)).toBe('"chore" is not a category - feature, bug or none');
+  });
+
+  it('files by the server\'s rule: the one named, else Bug for a bug, else the parent\'s, else none', async () => {
+    await made('PATCH', '/api/issues/CAFE-2', { category: 'feature' });
+    const file = (body: object) => made<Issue>('POST', '/api/issues', { projectId: 1, title: 'x', ...body });
+    expect((await file({ type: 'task' })).category).toBe('none');
+    expect((await file({ type: 'bug' })).category).toBe('bug');
+    expect((await file({ type: 'task', parentKey: 'CAFE-2' })).category).toBe('feature');
+    expect((await file({ type: 'bug', parentKey: 'CAFE-2' })).category).toBe('bug');
+    expect((await file({ type: 'task', parentKey: 'CAFE-2', category: 'none' })).category).toBe('none');
+    expect((await file({ type: 'task', category: 'feature' })).category).toBe('feature');
+  });
+});
+
 describe('commenting', () => {
   it('shows a posted comment on the thread and in the history', async () => {
     const before = await read<Comment[]>('/api/issues/CAFE-6/comments');
