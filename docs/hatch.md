@@ -10131,6 +10131,14 @@ and the queue says "pre-approved on AER-1, not honoured in OPS - its setter has
 no say there, so a person moves it". Runner tags, a dangerous reason, omitted
 runners, the epic's story limit and the local-model level still cross.
 
+**A [work ticket](#issue) is read by its shape, on every pass.** With something
+filed under it — any child, in any column — it is an epic wherever these kinds
+say epic. With nothing under it, it is a story wherever they say story. The
+shape is never stored, so a ticket that gains its first child is run as a parent
+from the next pass. The kinds keep their names, `epic` and `under`, since they
+are stored on events. A playbook row still matches on the ticket's own type,
+`work`.
+
 1. **express** — an issue that is [express](#pre-approval) and stands in a column
    marked [`ExpressSkips`](#status), with no unanswered question, and that is
    not a [stopgap](#stopgap) with no cause issue - that one waits for a
@@ -10164,7 +10172,8 @@ runners, the epic's story limit and the local-model level still cross.
    and none of whose own [dependencies](#dependency) is unmet, which folds the
    pull instead (HA-1017). Out of the column that feeds the implementation
    column (`Columns.SendBack`) it carries a child only when the parent is not a
-   type that runs children (a task under a story, not a story under an epic)
+   type that runs children (a task under a story, not a story under an epic or
+   a work ticket)
    and the child is not over the `BriefLimit` the implementation column's
    playbook would send it back on; either is analysed instead, so the
    sendback hop never carries a pulled child straight back (AR-52). A
@@ -10582,6 +10591,13 @@ re-deriving either here.
 Setting a board up so this whole path runs for one epic, start to finish,
 with nobody pressing anything but the one drag nothing skips, is [its own
 walkthrough](#a-night-mode-board).
+
+**A work ticket with children runs the same way.** It is carried in, carries
+what is under it, waits for its children and closes as an epic does, at any
+depth. Its own sentences are two: *"a work ticket is verified once its children
+are"*, and, on a ticket filed under one that is not running, *"its parent is not
+running, so nothing pulls it in"*. It counts in no WIP slice yet. One with no
+children is moved as a story is.
 
 ### Running a pass
 
@@ -12157,7 +12173,9 @@ epic is never itself the thing being implemented. It names how many of the
 epic's counted children are still open — `{n} of its {m} children {is/are} not
 done`, `its only child is not done` for exactly one, or `nothing is filed under
 it` for none at all — each closing with "an epic is verified once its stories
-are".
+are". A [work ticket](#issue) with children is held by the same rule, and its
+sentences close with "a work ticket is verified once its children are". One
+with no children is held by the generic fold, as a story is.
 
 **An ambition's own pass has its own five sentences, from `FamilyGate.PassFold`.**
 Where fewer epics are open than the ambition's own limit allows, it is clear;
