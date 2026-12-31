@@ -381,7 +381,7 @@ public sealed partial class GhForge(
         var flows = await RunAsync([
             "api", "--paginate", .. hostArgs,
             $"repos/{{owner}}/{{repo}}/actions/runs?head_sha={sha}&per_page=100",
-            "--jq", ".workflow_runs[] | {suite:.check_suite_id,workflow:.workflow_id}",
+            "--jq", ".workflow_runs[] | {suite:.check_suite_id,workflow:.workflow_id,status}",
         ], ct);
         var workflows = flows.Code == 0 ? flows.Out : "";
 
@@ -1111,7 +1111,7 @@ public sealed partial class GhForge(
     /// The verdict over what the three calls printed: one JSON object a line, each
     /// check run <c>{id,name,status,conclusion,url,suite,app,started}</c>, each
     /// status <c>{context,state,url}</c> and each workflow run
-    /// <c>{suite,workflow}</c>.
+    /// <c>{suite,workflow,status}</c>.
     /// </summary>
     /// <remarks>
     /// Only the <c>statuses</c> list counts, and never the endpoint's own
@@ -1126,7 +1126,10 @@ public sealed partial class GhForge(
     /// started again reads passed. A run no workflow claims counts at its app's
     /// newest run of that name. With no workflow runs given - not asked for,
     /// refused, or none on the sha - every failed run counts. A status counts at
-    /// the endpoint's latest per context.
+    /// the endpoint's latest per context. A workflow run that has not completed
+    /// and has no check run in its suite yet - one waiting its turn in a
+    /// concurrency group has started no jobs - counts as queued: the verdict is
+    /// pending, whatever word the forge uses for the wait.
     /// </remarks>
     public static BuildRead Classify(string checkRuns, string statuses, string workflowRuns = "")
     {
@@ -1146,11 +1149,23 @@ public sealed partial class GhForge(
         }
 
         var suites = new Dictionary<long, long>();
+        var unfinished = new HashSet<long>();
         foreach (var line in Lines(workflowRuns))
         {
             using var doc = JsonDocument.Parse(line);
             if (Int(doc.RootElement, "suite") is { } suite && Int(doc.RootElement, "workflow") is { } workflow)
+            {
                 suites[suite] = workflow;
+                if (Text(doc.RootElement, "status") is { } state && state != "completed") unfinished.Add(suite);
+            }
+        }
+
+        // A run waiting its turn has started no jobs, so its suite holds no check
+        // run yet: the sha is still being built.
+        if (unfinished.Any(s => !runs.Any(r => r.Suite == s)))
+        {
+            pending = true;
+            any = true;
         }
 
         // The newest run of each check in each workflow is the one that judges.
