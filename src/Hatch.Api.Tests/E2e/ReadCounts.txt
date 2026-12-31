@@ -50,7 +50,9 @@ ConsoleSlashInEditorTests.cs 1
 ContributionsRunnersWorkTests.cs 1
 DeferredQuestionPageTests.cs 2
 DescriptionDropTests.cs 2
-HolidayLooksTests.cs 5
+HolidayControlTests.cs 1
+HolidayLooksTests.cs 3
+HolidayOtherPictureTests.cs 1
 HolidaysPageTests.cs 14
 IssueLeftWholePageTests.cs 6
 IssueOlderEventsPageTests.cs 4
