@@ -35,7 +35,15 @@ public class BoardParkingLotTests(ITestOutputHelper output)
     private const string FiltersToggle = "button.hatch-board-filters-toggle";
 
     private sealed record Seeded(
-        string Working, string InToDo, string InBacklog, string Parent, string Child, string LastDraft, int ToDoTrack);
+        string Working, string InToDo, string InBacklog, string Parent, string Child, string LastDraft, int ToDoTrack)
+    {
+        /// <summary>Set only where a case asks for a split pair: the story that stayed, and the paused epic that waits.</summary>
+        public string? SplitStayed { get; init; }
+
+        public string? SplitEpic { get; init; }
+    }
+
+    private const string SplitQuestion = "Has the payments provider approved our account?";
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task TheLot_ClosedAndOpen_AtTheDesktopProfile() =>
@@ -333,6 +341,72 @@ public class BoardParkingLotTests(ITestOutputHelper output)
         });
     }
 
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ASplitPair_SaysWhatItWaitsFor_AndWhereTheRestIs_AtTheDesktopProfile() =>
+        RunAsync("BoardParkingLotSplit", null, async (harness, deadline, baseUrl, seeded) =>
+        {
+            var page = harness.Page!;
+            await SplitPagesAsync(harness, deadline, seeded);
+
+            // The peek: the question is one line, and a link to the ticket it is asked on.
+            await harness.GoToAsync(deadline, "/");
+            var strip = page.Locator(Strip);
+            await deadline.BoundAsync("pressing the strip", () => strip.ClickAsync());
+            var card = page.Locator($".hatch-lot-cell {Card(seeded.SplitEpic!)}");
+            await deadline.BoundAsync("waiting for the epic's card", () => card.WaitForAsync());
+            await deadline.BoundAsync("reading its sentence", () => Assertions.Expect(card.Locator(".hatch-card-parked"))
+                .ToHaveAttributeAsync("title", new System.Text.RegularExpressions.Regex($@"\. Waiting for: {System.Text.RegularExpressions.Regex.Escape(SplitQuestion)}$"), new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("peeking it", () => card.ClickAsync());
+            var peekWaits = page.Locator(".hatch-peek .hatch-parked-waits-clamped");
+            await deadline.BoundAsync("reading the peek's question", () => Assertions.Expect(peekWaits).ToHaveTextAsync(SplitQuestion, new() { Timeout = 20_000 }));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "split-peek")}");
+        });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ASplitPair_SaysWhatItWaitsFor_AndWhereTheRestIs_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        return RunAsync("BoardParkingLotSplitPhone", DeviceProfile.IPhone14Pro, async (harness, deadline, _, seeded) =>
+        {
+            await SplitPagesAsync(harness, deadline, seeded);
+            // The epic's page is open: a question as long as a line wraps rather than widening the page.
+            var over = await deadline.BoundAsync("measuring across", () => harness.Page!.EvaluateAsync<double>(
+                "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"));
+            Assert.True(over <= 0, $"the page scrolls sideways by {over}px");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone-split", cssPixels: true)}");
+        });
+    }
+
+    /// <summary>The two pages of a split pair: what stayed says where the rest waits, and the epic says what it was split from and waits for.</summary>
+    private static async Task SplitPagesAsync(E2eHarness harness, Deadline deadline, Seeded seeded)
+    {
+        var page = harness.Page!;
+
+        await harness.GoToAsync(deadline, $"/issues/{seeded.SplitStayed}");
+        var stayed = page.Locator(".hatch-split-lineage");
+        await deadline.BoundAsync("reading where the rest waits", () => Assertions.Expect(stayed).ToHaveTextAsync(
+            new System.Text.RegularExpressions.Regex($@"^Split on \d{{1,2}} \w+\. The rest waits in {seeded.SplitEpic}\.$"), new() { Timeout = 20_000 }));
+        await deadline.BoundAsync("reading its link", () => Assertions.Expect(stayed.Locator("a"))
+            .ToHaveAttributeAsync("href", $"/issues/{seeded.SplitEpic}", new() { Timeout = 20_000 }));
+        Assert.Equal(1, await stayed.CountAsync());
+
+        await deadline.BoundAsync("following it", () => stayed.Locator("a").ClickAsync());
+        await harness.WaitForAddressAsync(deadline, $"**/issues/{seeded.SplitEpic}");
+        var from = page.Locator(".hatch-split-lineage");
+        await deadline.BoundAsync("reading what it was split from", () => Assertions.Expect(from)
+            .ToHaveTextAsync($"Split from {seeded.SplitStayed}.", new() { Timeout = 20_000 }));
+        await deadline.BoundAsync("reading its link", () => Assertions.Expect(from.Locator("a"))
+            .ToHaveAttributeAsync("href", $"/issues/{seeded.SplitStayed}", new() { Timeout = 20_000 }));
+
+        // The parked line carries the whole question, linked to the ticket it is asked on, and is not clamped.
+        var waits = page.Locator(".hatch-parked-line .hatch-parked-waits");
+        await deadline.BoundAsync("reading the page's question", () => Assertions.Expect(waits).ToHaveTextAsync(SplitQuestion, new() { Timeout = 20_000 }));
+        await deadline.BoundAsync("reading its link", () => Assertions.Expect(waits.Locator("a"))
+            .ToHaveAttributeAsync("href", $"/issues/{seeded.SplitEpic}", new() { Timeout = 20_000 }));
+        Assert.Equal(0, await page.Locator(".hatch-parked-waits-clamped").CountAsync());
+    }
+
     // Parked a moment ago by its own pause, so the span is minutes at most. Who set it depends on the key's person.
     private static readonly System.Text.RegularExpressions.Regex MarkWords = new(@"^\s*⏸\s*(<1m|\d+m)\s*$");
     private static readonly System.Text.RegularExpressions.Regex ParkedSentence = new(@"^Parked (just now|\d+ seconds? ago|1 minute ago|\d+ minutes ago)( by .+)?$");
@@ -355,7 +429,7 @@ public class BoardParkingLotTests(ITestOutputHelper output)
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
             Seeded? seeded = null;
-            await deadline.BoundAsync("seeding the board", async () => seeded = await SeedAsync(baseUrl, harness.Services));
+            await deadline.BoundAsync("seeding the board", async () => seeded = await SeedAsync(baseUrl, harness.Services, name.Contains("Split")));
 
             await harness.OpenAsync(deadline, baseUrl, "/", reducedMotion: true);
             if (profile is null) await harness.SetViewportAsync(deadline, 1440, 900);
@@ -424,7 +498,7 @@ public class BoardParkingLotTests(ITestOutputHelper output)
     /// A working task and a parked one in To Do, a parked one in Backlog, a story in progress with a parked
     /// task under it in To Do, and <see cref="ParkedDrafts"/> parked tasks in Draft.
     /// </summary>
-    private static async Task<Seeded> SeedAsync(string baseUrl, IServiceProvider services)
+    private static async Task<Seeded> SeedAsync(string baseUrl, IServiceProvider services, bool split = false)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
         var project = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("LOT", "LOT"));
@@ -471,7 +545,44 @@ public class BoardParkingLotTests(ITestOutputHelper output)
 
         foreach (var key in drafts.Append(inToDo).Append(inBacklog).Append(child)) await ParkAsync(key);
 
-        return new Seeded(working, inToDo, inBacklog, parent, child, drafts[^1], columns.FindIndex(c => c.Name == "To Do"));
+        var seeded = new Seeded(working, inToDo, inBacklog, parent, child, drafts[^1], columns.FindIndex(c => c.Name == "To Do"));
+        if (!split) return seeded;
+
+        // A split, as the split call leaves it: the story stays, a new epic is paused and waits for a question
+        // asked on it, and each carries the `split_off` event naming the other.
+        var stayed = await FileAsync("story", "Takes payments");
+        var epic = await FileAsync("epic", "What waits on the provider");
+        await ParkAsync(epic);
+        using var splitScope = services.CreateScope();
+        var splitDb = splitScope.ServiceProvider.GetRequiredService<HatchContext>();
+        async Task<EfHatchIssue> Row(string key)
+        {
+            Assert.True(IssueKey.TryParse(key, out var projectKey, out var number));
+            return await splitDb.Issues.WithKey(projectKey, number).SingleAsync();
+        }
+
+        var epicRow = await Row(epic);
+        var stayedRow = await Row(stayed);
+        epicRow.StatusId = Id("To Do");
+        stayedRow.StatusId = Id("In Progress");
+        var question = new EfHatchComment { IssueId = epicRow.Id, Author = "nimbus", Body = SplitQuestion, Kind = EfHatchComment.Question, CreatedAt = DateTimeOffset.UtcNow };
+        splitDb.Comments.Add(question);
+        await splitDb.SaveChangesAsync();
+        epicRow.WaitsForQuestionId = question.Id;
+        var now = DateTimeOffset.UtcNow;
+        splitDb.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = stayedRow.Id, Actor = "nimbus", Kind = EfHatchIssueEvent.SplitOff, At = now,
+            Payload = JsonSerializer.Serialize(new { role = "original", from = stayed, to = epic }),
+        });
+        splitDb.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = epicRow.Id, Actor = "nimbus", Kind = EfHatchIssueEvent.SplitOff, At = now,
+            Payload = JsonSerializer.Serialize(new { role = "new", from = stayed, to = epic }),
+        });
+        await splitDb.SaveChangesAsync();
+
+        return seeded with { SplitStayed = stayed, SplitEpic = epic };
     }
 
     private static async Task<TResponse> PostAsync<TRequest, TResponse>(HttpClient http, string path, TRequest body)

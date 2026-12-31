@@ -5711,6 +5711,8 @@ public static class DisclosedValues
     public const string PriorityPassedOver = "priorityPassedOver";
     public const string PullPassedOver = "pullPassedOver";
     public const string Parked = "parked";
+    public const string WaitsFor = "waitsFor";
+    public const string SplitLineage = "splitLineage";
     public const string HumanWorkWaitsOn = "humanWorkWaitsOn";
 }
 

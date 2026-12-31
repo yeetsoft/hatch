@@ -83,4 +83,42 @@ describe('parkedWords', () => {
     expect(hover(200 * DAY)).toBe('Parked 6 months ago');
     expect(mark(200 * DAY)).toBe('200d');
   });
+
+  describe('what it waits for', () => {
+    const Q = 'Has the payments provider approved our account?';
+
+    it('adds the question to the sentence and the line, and keeps the mark as short as it was', () => {
+      const said = words(park({ waitsFor: { issueKey: 'CAFE-40', body: Q } }))!;
+
+      expect(said.mark).toBe('12d');
+      expect(said.hover).toBe(`Parked 12 days ago by Cass Nebula. Waiting for: ${Q}`);
+      expect(said.line).toBe(`Parked 12 days ago by Cass Nebula. Set its priority to bring it back. Waiting for: ${Q}`);
+      expect(said.waits).toEqual({
+        lead: 'Parked 12 days ago by Cass Nebula. Set its priority to bring it back.',
+        label: 'Waiting for:',
+        body: Q,
+        key: 'CAFE-40',
+      });
+    });
+
+    it('says it of a pause above, naming the ticket above as it already did', () => {
+      const said = words(park({ pause: 'ancestor', from: 'CAFE-22', by: null, waitsFor: { issueKey: 'CAFE-22', body: Q } }))!;
+
+      expect(said.mark).toBe('with CAFE-22');
+      expect(said.hover).toBe(`Parked with CAFE-22, 12 days ago. Waiting for: ${Q}`);
+    });
+
+    it('says only that it waits where the reader may not see the ticket the question is on', () => {
+      const said = words(park({ waitsFor: { issueKey: null, body: null } }))!;
+
+      expect(said.hover).toBe('Parked 12 days ago by Cass Nebula. Waiting for a decision on a ticket you cannot see.');
+      expect(said.waits).toMatchObject({ body: null, key: null });
+      expect(JSON.stringify(said)).not.toMatch(/[A-Z]+-\d+/);
+    });
+
+    it('says nothing more where the ticket waits for nothing', () => {
+      expect(words(park({ waitsFor: null }))!.hover).toBe('Parked 12 days ago by Cass Nebula');
+      expect(words(park())!.waits).toBeUndefined();
+    });
+  });
 });

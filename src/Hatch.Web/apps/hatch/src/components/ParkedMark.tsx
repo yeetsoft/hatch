@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { parkedWords } from '../lib/parkedWords';
 import type { IssueCard } from '../types';
 
@@ -16,13 +17,33 @@ export function ParkedMark({ card }: { card: Pick<IssueCard, 'parked' | 'project
   );
 }
 
-/** One line under a title - why the ticket is parked, and what brings it back. Null where it is not. */
-export function ParkedLine({ card }: { card: Pick<IssueCard, 'parked' | 'projectKey'> }) {
+/**
+ * One line under a title - why the ticket is parked, what it waits for, and what brings it back. Null where it
+ * is not parked. The question links to the ticket it is asked on. `clamp` holds the question to one line, for
+ * the peek; the issue page shows it whole.
+ */
+export function ParkedLine({ card, clamp = false }: { card: Pick<IssueCard, 'parked' | 'projectKey'>; clamp?: boolean }) {
   const words = parkedWords(card);
   if (!words) return null;
+
+  const waits = words.waits;
   return (
     <p className="hatch-parked-line">
-      <span aria-hidden="true">⏸</span> {words.line}
+      <span aria-hidden="true">⏸</span> {waits ? waits.lead : words.line}
+      {waits && (
+        <>
+          {' '}
+          {waits.label}
+          {waits.body && (
+            <>
+              {' '}
+              <span className={clamp ? 'hatch-parked-waits hatch-parked-waits-clamped' : 'hatch-parked-waits'}>
+                {waits.key ? <Link to={`/issues/${waits.key}`}>{waits.body}</Link> : waits.body}
+              </span>
+            </>
+          )}
+        </>
+      )}
     </p>
   );
 }

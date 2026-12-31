@@ -403,8 +403,9 @@ low is a `↓` in the row beneath and a grey stripe; paused is a `⏸` there and
 a faded card. A paused card is not in its column at all: it waits in
 [the Parking Lot](the-board-and-its-columns#the-parking-lot), at full ink, where
 its `⏸` carries a few words (`12d`, `with AER-12`, `with its project`). The peek
-and the issue page carry a line under the title saying why it is parked and what
-brings it back. A card at normal in a low project wears the same `↓`, and its
+and the issue page carry a line under the title saying why it is parked, what it
+waits for where a [split](#splitting-an-epic) parked it to wait for a decision,
+and what brings it back. The question is a link to the ticket it is asked on. A card at normal in a low project wears the same `↓`, and its
 hover
 text says the project is low; one at normal in a paused project wears the `⏸`
 the same way. Red on a card means a bug and nothing else, so emergency is
@@ -1252,6 +1253,18 @@ What the split does, in one step or not at all:
 If the board changed since you looked, or two people split the same epic at
 once, the second is refused and asks you to read the plan again. When nothing
 would stay, the epic itself is paused instead and nothing new is made.
+
+### Where the rest of a split is
+
+The issue page of a ticket that was split says so, one line for each split,
+under the title: *Split on 30 December. The rest waits in AER-40*, with AER-40
+a link. The new epic's page says *Split from AER-12*, linked the same way. A
+ticket split a second time gets a second line. The lines come from the ticket's
+history, not from it being parked, so a split ticket keeps them after it closes.
+A ticket that was parked whole, with no new epic, says what it waits for in its
+parked line and has no split line, since there is no other half. A ticket
+paused by hand has neither. Where you may not see the other half, the line says
+*Split from a ticket you cannot see* and shows no key.
 
 ## Import and bulk edit
 

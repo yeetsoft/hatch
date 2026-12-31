@@ -1,7 +1,7 @@
 /* The issue reads: the filtered list, one issue, and what hangs off it. */
 
 import type { Capability, Dream, Issue, IssueEvent, ServedCapability, WorkLog, WorkLogTotals } from '../../../types';
-import { cardsOf, openQuestionsOf, parkedOf } from '../cards';
+import { cardsOf, openQuestionsOf, parkedOf, splitLineageOf } from '../cards';
 import { countOf, holds, isUnder, numbersOf } from '../filters';
 import { humanWorkStateOf } from '../humanWorkState';
 import { badRequest, get, json, notFound, type Route, type RouteContext } from '../router';
@@ -152,6 +152,7 @@ export const routes: Route[] = [
     ...issue,
     parked: parkedOf(ctx.state, issue),
     humanWorkState: humanWorkStateOf(ctx.state, issue),
+    splitLineage: splitLineageOf(ctx.state, issue),
   }))),
   get('/api/issues/:key/questions', forIssue((issue, ctx) =>
     ctx.query.get('open') === 'false'

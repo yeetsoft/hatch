@@ -8,6 +8,8 @@ import { HttpError } from '../../lib/errors';
 import type { Board, Issue, IssueCard, Question } from '../../types';
 import { resolveSample, sample } from '../sample';
 import { installDemoBackend } from './install';
+import { parkedOf, splitLineageOf } from './cards';
+import { createDemoState } from './state';
 import { readPaths } from './clientReads';
 
 const now = new Date('2031-03-14T09:30:00Z');
@@ -153,12 +155,13 @@ describe('the real client, through the backend', () => {
 
   it('reads one issue', async () => {
     const issue = await getIssue('CAFE-1');
-    // The read adds the two fields the sample does not hold: why the ticket is parked, here not at all,
-    // and whether a person's own work is ready, which this is not.
+    // The read adds the three fields the sample does not hold: why the ticket is parked, here not at all,
+    // whether a person's own work is ready, which this is not, and the splits it was part of, none.
     expect(issue).toEqual({
       ...resolved.issues.find((candidate) => candidate.key === 'CAFE-1'),
       parked: null,
       humanWorkState: null,
+      splitLineage: [],
     });
   });
 
@@ -452,5 +455,45 @@ describe('the parked read', () => {
     const res = await fetch('/api/board?parked=all');
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "parked is counts or cards - not 'all'" });
+  });
+});
+
+describe('what a parked ticket waits for, and where a split went', () => {
+  const comment = (id: number, over: Record<string, unknown> = {}) =>
+    ({ id, author: 'Nimbus', body: 'Has the payments provider approved our account?', kind: 'question', answersId: null, ...over }) as never;
+
+  it('reads the open question of the pausing ticket, and nothing where there is none', () => {
+    const state = createDemoState(now);
+    const parked = state.issues.find((issue) => issue.key === 'CAFE-24')!;
+    expect(parkedOf(state, parked)).not.toHaveProperty('waitsFor');
+
+    state.comments['CAFE-22'] = [comment(9001)];
+    expect(parkedOf(state, parked)?.waitsFor).toEqual({ issueKey: 'CAFE-22', body: 'Has the payments provider approved our account?' });
+
+    state.comments['CAFE-22'] = [comment(9001), comment(9002, { kind: 'answer', answersId: 9001 })];
+    expect(parkedOf(state, parked)).not.toHaveProperty('waitsFor');
+  });
+
+  it('reads each split off the ticket\'s own history, and skips a whole park and a move', () => {
+    const state = createDemoState(now);
+    const issue = state.issues[0];
+    const event = (id: number, at: string, role: string, from: string, to: string) =>
+      ({ id, actor: 'Nimbus', kind: 'split_off', payload: { role, from, to }, at }) as never;
+    state.events[issue.key] = [
+      event(2, '2031-03-10T00:00:00Z', 'original', issue.key, 'CAFE-90'),
+      event(3, '2031-03-11T00:00:00Z', 'original', issue.key, issue.key),
+      event(4, '2031-03-12T00:00:00Z', 'moved', 'CAFE-5', 'CAFE-91'),
+      event(1, '2031-03-01T00:00:00Z', 'new', 'CAFE-80', issue.key),
+    ];
+
+    expect(splitLineageOf(state, issue)).toEqual([
+      { kind: 'from', at: '2031-03-01T00:00:00Z', otherKey: 'CAFE-80' },
+      { kind: 'to', at: '2031-03-10T00:00:00Z', otherKey: 'CAFE-90' },
+    ]);
+  });
+
+  it('answers an empty list for an issue that was never split, as the sample has none', async () => {
+    const issue = await read<Issue>('/api/issues/CAFE-1');
+    expect(issue.splitLineage).toEqual([]);
   });
 });
