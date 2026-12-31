@@ -87,7 +87,7 @@ public class TrunkFixCheckboxTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            var (projectId, epic, task) = await deadline.BoundAsync("filing the issues", () => SeedAsync(baseUrl, harness.Services));
+            var (projectId, epic, task, work) = await deadline.BoundAsync("filing the issues", () => SeedAsync(baseUrl, harness.Services));
 
             // 1. No trunk fails: the task's box is disabled and says why; so is the epic's.
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{task}");
@@ -115,6 +115,18 @@ public class TrunkFixCheckboxTests(ITestOutputHelper output)
             Assert.False(failing.GetProperty("disabled").GetBoolean(), $"the box is disabled while a trunk fails: {failing}");
             Assert.False(failing.GetProperty("checked").GetBoolean());
             await harness.ScreenshotAsync(deadline, $"{name}-2-failing");
+
+            // 2b. A work ticket with a child cannot carry the fix, even while a trunk fails.
+            await harness.GoToAsync(deadline, $"/issues/{work}");
+            await harness.WaitForVisibleAsync(deadline, Box);
+            var parentWork = await ReadAsync(harness, deadline);
+            output.WriteLine("work ticket with a child: " + parentWork);
+            Assert.True(parentWork.GetProperty("disabled").GetBoolean(), $"a work ticket with a child has its box enabled: {parentWork}");
+            Assert.Equal($"{work} has children, and no session writes code on it", parentWork.GetProperty("title").GetString());
+            Assert.False(parentWork.GetProperty("overflows").GetBoolean(), $"the status bar overflows: {parentWork}");
+            await harness.ScreenshotAsync(deadline, $"{name}-2b-work-with-child");
+            await harness.GoToAsync(deadline, $"/issues/{task}");
+            await harness.WaitForVisibleAsync(deadline, Box);
 
             // 3. Ticked, with no reload: a marker set on the page's window survives.
             await harness.EvaluateAsync<bool>(deadline, "marking the page", "() => { window.__stays = true; return true; }");
@@ -190,8 +202,8 @@ public class TrunkFixCheckboxTests(ITestOutputHelper output)
             await route.FulfillAsync(new() { Response = real, Body = body.ToJsonString(), ContentType = "application/json" });
         });
 
-    /// <summary>A column so the issues land somewhere, a project, and an epic and a task in it. Returns the project's id and the two keys.</summary>
-    private static async Task<(int ProjectId, string Epic, string Task)> SeedAsync(string baseUrl, IServiceProvider services)
+    /// <summary>A column so the issues land somewhere, a project, and an epic and a task in it. Returns the project's id and the keys.</summary>
+    private static async Task<(int ProjectId, string Epic, string Task, string Work)> SeedAsync(string baseUrl, IServiceProvider services)
     {
         using (var scope = services.CreateScope())
         {
@@ -206,7 +218,11 @@ public class TrunkFixCheckboxTests(ITestOutputHelper output)
             http, "/api/issues", new(project.Id, "epic", "Epic", null, null, null, null));
         var task = await PostAsync<IssueCreateRequest, IssueDto>(
             http, "/api/issues", new(project.Id, "task", "Task", null, null, null, null));
-        return (project.Id, epic.Key, task.Key);
+        var work = await PostAsync<IssueCreateRequest, IssueDto>(
+            http, "/api/issues", new(project.Id, "work", "Work", null, null, null, null));
+        await PostAsync<IssueCreateRequest, IssueDto>(
+            http, "/api/issues", new(project.Id, "task", "Work child", null, work.Key, null, null));
+        return (project.Id, epic.Key, task.Key, work.Key);
     }
 
     /// <summary>Binds a repository to the project and records its trunk as failing the one check, <c>CI</c>.</summary>

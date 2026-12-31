@@ -6674,7 +6674,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |
 | `/issues/{key}/priority` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ priority }` — `"paused"`, `"economy"`, `"low"`, `"normal"`, `"expedited"` or `"emergency"`. Every level but paused floats on the board and is taken first by the dispatcher, most severe first; paused sinks to the bottom and is folded by every dispatch with its own sentence. Setting what it already holds writes nothing; an unknown name is `400` |
-| `/issues/{key}/trunk-fix` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ on }` — `true` names the issue as the fix for every failing trunk of its project, taking the name from any other issue; `false` lets go of every trunk it fixes. `409` with a sentence for an epic, an ambition, an issue in a finished or deferred column, and a project with no failing trunk. Setting what already holds writes nothing |
+| `/issues/{key}/trunk-fix` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ on }` — `true` names the issue as the fix for every failing trunk of its project, taking the name from any other issue; `false` lets go of every trunk it fixes. `409` with a sentence for an epic, an ambition, a work ticket with a child, an issue in a finished or deferred column, and a project with no failing trunk. Setting what already holds writes nothing |
 | `/issues/{key}/expedite` | PUT | **Person only** — plain `[RequireRole(User)]`. Legacy two-level alias for `/priority` above. `{ expedited }` — `true` sets expedited, `false` sets normal. Setting what it already holds writes nothing |
 | `/issues/{key}/pre-approval` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action so it holds with the wall off. `{ level }` — `"none"`, `"express"` or `"preapproved"` — see [Express](#pre-approval). Express needs the same permission a move into the column that feeds implementation needs; preapproved needs an approver. Setting what it already holds writes nothing; an unknown name is `400` |
 | `/issues/{key}/one-pr` | PUT | **Open to a key** — `[RequireRole(User, AcceptKey = true)]`. `{ value }` — `"on"`, `"off"` or `"inherit"` (the project's default) — see [One pull request](#one-pull-request). A story only: anything else is `400` naming its type; an unknown value is `400`. `409` once work under the story has started. Setting what it already holds writes nothing |
@@ -7271,7 +7271,8 @@ this.
 
 An issue is a candidate when all of these hold:
 
-- It is in the project the bug would be filed in, and is a story, a bug or a task.
+- It is in the project the bug would be filed in, and is a story, a bug, a task, or a work ticket with no children (one with a child,
+  visible to the caller or not, is never a candidate).
 - It stands in the review column, or in a code column — board order from where
   code is written up to, not including, review.
 - It is not held, has no person assigned (a key assigned is a runner and does
