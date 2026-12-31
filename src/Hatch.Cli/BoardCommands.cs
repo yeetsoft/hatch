@@ -10,7 +10,11 @@ public sealed class BoardCommands(Cli cli)
     [
         "usage: hatch board",
         "",
-        "  The columns, and how many cards in each.",
+        "  The columns, and how many cards in each. A live column counts without",
+        "  its parked cards (paused by their own level, an ancestor's or their",
+        "  project's); one \"Parking Lot:\" line follows the columns, by column, and",
+        "  is left out when nothing is parked. A done or deferred column keeps its",
+        "  paused cards and its \"(n paused)\" marks.",
         "  Then how full each WIP slice is, where a limit is set.",
     ];
 
@@ -103,10 +107,25 @@ public sealed class BoardCommands(Cli cli)
 
         var levels = await cli.Board.ProjectLevelsAsync(ct);
 
+        // Parked: paused by its own level, an ancestor's, or its project's, and
+        // standing in a live column. A ticket paused twice is counted once.
+        bool Parked(IssueCardDto i) =>
+            i.Priority == PriorityLevels.PausedName
+            || i.ProjectPriority == ProjectPriorities.Paused
+            || levels.GetValueOrDefault(i.ProjectKey) == ProjectPriorities.Paused;
+
+        var lot = new List<(string Name, int Count)>();
+
         foreach (var status in columns)
         {
             var terminal = status.IsDeferred ? " (deferred)" : status.IsTerminal ? " (terminal)" : "";
             var column = board.Issues.Where(i => i.StatusId == status.Id).ToList();
+            if (!status.IsDeferred && !status.IsTerminal)
+            {
+                var parked = column.Count(Parked);
+                if (parked > 0) lot.Add((status.Name, parked));
+                column = column.Where(i => !Parked(i)).ToList();
+            }
 
             // What this command draws is a count, so this is where the levels
             // off normal are marked: how many of the column are going first,
@@ -146,6 +165,11 @@ public sealed class BoardCommands(Cli cli)
             var pausedProjects = inPaused > 0 ? $"  ({inPaused} in paused projects)" : "";
 
             cli.Say.Line($"{status.Name}{terminal}: {column.Count}{emergency}{first}{low}{economy}{aside}{hurriedProjects}{lowProjects}{pausedProjects}{carried}{preapproved}");
+        }
+
+        if (lot.Count > 0)
+        {
+            cli.Say.Line($"Parking Lot: {lot.Sum(l => l.Count)} parked - {string.Join(", ", lot.Select(l => $"{l.Name} {l.Count}"))}");
         }
 
         if (board.Wip is { } wip)

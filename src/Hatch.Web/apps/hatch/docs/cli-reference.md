@@ -519,6 +519,14 @@ advance. A stock board has none of these, so its lines are a name and a number.
 The project counts come from the project list; a Hatch that cannot give it
 prints the line without them.
 
+A live column (neither terminal nor deferred) counts its cards without the
+parked ones, and its other marks count the same cards. A card is parked when it
+is paused by its own level, by an ancestor's, or by its project's; one paused
+twice counts once. One line follows the columns, in board order, naming only the
+columns that have any: `Parking Lot: 6 parked - Draft 2, Breakdown 1, Backlog 2, To Do 1`.
+With nothing parked there is no such line. A done column and a deferred column
+keep their paused cards, so `(n paused)` and `(n in paused projects)` stay on them.
+
 A WIP slice with a limit is one line, `WIP: <load> of <limit> <types> across <columns>`.
 Where the limit is a multiple of runners, or some of the load is claimed and
 only on the way in, a parenthetical follows the types, multiple first -

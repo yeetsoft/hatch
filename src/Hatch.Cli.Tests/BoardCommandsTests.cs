@@ -24,13 +24,14 @@ public sealed class BoardCommandsTests
     private static IssueCardDto Card(
         string key, int statusId, string type = "task", string? readyAt = null, string? dueAt = null,
         bool expedited = false, bool express = false, string? priority = null,
-        string? preApproval = null, string? preApprovalFrom = null, string project = "AER") =>
+        string? preApproval = null, string? preApprovalFrom = null, string project = "AER", string? projectPriority = null) =>
         new(
             key, project, type, $"{key}'s title", statusId, 1000, null, readyAt, dueAt,
             Expedited: expedited, Express: express,
             Priority: priority ?? (expedited ? PriorityLevels.ExpeditedName : PriorityLevels.NormalName),
             PreApproval: preApproval ?? (express ? PreApprovalLevels.ExpressName : PreApprovalLevels.NoneName),
-            PreApprovalFrom: preApprovalFrom);
+            PreApprovalFrom: preApprovalFrom,
+            ProjectPriority: projectPriority ?? ProjectPriorities.Normal);
 
     [Fact]
     public async Task The_board_is_every_column_and_what_is_on_it_with_the_terminal_one_marked()
@@ -1342,9 +1343,36 @@ public sealed class BoardCommandsTests
         Assert.Equal(
             """
             Backlog: 0
-            To Do: 2  (1 paused)
+            To Do: 1
             In Progress: 1
             Done (terminal): 0
+            Parking Lot: 1 parked - To Do 1
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Fact]
+    public async Task The_parking_lot_counts_each_pause_once_in_board_order_and_leaves_empty_columns_out()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/projects", new[] { AProjectAt("OTH", ProjectPriorities.Paused) });
+        h.Wire.Json("GET", "/api/board", ABoard(
+            Card("AER-1", 3, priority: PriorityLevels.PausedName, projectPriority: ProjectPriorities.Paused),
+            Card("AER-2", 3, projectPriority: ProjectPriorities.Paused),
+            Card("OTH-1", 2, project: "OTH"),
+            Card("OTH-2", 2, project: "OTH", priority: PriorityLevels.PausedName),
+            Card("AER-3", 2),
+            Card("AER-4", 4, priority: PriorityLevels.PausedName)));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal(
+            """
+            Backlog: 0
+            To Do: 1
+            In Progress: 0
+            Done (terminal): 1  (1 paused)
+            Parking Lot: 4 parked - To Do 2, In Progress 2
             """.ReplaceLineEndings("\n"),
             h.Said);
     }
@@ -1358,16 +1386,17 @@ public sealed class BoardCommandsTests
         using var h = new CliHarness();
         h.Wire.Json("GET", "/api/projects", new[] { AProjectAt("AER", ProjectPriorities.Expedited), AProjectAt("OTH", ProjectPriorities.Paused) });
         h.Wire.Json("GET", "/api/board", ABoard(
-            Card("AER-1", 2), Card("AER-2", 2), Card("OTH-1", 2, project: "OTH"), Card("AER-3", 3)));
+            Card("AER-1", 2), Card("AER-2", 2), Card("OTH-1", 2, project: "OTH"), Card("AER-3", 3), Card("OTH-2", 4, project: "OTH")));
 
         Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
 
         Assert.Equal(
             """
             Backlog: 0
-            To Do: 3  (2 in expedited projects)  (1 in paused projects)
+            To Do: 2  (2 in expedited projects)
             In Progress: 1  (1 in expedited projects)
-            Done (terminal): 0
+            Done (terminal): 1  (1 in paused projects)
+            Parking Lot: 1 parked - To Do 1
             """.ReplaceLineEndings("\n"),
             h.Said);
     }
@@ -1388,9 +1417,10 @@ public sealed class BoardCommandsTests
         Assert.Equal(
             """
             Backlog: 0
-            To Do: 4  (1 in expedited projects)  (2 in low projects)  (1 in paused projects)
+            To Do: 3  (1 in expedited projects)  (2 in low projects)
             In Progress: 1  (1 in expedited projects)
             Done (terminal): 0
+            Parking Lot: 1 parked - To Do 1
             """.ReplaceLineEndings("\n"),
             h.Said);
     }
