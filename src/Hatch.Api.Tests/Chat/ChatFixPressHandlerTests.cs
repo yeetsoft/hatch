@@ -28,7 +28,7 @@ public class ChatFixPressHandlerTests
 
     /// <summary>A room with two projects and a ticket already filed in HA, its reply the one the buttons are on.</summary>
     private static async Task<World> FiledAsync(
-        string text = "HA bug The page will not load", bool wallOn = false, string? typeEmoji = null,
+        string text = "HA type: bug\nThe page will not load", bool wallOn = false, string? typeEmoji = null,
         Func<string, ChatReactOutcome>? reactScript = null)
     {
         var t = await NewAsync(secondProject: true, typeEmoji: typeEmoji);
@@ -49,6 +49,20 @@ public class ChatFixPressHandlerTests
     private static Task<EfHatchIssue> IssueAsync(World w) => w.T.Db.Issues.AsNoTracking().SingleAsync(i => i.Number >= 1 && i.Title == "The page will not load");
 
     // ---- the type ----
+
+    [Fact]
+    public async Task ATypeButton_OnABugCategoryTicket_KeepsTheCategory_AndTheLineStillNamesIt()
+    {
+        var w = await FiledAsync("HA bug The page will not load");
+        Assert.Equal(("work", Categories.Bug), ((await IssueAsync(w)).Type, (await IssueAsync(w)).Category));
+
+        await w.Press(ChatFixAction.WriteType("story"));
+
+        var issue = await IssueAsync(w);
+        Assert.Equal(("story", Categories.Bug), (issue.Type, issue.Category));
+        Assert.Empty(await w.T.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.CategoryChanged).ToListAsync());
+        Assert.EndsWith("Type: story · Category: bug", w.T.Provider.Sends.Last().Content.Lines[0]);
+    }
 
     [Fact]
     public async Task ATypeButton_SetsTheType_WritesTheEventAsTheLinkedPerson_AndEditsTheReplyInPlace()
@@ -229,7 +243,7 @@ public class ChatFixPressHandlerTests
 
         var edit = w.T.Provider.Sends.Last();
         Assert.Equal("DEMO-1 The page will not load", edit.Content.Title);
-        Assert.Equal("Project: DEMO (DEMO) · Type: bug", edit.Content.Lines[0]);
+        Assert.Equal("Project: DEMO (DEMO) · Type: bug · Category: bug", edit.Content.Lines[0]);
         Assert.Equal($"hatch.fix:project:{w.T.Ha}", edit.Content.Actions!.Last().Id);
     }
 
@@ -367,7 +381,7 @@ public class ChatFixPressHandlerTests
     public async Task APressCannotNameAnotherTicket_ItIsFoundByTheMessageItIsOn()
     {
         var w = await FiledAsync();
-        await w.T.Filer.HandleAsync(w.T.Workspace, Mention("HA bug Second") with { MessageId = "1.6", ThreadId = "1.6" }, default);
+        await w.T.Filer.HandleAsync(w.T.Workspace, Mention("HA type: bug\nSecond") with { MessageId = "1.6", ThreadId = "1.6" }, default);
 
         // The second reply's buttons change the second ticket, and the first reply's the first.
         await w.Press(ChatFixAction.WriteType("task"), message: "ts-thread-2");
@@ -381,7 +395,7 @@ public class ChatFixPressHandlerTests
     private static async Task<World> AskedAsync()
     {
         var t = await NewAsync(secondProject: true);
-        await t.Filer.HandleAsync(t.Workspace, Mention("bug The page will not load\nIt spins."), default);
+        await t.Filer.HandleAsync(t.Workspace, Mention("type: bug\nThe page will not load\nIt spins."), default);
         return Around(t);
     }
 

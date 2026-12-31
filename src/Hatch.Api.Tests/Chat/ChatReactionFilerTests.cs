@@ -19,7 +19,7 @@ public class ChatReactionFilerTests
     public async Task TheReactedMessage_FilesOneTicket_RepliesInItsThread_AndMarksItDone()
     {
         var t = await NewAsync();
-        Message(t, "1.5", "U9", "bug The page will not load\nIt spins.", thread: "1.5");
+        Message(t, "1.5", "U9", "type: bug\nThe page will not load\nIt spins.", thread: "1.5");
 
         await t.Reactions.HandleAsync(t.Workspace, new ChatReactionAdded("U1", Channel, "1.5", "ticket"), default);
 
@@ -59,7 +59,7 @@ public class ChatReactionFilerTests
     {
         var t = await NewAsync();
         // U9 wrote the message; U1, linked to Ada, is the one who reacted.
-        Message(t, "1.5", "U9", "bug The page will not load", thread: "1.5");
+        Message(t, "1.5", "U9", "type: bug\nThe page will not load", thread: "1.5");
 
         await t.Reactions.HandleAsync(t.Workspace, new ChatReactionAdded("U1", Channel, "1.5", "ticket"), default);
 
@@ -71,7 +71,7 @@ public class ChatReactionFilerTests
     public async Task AMessageAlreadyMarkedDone_IsNotFiledAgain_WhoeverReacts_AndHoweverOften()
     {
         var t = await NewAsync();
-        Message(t, "1.5", "U9", "bug The page will not load", thread: "1.5", reactions: [ChatMentionFiler.FiledReaction]);
+        Message(t, "1.5", "U9", "type: bug\nThe page will not load", thread: "1.5", reactions: [ChatMentionFiler.FiledReaction]);
 
         await t.Reactions.HandleAsync(t.Workspace, new ChatReactionAdded("U1", Channel, "1.5", "ticket"), default);
         await t.Reactions.HandleAsync(t.Workspace, new ChatReactionAdded("U2", Channel, "1.5", "ticket"), default);
@@ -187,7 +187,7 @@ public class ChatReactionFilerTests
     public async Task AReactionNamedNeitherTheFilingEmojiNorAType_FilesNothing_EvenIfTheListenerLetItThrough()
     {
         var t = await NewAsync();
-        Message(t, "1.5", "U9", "bug The page will not load", thread: "1.5");
+        Message(t, "1.5", "U9", "type: bug\nThe page will not load", thread: "1.5");
 
         await t.Reactions.HandleAsync(t.Workspace, new ChatReactionAdded("U1", Channel, "1.5", "rocket"), default);
 
