@@ -811,6 +811,14 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
             + $"&originKey={Uri.EscapeDataString(key)}", ct);
 
     /// <summary>
+    /// The bugs of <paramref name="projectId"/> whose title the board's substring search matches
+    /// <paramref name="title"/>, open or closed - the caller compares the whole title, since the search
+    /// itself would also return <c>"{title} 2"</c> for a <paramref name="title"/> of <c>"{title}"</c>.
+    /// </summary>
+    public Task<IReadOnlyList<IssueCardDto>> BugsTitledAsync(int projectId, string title, CancellationToken ct) =>
+        AllIssuesAsync($"/api/issues?projectId={projectId}&type=bug&text={Uri.EscapeDataString(title)}", ct);
+
+    /// <summary>
     /// Records that an issue came from outside - see <see cref="ContributionRequest"/>. A <c>409</c> is not a
     /// fault, the same as <see cref="MergedAsync"/> documents: somebody else holds this pull request, or this
     /// issue holds another, and the caller says so and walks on rather than treating it as a refusal.

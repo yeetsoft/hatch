@@ -334,7 +334,7 @@ public static class Questions
                 c.Issue!.Status!.IsTerminal, c.Issue!.Status!.IsDeferred, c.Issue!.Project!.QuestionClockEasyMinutes,
                 c.Issue!.Project!.QuestionClockHardMinutes, c.Issue!.Project!.QuestionClockLevel,
                 c.Issue!.ProjectId, c.Issue!.Project!.QuestionClockAwayEasyMinutes, c.Issue!.Project!.QuestionClockAwayHardMinutes,
-                c.Issue!.Project!.Priority, c.AskedAgainId, c.Reason))
+                c.Issue!.Project!.Priority, c.AskedAgainId, c.Issue!.Project!.QuestionClockHardLevel, c.Reason))
             .ToListAsync(ct);
 
         if (rows.Count == 0) return [];
@@ -412,7 +412,7 @@ public static class Questions
 
         QuestionSettling.Clock ClockOf(Row r) => QuestionSettling.ClockFor(
             r.ClockEasyMinutes, r.ClockHardMinutes, r.ClockAwayEasyMinutes, r.ClockAwayHardMinutes, r.ClockLevel,
-            awayProjects.Contains(r.ProjectId));
+            r.ClockHardLevel, awayProjects.Contains(r.ProjectId));
 
         // The pause is asked only for the questions that would otherwise settle, once for all of them.
         var parking = await QuestionParking.ReadAsync(
@@ -485,7 +485,8 @@ public static class Questions
         DateTimeOffset CreatedAt, long IssueId, DateTimeOffset? IssueClosedAt, string IssueProjectKey,
         int IssueNumber, string IssueTitle, bool IssueIsTerminal, bool IssueIsDeferred,
         int? ClockEasyMinutes, int? ClockHardMinutes, string? ClockLevel,
-        int ProjectId, int? ClockAwayEasyMinutes, int? ClockAwayHardMinutes, string ProjectPriority, long? AskedAgainId, string? Reason);
+        int ProjectId, int? ClockAwayEasyMinutes, int? ClockAwayHardMinutes, string ProjectPriority, long? AskedAgainId,
+        string? ClockHardLevel, string? Reason);
 }
 
 /// <summary>Where a question stands: nobody has answered it, somebody has, the work went ahead on it and what is left is a look back, or it was set aside and asked again elsewhere.</summary>

@@ -104,6 +104,7 @@ export const project: Project = {
   questionClockEasyMinutes: 60,
   questionClockHardMinutes: 1440,
   questionClockLevel: 'build',
+  questionClockHardLevel: 'build',
   questionClockAwayEasyMinutes: 240,
   questionClockAwayHardMinutes: 4320,
   questionClockBy: 'Ada Quasar',

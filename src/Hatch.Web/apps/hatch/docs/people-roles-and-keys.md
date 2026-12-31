@@ -147,7 +147,7 @@ project rather than globally.
   [`hatch pick`](cli-reference#pick).
 - **The question clock.** Also an owner's alone: how many minutes an easy and a
   hard [question](questions-and-decisions) may wait before the board settles it,
-  and the level it settles to (`build` or `merge`), written with
+  and the level each of the two settles to (`build` or `merge`), written with
   `PUT /api/projects/{id}/question-clock`. Every project starts with nothing set.
   An owner sets it on Manage → Projects under **Edit**, in **Question waits**;
   anyone else reads it there, with no control. A key can never write it, since a

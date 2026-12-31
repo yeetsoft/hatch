@@ -116,7 +116,7 @@ export interface ProjectDraft {
   /** Held as text, so a blank box reads as no limit. Absent reads as blank. */
   decisionsLimit?: string;
   /** How long each kind of question waits, as typed. Absent reads as nothing set. */
-  questionWaits?: { easy: Wait; hard: Wait; awayEasy: Wait; awayHard: Wait; level: QuestionLevel };
+  questionWaits?: { easy: Wait; hard: Wait; awayEasy: Wait; awayHard: Wait; level: QuestionLevel; hardLevel: QuestionLevel };
   /** Held as text, so a blank box reads as no feed. */
   feedFloor: string;
   feedBatchSize: string;
@@ -183,6 +183,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
         easyMinutes: project.questionClockEasyMinutes ?? null,
         hardMinutes: project.questionClockHardMinutes ?? null,
         level: project.questionClockLevel ?? null,
+        hardLevel: project.questionClockHardLevel ?? project.questionClockLevel ?? null,
         awayEasyMinutes: project.questionClockAwayEasyMinutes ?? null,
         awayHardMinutes: project.questionClockAwayHardMinutes ?? null,
       },
@@ -228,6 +229,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
       awayEasy: waitFromMinutes(project.questionClockAwayEasyMinutes, 'hours'),
       awayHard: waitFromMinutes(project.questionClockAwayHardMinutes, 'days'),
       level: project.questionClockLevel ?? 'build',
+      hardLevel: project.questionClockHardLevel ?? project.questionClockLevel ?? 'build',
     },
     feedFloor: project.feedFloor == null ? '' : String(project.feedFloor),
     feedBatchSize: String(project.feedBatchSize ?? 10),
@@ -372,11 +374,11 @@ export function projectDecisionsLimitDiff(draft: ProjectDraft): ProjectDecisions
 
 /** The question waits, or null when they were not changed. Its own route and
     request shape, an object so no change (null) is told from clearing them
-    (all five null). The write is the whole setting, so all four waits and the
-    level are sent every time: leaving the away pair out would clear it. Four
-    blank waits send all five null, whatever the level says: a level with no
+    (every field null). The write is the whole setting, so all four waits and both
+    levels are sent every time: leaving the away pair out would clear it. Four
+    blank waits send everything null, whatever the levels say: a level with no
     wait is no clock, and the server refuses it. Only the away pair set is
-    valid and still sends the level. */
+    valid and still sends the levels. */
 export function projectQuestionClockDiff(draft: ProjectDraft): ProjectQuestionClockWriteRequest | null {
   const waits = draft.questionWaits;
   if (!waits) return null;
@@ -386,12 +388,13 @@ export function projectQuestionClockDiff(draft: ProjectDraft): ProjectQuestionCl
   const awayHardMinutes = minutesFromWait(waits.awayHard);
   const request: ProjectQuestionClockWriteRequest =
     easyMinutes === null && hardMinutes === null && awayEasyMinutes === null && awayHardMinutes === null
-      ? { easyMinutes: null, hardMinutes: null, level: null, awayEasyMinutes: null, awayHardMinutes: null }
-      : { easyMinutes, hardMinutes, level: waits.level, awayEasyMinutes, awayHardMinutes };
+      ? { easyMinutes: null, hardMinutes: null, level: null, hardLevel: null, awayEasyMinutes: null, awayHardMinutes: null }
+      : { easyMinutes, hardMinutes, level: waits.level, hardLevel: waits.hardLevel, awayEasyMinutes, awayHardMinutes };
   const known = draft.known.questionClock ?? { easyMinutes: null, hardMinutes: null, level: null };
   return request.easyMinutes === known.easyMinutes &&
     request.hardMinutes === known.hardMinutes &&
     request.level === known.level &&
+    request.hardLevel === (known.hardLevel ?? null) &&
     request.awayEasyMinutes === (known.awayEasyMinutes ?? null) &&
     request.awayHardMinutes === (known.awayHardMinutes ?? null)
     ? null

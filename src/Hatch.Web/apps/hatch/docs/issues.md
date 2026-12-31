@@ -809,16 +809,40 @@ held up by a person reads so from across the board. The border goes once that wo
 A human card never wears it; a local card may.
 
 On an issue's page, the Progress section (Epics, on an ambition) and each row in it show which way to
-drill while open human work waits beneath. They wear the same purple, and the section's heading says
-"human work below", which shows when the section is folded. A row says "human work" when it is itself
-open human work, and "human work below" when the work is further down, even under a done story.
-Done, deferred and Local work add nothing.
+drill while ready human work waits beneath: work a person can start now. They wear the same purple,
+and the section's heading says "human work ready below", which shows when the section is folded. A row
+says "human work · ready" when it is itself ready, and "human work ready below" when ready work is
+further down, even under a done story. A row that is blocked human work says "human work · blocked" in
+grey, with no purple, and its tooltip says what it waits on; a blocked row with ready work beneath says
+that too, and keeps the purple edge. Blocked, done, deferred and Local work mark nothing above them.
 
-The issue page also lists that work near the top, above the status bar and after any claim or stall panel: each row is the
-issue's key as a link and its title, five at most, and the last line jumps to the Progress section (Epics, on an
-ambition) with the scope kept in the address. It cannot be folded, and draws nothing when no open human work lies below.
+The issue page also lists the nearest ready human work near the top, above the status bar and after any claim or stall
+panel, under "Human work ready below". Each row is the issue's key as a link and its title, five at most, and the last
+line jumps to the Progress section (Epics, on an ambition) with the scope kept in the address. The list holds ready human
+work only: blocked work is passed through to the ready work beneath it. It cannot be folded, and draws nothing when no
+ready human work lies below.
 
-The card's peek lists the nearest open human work beneath it, five at most, with a line for any more; each row opens its issue.
+The card's peek draws the same list, ready human work only; each row opens its issue.
+
+### Ready or Blocked
+
+An open human-work ticket opens on a strip directly above the status bar, after the open questions, the claim, the
+stall panel and the Human work list. It says whether a person can do the work now. It cannot be folded, and it draws
+nothing on a done, deferred, local or agent ticket.
+
+**Ready** is a purple pill, "◆ Ready", beside "A person can do this now. No runner picks it up." Under it, in grey,
+is why: "It waits on no other ticket.", "The ticket it waits on is done." or "All 3 tickets it waits on are done."
+
+**Blocked** is a red pill, "◇ Blocked", with one line for each reason that applies, in this order: paused, a start
+date, the tickets it waits on. Under the line for the tickets, one row for each that the reader can see: its key as a
+link, its type, its title and its column, as the Depends on section draws them. A ticket it waits on that is itself
+ready human work also says "human work · ready". Where it also waits on a ticket outside the reader's scope, a last
+row says "Waits on an issue in a project outside your scope"; where the reader can see none, that sentence is the whole
+reason. A ticket above this one that the reader cannot see is called "a ticket above this", with no key. Where the
+ticket's own dependencies hold it, the first line ends with a **Depends on ↓** link to that section. The strip has no
+button.
+
+The card's peek leads with the same strip, one size down, in the same words and with no Depends on link.
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 

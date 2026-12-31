@@ -77,7 +77,7 @@ public sealed class SecondTrySweepTests : IDisposable
     }
 
     [Fact]
-    public async Task A_project_that_files_no_second_try_tickets_has_no_forge_read()
+    public async Task A_project_that_files_no_second_try_tickets_still_reads_runs_and_posts_no_second_try()
     {
         _h.Wire.Replace("GET", Projects, HttpStatusCode.OK, Json(new[] { Project(filesSecondTries: false) }));
         Forge(Run(1));
@@ -85,8 +85,8 @@ public sealed class SecondTrySweepTests : IDisposable
 
         await SweepAsync();
 
-        Assert.Empty(_h.Forge.FinishedRunReads);
-        Assert.Empty(_h.Forge.RunMarkReads);
+        Assert.Single(_h.Forge.FinishedRunReads);
+        Assert.Single(_h.Forge.RunMarkReads);
         Assert.Empty(Posted());
     }
 
@@ -445,5 +445,266 @@ public sealed class SecondTrySweepTests : IDisposable
         var cases = SecondTrySweep.Cases(["A.B.Case\nfirst", "A.B.Other", "A.B.Case\nsecond"]);
 
         Assert.Equal([new SecondTryCase("A.B.Case", "first"), new SecondTryCase("A.B.Other")], cases);
+    }
+
+    // ---- Nightly run failures ----
+
+    private const string Issues = "/api/issues";
+
+    private readonly List<IssueCardDto> _bugs = [];
+    private int _nextBug = 1;
+
+    /// <summary>
+    /// Wires the board's bug search and filing routes: the search, like the real route, answers every look
+    /// with the whole list and leaves the exact-title match to the caller - filing adds to it.
+    /// </summary>
+    private void SetupNightly()
+    {
+        RefreshBugs();
+        _h.Wire.Serve("POST", Issues, call =>
+        {
+            var request = call.Read<IssueCreateRequest>();
+            var key = $"AER-{_nextBug++}";
+            AddBug(key, request.Title, specification: request.Specification ?? "");
+            return Json(Fixtures.Issue(key, type: request.Type, title: request.Title, statusId: 1, specification: request.Specification ?? ""));
+        });
+    }
+
+    private void RefreshBugs() => _h.Wire.Replace("GET", Issues, HttpStatusCode.OK, Json(_bugs));
+
+    /// <summary>A bug already on the board: findable by its title, and readable for its link.</summary>
+    private void AddBug(
+        string key, string title, DateTimeOffset? closedAt = null, string specification = "",
+        IReadOnlyList<CommentDto>? comments = null)
+    {
+        _bugs.Add(Fixtures.Card(key, "bug", title, statusId: 1) with { ClosedAt = closedAt });
+        _h.Wire.Replace("GET", $"/api/issues/{key}", HttpStatusCode.OK, Json(Fixtures.Issue(key, type: "bug", title: title, specification: specification)));
+        _h.Wire.Replace("GET", $"/api/issues/{key}/comments", HttpStatusCode.OK, Json(comments ?? []));
+        _h.Wire.Replace("POST", $"/api/issues/{key}/comments", HttpStatusCode.OK, Json(Fixtures.Comment()));
+        RefreshBugs();
+    }
+
+    private void NightlyMarks(long id, params string[] messages)
+    {
+        var existing = _h.Forge.RunMarksFor.GetValueOrDefault(id + 1000, new RunMarksAnswer([], null));
+        _h.Forge.RunMarksFor[id + 1000] = existing with { Nightly = messages };
+    }
+
+    private IReadOnlyList<IssueCreateRequest> Filed() => [.. _h.Wire.To("POST", Issues).Select(c => c.Read<IssueCreateRequest>())];
+
+    private IReadOnlyList<CommentCreateRequest> CommentsOn(string key) =>
+        [.. _h.Wire.To("POST", $"/api/issues/{key}/comments").Select(c => c.Read<CommentCreateRequest>())];
+
+    [Fact]
+    public async Task A_failed_nightly_run_files_a_bug_with_the_right_request()
+    {
+        SetupNightly();
+        Forge(Run(7));
+        Marks(7);
+        NightlyMarks(7, "Runner image\nit broke\nline two");
+
+        await SweepAsync();
+
+        var request = Assert.Single(Filed());
+        Assert.Equal(1, request.ProjectId);
+        Assert.Equal("bug", request.Type);
+        Assert.Equal("Nightly run failing: Runner image", request.Title);
+        Assert.Equal(PriorityLevels.NormalName, request.Priority);
+        Assert.Null(request.StatusId);
+        Assert.Null(request.PreApproval);
+        Assert.Equal("Run: https://example.test/repo/actions/runs/7\n\nit broke\nline two", request.Specification);
+        Assert.Contains(_h.Say.Said, l => l == "hatch: AER-1 filed - nightly run Runner image failed");
+    }
+
+    [Fact]
+    public async Task A_second_failed_run_comments_on_the_open_bug_it_already_filed()
+    {
+        SetupNightly();
+        Forge(Run(7));
+        Marks(7);
+        NightlyMarks(7, "Runner image\nfirst failure");
+        await SweepAsync();
+        Assert.Single(Filed());
+
+        Later(SecondTrySweep.Every);
+        Forge(Run(8, age: TimeSpan.FromMinutes(30)));
+        Marks(8);
+        NightlyMarks(8, "Runner image\nsecond failure");
+        await SweepAsync();
+
+        Assert.Single(Filed());
+        var comment = Assert.Single(CommentsOn("AER-1"));
+        Assert.Equal("Run: https://example.test/repo/actions/runs/8\n\nsecond failure", comment.Body);
+        Assert.Contains(_h.Say.Said, l => l == "hatch: AER-1 has another failed run - Runner image");
+    }
+
+    [Fact]
+    public async Task A_run_already_linked_on_the_bugs_Specification_does_nothing()
+    {
+        SetupNightly();
+        AddBug(
+            "AER-9", "Nightly run failing: Runner image",
+            specification: "Run: https://example.test/repo/actions/runs/7\n\nfirst failure");
+        Forge(Run(7));
+        Marks(7);
+        NightlyMarks(7, "Runner image\nfirst failure");
+
+        await SweepAsync();
+
+        Assert.Empty(Filed());
+        Assert.Empty(CommentsOn("AER-9"));
+    }
+
+    [Fact]
+    public async Task A_run_already_linked_in_a_comment_does_nothing()
+    {
+        SetupNightly();
+        AddBug(
+            "AER-9", "Nightly run failing: Runner image",
+            comments: [Fixtures.Comment("Run: https://example.test/repo/actions/runs/7\n\nfirst failure")]);
+        Forge(Run(7));
+        Marks(7);
+        NightlyMarks(7, "Runner image\nfirst failure");
+
+        await SweepAsync();
+
+        Assert.Empty(Filed());
+        Assert.Empty(CommentsOn("AER-9"));
+    }
+
+    [Fact]
+    public async Task A_run_whose_url_is_a_prefix_of_another_runs_url_is_not_held_by_it()
+    {
+        SetupNightly();
+        AddBug(
+            "AER-9", "Nightly run failing: Runner image",
+            specification: "Run: https://example.test/repo/actions/runs/123\n\nolder");
+        Forge(Run(12));
+        Marks(12);
+        NightlyMarks(12, "Runner image\nnew failure");
+
+        await SweepAsync();
+
+        Assert.Empty(Filed());
+        var comment = Assert.Single(CommentsOn("AER-9"));
+        Assert.Equal("Run: https://example.test/repo/actions/runs/12\n\nnew failure", comment.Body);
+    }
+
+    [Fact]
+    public async Task A_run_from_before_the_bugs_close_files_nothing()
+    {
+        SetupNightly();
+        AddBug("AER-9", "Nightly run failing: Runner image", closedAt: _clock.GetUtcNow());
+        Forge(Run(7, age: TimeSpan.FromHours(2)));
+        Marks(7);
+        NightlyMarks(7, "Runner image\nold failure");
+
+        await SweepAsync();
+
+        Assert.Empty(Filed());
+        Assert.Empty(CommentsOn("AER-9"));
+    }
+
+    [Fact]
+    public async Task A_run_after_the_bugs_close_files_a_new_bug()
+    {
+        SetupNightly();
+        AddBug("AER-9", "Nightly run failing: Runner image", closedAt: _clock.GetUtcNow() - TimeSpan.FromHours(3));
+        Forge(Run(7, age: TimeSpan.FromHours(1)));
+        Marks(7);
+        NightlyMarks(7, "Runner image\nnew failure");
+
+        await SweepAsync();
+
+        var request = Assert.Single(Filed());
+        Assert.Equal("Nightly run failing: Runner image", request.Title);
+    }
+
+    [Fact]
+    public async Task A_restarted_sweep_repeats_nothing_for_an_open_or_a_closed_bug_the_board_already_holds()
+    {
+        SetupNightly();
+        AddBug(
+            "AER-9", "Nightly run failing: Runner image",
+            specification: "Run: https://example.test/repo/actions/runs/7\n\nfirst failure");
+        AddBug("AER-10", "Nightly run failing: Disk full", closedAt: _clock.GetUtcNow());
+        Forge(Run(7, age: TimeSpan.FromHours(1)));
+        Marks(7);
+        NightlyMarks(7, "Runner image\nfirst failure", "Disk full\nold");
+
+        var fresh = new SecondTrySweep();
+        await fresh.SweepAsync(Runtime, _complained.Add, default);
+
+        Assert.Empty(Filed());
+        Assert.Empty(CommentsOn("AER-9"));
+        Assert.Empty(CommentsOn("AER-10"));
+    }
+
+    [Fact]
+    public async Task A_project_with_second_tries_off_still_files_a_nightly_bug_and_posts_no_second_try()
+    {
+        SetupNightly();
+        _h.Wire.Replace("GET", Projects, HttpStatusCode.OK, Json(new[] { Project(filesSecondTries: false) }));
+        Forge(Run(7));
+        Marks(7, "A.B.Case");
+        NightlyMarks(7, "Runner image\nfailure");
+
+        await SweepAsync();
+
+        Assert.Empty(Posted());
+        var request = Assert.Single(Filed());
+        Assert.Equal("Nightly run failing: Runner image", request.Title);
+    }
+
+    [Fact]
+    public async Task A_404_on_second_tries_still_files_a_nightly_bug()
+    {
+        SetupNightly();
+        Forge(Run(7));
+        Marks(7, "A.B.Case");
+        NightlyMarks(7, "Runner image\nfailure");
+        _h.Wire.Replace("POST", Route, HttpStatusCode.NotFound, "");
+
+        await SweepAsync();
+
+        var request = Assert.Single(Filed());
+        Assert.Equal("Nightly run failing: Runner image", request.Title);
+        Assert.Single(_h.Say.Complained, l => l.Contains("second try", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_board_error_while_filing_a_nightly_bug_is_one_line_and_the_next_look_files()
+    {
+        SetupNightly();
+        Forge(Run(7));
+        Marks(7);
+        NightlyMarks(7, "Runner image\nfailure");
+        _h.Wire.Replace("GET", Issues, HttpStatusCode.BadRequest, "no");
+
+        await SweepAsync();
+
+        Assert.Empty(Filed());
+        Assert.Single(_complained);
+        Assert.Contains("could not report a failed nightly run", _complained[0], StringComparison.Ordinal);
+
+        RefreshBugs();
+        Later(SecondTrySweep.Every);
+        await SweepAsync();
+
+        var request = Assert.Single(Filed());
+        Assert.Equal("Nightly run failing: Runner image", request.Title);
+    }
+
+    [Fact]
+    public async Task Two_names_in_one_run_file_two_bugs()
+    {
+        SetupNightly();
+        Forge(Run(7));
+        Marks(7);
+        NightlyMarks(7, "Runner image\nfirst", "Disk full\nsecond");
+
+        await SweepAsync();
+
+        Assert.Equal(["Nightly run failing: Runner image", "Nightly run failing: Disk full"], Filed().Select(f => f.Title));
     }
 }
