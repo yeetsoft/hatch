@@ -157,8 +157,7 @@ public sealed class Waiting(
         // A ticket the shared load has not heard of yet, or one left out, is no item.
         var first = Columns.Board(load.Statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList()).FirstOrDefault()?.Id;
         bool LeftOut(long id) =>
-            tree.Effective(id).Level == PriorityLevels.Paused
-            || tree.ProjectLevel(id) == ProjectPriorities.Paused
+            tree.IsPaused(id)
             || (first is { } firstId && tree.TryGetFamily(id, out var family) && family.StatusId == firstId)
             || tree.HumanWorkNames(id).Effective == HumanWorkValues.Local;
 
@@ -217,6 +216,7 @@ public sealed class Waiting(
         // Human work tickets of one project that carry the same Done with words are done in one sitting: one item,
         // before what each holds is counted, so a ticket two of them hold is held once.
         var boardOrder = (read.HumanWork ?? []).Select((h, at) => (h.Key, at)).ToDictionary(h => h.Key, h => h.at, StringComparer.Ordinal);
+        await LeaveOutPausedTimeAsync(tree, items, now, ct);
         items = Grouped(items, boardOrder);
 
         var holders = new Dictionary<long, int>();
@@ -256,6 +256,21 @@ public sealed class Waiting(
             .ToList();
 
         return new WaitingDto(ordered);
+    }
+
+    /// <summary>
+    /// Moves each ticket item's start of waiting forward by the time its ticket was paused since then, so what
+    /// was parked is not counted as waited. One read for the whole list (<see cref="PauseTrail.ForAsync"/>), and
+    /// none where no item is about a ticket.
+    /// </summary>
+    private async Task LeaveOutPausedTimeAsync(PriorityTree tree, List<Item> items, DateTimeOffset now, CancellationToken ct)
+    {
+        var tickets = items.Where(i => i.Id is not null).ToList();
+        if (tickets.Count == 0) return;
+
+        var pauses = await PauseTrail.ForAsync(
+            db, tree, tickets.Select(i => i.Id!.Value).ToList(), ct, tickets.Min(i => i.Since));
+        foreach (var item in tickets) item.Since += pauses.Between(item.Id!.Value, item.Since, now);
     }
 
     /// <summary>

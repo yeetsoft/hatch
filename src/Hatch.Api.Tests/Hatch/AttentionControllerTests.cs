@@ -4199,6 +4199,89 @@ public class AttentionControllerTests : IDisposable
 
     internal static readonly DateTimeOffset Now = new(2026, 9, 9, 12, 0, 0, TimeSpan.Zero);
 
+    // ---- Parked tickets (HA-4128) ----
+
+    [Theory]
+    [InlineData("own")]
+    [InlineData("inherited")]
+    [InlineData("project")]
+    public async Task Attention_NamesNoParkedTicket_AndNamesItAgainWhenItComesBack(string pause)
+    {
+        var h = await NewAsync();
+        var merges = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Statuses.Add(merges);
+        await h.Db.SaveChangesAsync();
+
+        var epic = await h.FileAsync("epic", "the epic", h.InProgress);
+        var asked = await h.FileAsync("task", "asked", h.Todo, parentId: epic.Id);
+        await h.AskAsync(asked, "which?");
+        var reviewed = await h.FileAsync("story", "to review", h.Review, parentId: epic.Id, pullRequestUrl: "https://forge.example/pulls/1");
+        var declared = await h.FileAsync("task", "no code", h.Review, parentId: epic.Id);
+        declared.NoCode = "nothing to change";
+        declared.NoCodeAt = Now;
+        var nowhere = await h.FileAsync("task", "nowhere to look", h.Review, parentId: epic.Id);
+        var approved = await h.FileAsync("story", "approved", merges.Id, parentId: epic.Id, pullRequestUrl: "https://forge.example/pulls/2");
+        var stalled = await h.FileAsync("task", "stalled", h.InProgress, parentId: epic.Id);
+        stalled.StalledAt = Now.AddMinutes(-5);
+        var human = await h.FileAsync("task", "human work", h.Todo, parentId: epic.Id);
+        human.HumanWork = true;
+        // A dead end nothing will ever clear: pre-approved, clean and green, with no pull request recorded.
+        var story = await h.FileAsync("story", "holds the pull request", h.InProgress, parentId: epic.Id, pullRequestUrl: "https://forge.example/pulls/3");
+        var stuck = await h.FileAsync("task", "stuck", h.Review, parentId: story.Id);
+        stuck.PreApproval = PreApprovalLevels.PreApproved;
+        await h.CheckAsync(stuck, MergeVerdicts.Clean);
+        await h.BuildAsync(stuck, BuildVerdicts.Passed);
+        await h.Db.SaveChangesAsync();
+
+        EfHatchIssue[] all = [epic, asked, reviewed, declared, nowhere, approved, stalled, human, story, stuck];
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+
+        async Task SetPausedAsync(bool paused)
+        {
+            if (pause == "own")
+                foreach (var issue in all) issue.Priority = paused ? PriorityLevels.Paused : null;
+            else if (pause == "inherited")
+                epic.Priority = paused ? PriorityLevels.Paused : null;
+            else
+                project.Priority = paused ? ProjectPriorities.Paused : ProjectPriorities.Normal;
+
+            await h.Db.SaveChangesAsync();
+        }
+
+        static int Listed(AttentionDto a) =>
+            a.Questions.Count + a.Reviews.Count + a.NoCodeHeld!.Count + a.InReviewWithoutPullRequest
+            + a.ApprovedHeld!.Count + a.ApprovedWaiting!.Count + a.Stalled!.Count + a.HumanWork!.Count + a.Deadlocked!.Count;
+
+        var before = Value(await h.Attention.GetAttention(default));
+        Assert.Single(before.Questions);
+        Assert.Single(before.Reviews);
+        Assert.Single(before.NoCodeHeld!);
+        Assert.Equal(2, before.InReviewWithoutPullRequest);
+        Assert.Equal(1, before.ApprovedHeld!.Count + before.ApprovedWaiting!.Count);
+        Assert.Single(before.Stalled!);
+        Assert.Single(before.HumanWork!);
+        Assert.Contains(Key(stuck), before.Deadlocked!.Select(d => d.Key));
+
+        await SetPausedAsync(true);
+        Assert.Equal(0, Listed(Value(await h.Attention.GetAttention(default))));
+
+        await SetPausedAsync(false);
+        Assert.Equal(Listed(before), Listed(Value(await h.Attention.GetAttention(default))));
+    }
+
+    [Fact]
+    public async Task Attention_KeepsALookBackOnADoneTicket_HoweverItIsPaused()
+    {
+        var h = await NewAsync();
+        var done = await h.FileAsync("task", "built and merged", h.Done);
+        done.Priority = PriorityLevels.Paused;
+        (await h.AskAsync(done, "was that right?")).Level = QuestionLevels.MergeName;
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId)).Priority = ProjectPriorities.Paused;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(Key(done), Assert.Single(Value(await h.Attention.GetAttention(default)).Questions).IssueKey);
+    }
+
     internal sealed class Harness
     {
         public required HatchContext Db { get; init; }

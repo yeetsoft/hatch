@@ -190,6 +190,51 @@ public class DecisionsOwedTests
         Assert.Empty(read);
     }
 
+    [Theory]
+    [InlineData("own")]
+    [InlineData("inherited")]
+    [InlineData("project")]
+    public async Task AParkedTicket_OwesNothing_AndOwesAgainWhenItComesBack(string pause)
+    {
+        var h = await NewAsync();
+        var epic = await h.IssueAsync(h.InProgress, type: "epic");
+        var asked = await h.IssueAsync(h.InProgress, parent: epic);
+        await h.QuestionAsync(asked);
+        var waiting = await h.IssueAsync(h.InReview, pullRequest: true, parent: epic);
+        await h.CleanAndGreenAsync(waiting);
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+
+        async Task SetPausedAsync(bool paused)
+        {
+            int? level = paused ? PriorityLevels.Paused : null;
+            if (pause == "own") asked.Priority = waiting.Priority = level;
+            else if (pause == "inherited") epic.Priority = level;
+            else project.Priority = paused ? ProjectPriorities.Paused : ProjectPriorities.Normal;
+            await h.Db.SaveChangesAsync();
+        }
+
+        Assert.Equal(2, (await h.ReadAsync())[h.ProjectId].Owed);
+
+        await SetPausedAsync(true);
+        Assert.Equal(0, (await h.ReadAsync())[h.ProjectId].Owed);
+
+        await SetPausedAsync(false);
+        Assert.Equal(2, (await h.ReadAsync())[h.ProjectId].Owed);
+    }
+
+    [Fact]
+    public async Task APausedTicketInADoneColumn_IsNotParked()
+    {
+        var h = await NewAsync();
+        var done = await h.IssueAsync(h.Done);
+        done.Priority = PriorityLevels.Paused;
+        var question = await h.QuestionAsync(done);
+        question.Level = QuestionLevels.MergeName;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(1, (await h.ReadAsync())[h.ProjectId].Owed);
+    }
+
     // ---- Against Postgres ----
 
     /// <summary>

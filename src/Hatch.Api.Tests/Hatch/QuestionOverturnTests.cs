@@ -402,7 +402,7 @@ public class QuestionOverturnTests
         {
             Db = db,
             Controller = new QuestionOverturnController(db, new RankService(db), caller, new FakeTimeProvider(Now)),
-            Ballot = new BallotController(db),
+            Ballot = new BallotController(db, new StubActorDirectory(), new FakeTimeProvider(Now)),
             Thread = new IssueThreadController(db, caller, new FakeTimeProvider(Now)),
             Caller = caller,
             ProjectId = project.Id, Inbox = inbox.Id, Agents = agents.Id, Done = done.Id,

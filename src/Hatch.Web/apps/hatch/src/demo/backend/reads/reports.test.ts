@@ -283,6 +283,23 @@ describe('GET /api/board/health', () => {
     expect(body.pastNormal).toBe(0);
   });
 
+  it('leaves a parked issue’s card out of what waits now', async () => {
+    const waiting: DemoState = {
+      ...health,
+      issues: [...health.issues, ...issuesOf([{ key: 'T-21', type: 'task', title: 'To review', statusId: review, createdAt: before(2 * DAY) }])],
+      events: { ...health.events, 'T-21': newestFirst([move(210, 5 * HOUR, doing, review, 'Ada Quasar')]) },
+    };
+    const counted = (await readFrom<BoardHealth>(waiting, '/api/board/health')).body.bars;
+    const parked = { ...waiting, issues: waiting.issues.map((issue) => (issue.key === 'T-21' ? { ...issue, priorityOwn: 'paused' as const } : issue)) };
+    const { body } = await readFrom<BoardHealth>(parked, '/api/board/health');
+
+    expect(counted[23].waitingPullRequests).toBe(1);
+    // The card's five hours were the oldest wait; the question left is the oldest once it is parked.
+    expect(counted[23].oldestWaitSeconds).toBe(5 * 3600);
+    expect(body.bars[23].waitingPullRequests).toBe(0);
+    expect(body.bars[23].oldestWaitSeconds).toBeLessThan(5 * 3600);
+  });
+
   it('leaves a paused issue’s question and pull request out of the bars while it was paused, and its wait out of the oldest', async () => {
     const priority = (id: number, agoMs: number, from: string, to: string): IssueEvent => ({
       id, actor: 'Ada Quasar', kind: 'priority_changed', payload: { from, to }, at: before(agoMs),

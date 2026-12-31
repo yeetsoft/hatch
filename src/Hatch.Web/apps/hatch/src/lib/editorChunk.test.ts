@@ -11,10 +11,10 @@
 
    `write: false` and `emptyOutDir: false` matter: the config's `outDir` is
    Hatch.Api's own wwwroot, and a test must never write to it, let alone empty
-   it. A build here takes about 1.5s, so the result is built once and shared. */
+   it. A build takes seconds, so the result is built once and shared. */
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /** The two fields this test reads off a built chunk. Kept local, rather than
     imported from rolldown's own (unlisted, transitive) types, so this test
@@ -50,7 +50,13 @@ function monacoChunk(): Promise<{ chunk: Chunk; entry: Chunk }> {
   return cached;
 }
 
+/* A build of the whole app is slower than vitest's default 5 seconds on a loaded
+   machine, so it runs in a hook sized for a build. */
+const BUILD_TIMEOUT_MS = 120_000;
+
 describe('the Monaco chunk', () => {
+  beforeAll(() => monacoChunk().then(() => undefined), BUILD_TIMEOUT_MS);
+
   it('finds the chunk it reads', async () => {
     const { chunk } = await monacoChunk();
     expect(chunk.fileName).toMatch(/^assets\/monaco-/);

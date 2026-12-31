@@ -239,6 +239,95 @@ public class QuestionsWaitingCheckTests
         return h;
     }
 
+    [Theory]
+    [InlineData("own")]
+    [InlineData("inherited")]
+    [InlineData("project")]
+    public async Task AParkedQuestion_IsNeitherCountedNorNamed_AndItsParkedTimeIsNotWaited(string pause)
+    {
+        var h = NewHarness();
+        var question = await h.AskAsync("parked", Now - TimeSpan.FromHours(30));
+        var issue = await h.Db.Issues.SingleAsync(i => i.Id == question.IssueId);
+        var project = await h.Db.Projects.SingleAsync();
+        var epic = new EfHatchIssue
+        {
+            ProjectId = project.Id, Number = 99, Type = "epic", Title = "the epic", StatusId = issue.StatusId, Rank = 99,
+            CreatedBy = "person", CreatedAt = Now - TimeSpan.FromDays(10), UpdatedAt = Now - TimeSpan.FromDays(10),
+        };
+        h.Db.Issues.Add(epic);
+        await h.Db.SaveChangesAsync();
+        issue.ParentId = epic.Id;
+        await h.Db.SaveChangesAsync();
+
+        await h.SweepAsync();
+        Assert.Null((await h.Db.GooseFindings.SingleAsync()).ClosedAt);
+
+        // Paused ten hours ago, as each route records it.
+        var paused = Now - TimeSpan.FromHours(10);
+        if (pause == "project")
+        {
+            h.Db.ProjectEvents.Add(new EfHatchProjectEvent
+            {
+                ProjectId = project.Id, Actor = "person", Kind = EfHatchProjectEvent.PriorityChanged, At = paused,
+                Payload = """{"from":"normal","to":"paused","since":null}""",
+            });
+            project.Priority = ProjectPriorities.Paused;
+            project.PriorityAt = paused;
+        }
+        else
+        {
+            var held = pause == "own" ? issue : epic;
+            h.Db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = held.Id, Actor = "person", Kind = EfHatchIssueEvent.PriorityChanged, At = paused,
+                Payload = """{"from":"inherit","to":"paused"}""",
+            });
+            held.Priority = PriorityLevels.Paused;
+        }
+
+        await h.Db.SaveChangesAsync();
+
+        var observation = await h.Check.RunAsync(CancellationToken.None);
+        await h.Db.SaveChangesAsync();
+
+        // The finding held only this question, so it closes.
+        Assert.Equal("0 waiting questions, 0 past 24 hours", observation.Looked);
+        Assert.NotNull((await h.Db.GooseFindings.SingleAsync()).ClosedAt);
+
+        // Back now: thirty hours by the clock, twenty of them waited.
+        if (pause == "project")
+        {
+            h.Db.ProjectEvents.Add(new EfHatchProjectEvent
+            {
+                ProjectId = project.Id, Actor = "person", Kind = EfHatchProjectEvent.PriorityChanged, At = Now,
+                Payload = System.Text.Json.JsonSerializer.Serialize(new { from = "paused", to = "normal", since = paused }),
+            });
+            project.Priority = ProjectPriorities.Normal;
+            project.PriorityAt = Now;
+        }
+        else
+        {
+            var held = pause == "own" ? issue : epic;
+            h.Db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = held.Id, Actor = "person", Kind = EfHatchIssueEvent.PriorityChanged, At = Now,
+                Payload = """{"from":"paused","to":"inherit"}""",
+            });
+            held.Priority = null;
+        }
+
+        await h.Db.SaveChangesAsync();
+
+        observation = await h.Check.RunAsync(CancellationToken.None);
+        await h.Db.SaveChangesAsync();
+        Assert.Equal("1 waiting questions, 0 past 24 hours", observation.Looked);
+
+        h.Time.Advance(TimeSpan.FromHours(4));
+        observation = await h.Check.RunAsync(CancellationToken.None);
+        await h.Db.SaveChangesAsync();
+        Assert.Equal("1 waiting questions, 1 past 24 hours", observation.Looked);
+    }
+
     private sealed class Harness
     {
         public HatchContext Db { get; }
@@ -268,7 +357,7 @@ public class QuestionsWaitingCheckTests
         }
 
         public QuestionsWaitingCheck BuildCheck(int? questionHours) =>
-            new(Db, Options.Create(questionHours is { } hours ? new HatchOptions { GooseQuestionHours = hours } : new HatchOptions()), Time);
+            new(Db, Options.Create(questionHours is { } hours ? new HatchOptions { GooseQuestionHours = hours } : new HatchOptions()), Time, new StubActorDirectory());
 
         public async Task SweepAsync()
         {

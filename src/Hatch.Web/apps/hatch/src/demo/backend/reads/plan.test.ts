@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Ballot, IssueRollup, Plan, Rollup } from '../../../types';
+import type { Ballot, IssueEvent, IssueRollup, Plan, Rollup } from '../../../types';
 import { createDemoState } from '../state';
-import { blankState, COLUMN, HOUR, issuesOf, NOW, questionOf, readFrom } from './smallState';
+import { before, blankState, COLUMN, HOUR, issuesOf, NOW, questionOf, readFrom } from './smallState';
 
 /* An ambition holds epic E1. E1 holds a story S1 (a done task T1 and an open
    task T2), a story S2 in review, and an epic E2 with one open task T3. A story
@@ -65,6 +65,28 @@ describe('GET /api/plan', () => {
     const moved = { ...state, issues: state.issues.map((issue) => (issue.key === 'T-5' ? { ...issue, statusId: COLUMN.done } : issue)) };
     const { body } = await readFrom<Plan>(moved, '/api/plan');
     expect(body.epics[0].rollup.done).toBe(2);
+  });
+});
+
+describe('GET /api/ballot and parked issues', () => {
+  const paused = (id: number, agoMs: number, from: string, to: string): IssueEvent => ({
+    id, actor: 'Ada Quasar', kind: 'priority_changed', payload: { from, to }, at: before(agoMs),
+  });
+
+  it('leaves out a parked issue’s question', async () => {
+    const parked = { ...state, issues: state.issues.map((issue) => (issue.key === 'T-6' ? { ...issue, priorityOwn: 'paused' as const } : issue)) };
+    const { body } = await readFrom<Ballot>(parked, '/api/ballot');
+    expect(body.questions.map((entry) => entry.question.id)).toEqual([2]);
+  });
+
+  it('sends the time a question’s issue was paused since it was asked', async () => {
+    // T-3's question was asked 5h ago; it was paused from 4h ago to 1h ago.
+    const resumed = { ...state, events: { 'T-3': [paused(1, 4 * HOUR, 'inherit', 'paused'), paused(2, 1 * HOUR, 'paused', 'inherit')] } };
+    const { body } = await readFrom<Ballot>(resumed, '/api/ballot');
+    expect(body.questions.map((entry) => [entry.question.id, entry.question.parkedSeconds])).toEqual([
+      [2, 3 * 3600],
+      [1, 0],
+    ]);
   });
 });
 

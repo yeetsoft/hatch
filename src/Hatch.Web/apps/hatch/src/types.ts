@@ -1400,6 +1400,9 @@ export interface Question {
   /** When an open question will settle, and on what, or why it never will; on a
       settled one, the wait it settled on. Absent on an answered question. */
   settle?: QuestionSettle | null;
+  /** How long the question's issue was paused since it was asked, which a wait
+      leaves out. Sent by the Ballot alone; absent elsewhere. */
+  parkedSeconds?: number;
 }
 
 /** The forecast of a question's clock. Mirrors QuestionSettleDto. */

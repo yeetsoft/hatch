@@ -1,5 +1,6 @@
 using Hatch.Api.Modules.Hatch;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -7,7 +8,8 @@ namespace Hatch.Api.Tests.Hatch;
 /// HA-4047: the Ballot reads its pictures without a statement per question or
 /// per issue - ten questions on ten issues send the same statements as one
 /// question on one issue. Each issue hangs under an ambition of its own, so the
-/// walk up to it is counted too. Counted on Postgres, the way
+/// walk up to it is counted too. One more issue is paused and asks a question of
+/// its own, which the Ballot leaves out (HA-4128). Counted on Postgres, the way
 /// <see cref="AmbitionProgressReadCostTests"/> counts its read.
 ///
 /// <para>It points at <c>HATCH_TEST_DATABASE_URL</c>, which is emptied on every
@@ -43,7 +45,7 @@ public class BallotPicturesReadCostTests
 
         var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
         {
-            var result = await new BallotController(db).GetBallot(null, default);
+            var result = await new BallotController(db, new StubActorDirectory(), new FakeTimeProvider(Now)).GetBallot(null, default);
 
             var ballot = result.Value ?? throw new InvalidOperationException("the read was refused");
             Assert.Equal(issues, ballot.Questions.Count);
@@ -64,6 +66,18 @@ public class BallotPicturesReadCostTests
         var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
         db.AddRange(project, todo);
         await db.SaveChangesAsync();
+
+        var parked = new EfHatchIssue
+        {
+            ProjectId = project.Id, Number = 2 * issues + 1, Type = "task", Title = "parked", Description = "", Priority = PriorityLevels.Paused,
+            StatusId = todo.Id, Rank = 1, CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+        };
+        db.Issues.Add(parked);
+        await db.SaveChangesAsync();
+        db.Comments.Add(new EfHatchComment
+        {
+            IssueId = parked.Id, Author = "runner", Body = "later?", Kind = EfHatchComment.Question, CreatedAt = Now,
+        });
 
         for (var n = 1; n <= issues; n++)
         {

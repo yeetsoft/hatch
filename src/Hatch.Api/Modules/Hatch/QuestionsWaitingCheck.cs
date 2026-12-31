@@ -1,3 +1,4 @@
+using Hatch.Api.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -11,7 +12,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 /// <remarks>
 /// It judges by age alone: it suggests no answer and answers nothing. A question
-/// on an issue filed from a finding is left out, as every check's is.
+/// on an issue filed from a finding is left out, as every check's is. So is one
+/// on a parked issue (<see cref="PriorityTree.IsParked"/>), which is neither
+/// counted nor named, and time an issue was paused is left out of the age.
 ///
 /// The bound is applied here, by choosing whether there is a candidate, and not
 /// by the base class's own wait, so <see cref="ReadAsync"/> returns a zero
@@ -20,7 +23,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// begins at the first sweep that sees a question past the bound - at most one
 /// sweep interval after it, the same clock <see cref="TrainReadyCheck"/> has.
 /// </remarks>
-public sealed class QuestionsWaitingCheck(HatchContext db, IOptions<HatchOptions> options, TimeProvider time, FindingMessages? messages = null)
+public sealed class QuestionsWaitingCheck(HatchContext db, IOptions<HatchOptions> options, TimeProvider time, IActorDirectory actors, FindingMessages? messages = null)
     : FindingCheck(db, time, messages)
 {
     private const string BoardSubject = "board";
@@ -53,9 +56,27 @@ public sealed class QuestionsWaitingCheck(HatchContext db, IOptions<HatchOptions
             })
             .ToListAsync(ct);
 
+        // Built only where a question waits. A parked one is dropped before it is
+        // counted, so a finding that held only parked questions closes.
+        PriorityTree? tree = null;
+        if (rows.Count > 0)
+        {
+            tree = await PriorityTree.ForAsync(Db, actors, ct, ignoreFilters: true);
+            rows = rows.Where(r => !tree.IsParked(r.IssueId)).ToList();
+        }
+
         // Zero turns the check off: no candidate, so the base reconciler closes
         // what the check holds.
         var past = hours == TimeSpan.Zero ? [] : rows.Where(r => now - r.CreatedAt >= hours).ToList();
+
+        // Paused time is left out of the age. It only makes a question younger, so
+        // the trail is read for those past the bound on their clock age alone.
+        if (tree is not null && past.Count > 0)
+        {
+            var pauses = await PauseTrail.ForAsync(
+                Db, tree, past.Select(r => r.IssueId).Distinct().ToList(), ct, past[0].CreatedAt);
+            past = past.Where(r => now - r.CreatedAt - pauses.Between(r.IssueId, r.CreatedAt, now) >= hours).ToList();
+        }
 
         var filed = new HashSet<long>();
         foreach (var issueId in past.Select(r => r.IssueId).Distinct())

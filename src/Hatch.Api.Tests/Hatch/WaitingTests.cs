@@ -281,7 +281,7 @@ public class WaitingTests
 
         // And the Ballot counts it the same way for the same reader.
         var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
-        var ballot = Assert.Single((await Ballot.BuildAsync(scoped, [], default)).Questions);
+        var ballot = Assert.Single((await Ballot.BuildAsync(scoped, new StubActorDirectory(), h.Time, [], default)).Questions);
         Assert.Equal(2, ballot.Holds);
     }
 
@@ -636,6 +636,29 @@ public class WaitingTests
         Assert.Equal(("Do it.", 10, "Letters"), (row.HumanNoteDo, row.HumanNoteMinutes, row.HumanNoteWith));
     }
 
+    [Fact]
+    public async Task TimeParked_IsLeftOutOfHowLongAnItemHasWaited()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var asked = await h.FileAsync("task", "asked", h.Todo);
+        await AskAsync(h, asked, "which?", at: Now.AddHours(-10));
+
+        h.Db.IssueEvents.AddRange(
+            new EfHatchIssueEvent
+            {
+                IssueId = asked.Id, Actor = "person", Kind = EfHatchIssueEvent.PriorityChanged, At = Now.AddHours(-8),
+                Payload = """{"from":"inherit","to":"paused"}""",
+            },
+            new EfHatchIssueEvent
+            {
+                IssueId = asked.Id, Actor = "person", Kind = EfHatchIssueEvent.PriorityChanged, At = Now.AddHours(-5),
+                Payload = """{"from":"paused","to":"inherit"}""",
+            });
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(Now.AddHours(-7), Assert.Single((await ListAsync(h.Waiting)).Items).Since);
+    }
+
     // ---- The Ballot ----
 
     [Fact]
@@ -659,7 +682,7 @@ public class WaitingTests
         await AskAsync(h, ambition, "on the ambition?", options: true);
         await AskAsync(h, lone, "on the lone one?");
 
-        var ballot = (await Ballot.BuildAsync(h.Db, [], default)).Questions;
+        var ballot = (await Ballot.BuildAsync(h.Db, new StubActorDirectory(), h.Time, [], default)).Questions;
         var list = (await ListAsync(h.Waiting)).Items;
 
         Assert.Equal(3, ballot.Count);
