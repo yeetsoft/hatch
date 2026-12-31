@@ -2935,6 +2935,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("WaitingPrWhy")
                         .HasColumnType("text");
 
+                    b.Property<long?>("WaitsForQuestionId")
+                        .HasColumnType("bigint");
+
                     b.Property<int?>("WipLimit")
                         .HasColumnType("integer");
 
@@ -2954,6 +2957,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasFilter("\"Priority\" = 2");
 
                     b.HasIndex("StopgapCauseId");
+
+                    b.HasIndex("WaitsForQuestionId")
+                        .HasFilter("\"WaitsForQuestionId\" IS NOT NULL")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("ActivityAt", "Id")
                         .IsDescending()
@@ -4660,6 +4667,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<int?>("QuestionClockEasyMinutes")
                         .HasColumnType("integer");
 
+                    b.Property<string>("QuestionClockHardLevel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<int?>("QuestionClockHardMinutes")
                         .HasColumnType("integer");
 
@@ -6126,6 +6137,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
 
+                    b.Property<bool>("ElectionClosed")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset?>("EndedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -6144,6 +6158,16 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<long?>("FixIssueId")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("FixNamedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("FixQuietToldAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FixWhy")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("OutageChecks")
                         .HasColumnType("jsonb");
@@ -7263,6 +7287,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasForeignKey("StopgapCauseId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchComment", "WaitsForQuestion")
+                        .WithMany()
+                        .HasForeignKey("WaitsForQuestionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("FiledFrom");
 
                     b.Navigation("Parent");
@@ -7272,6 +7301,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Status");
 
                     b.Navigation("StopgapCause");
+
+                    b.Navigation("WaitsForQuestion");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchIssueBreakdown", b =>

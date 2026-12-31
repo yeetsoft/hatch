@@ -43,7 +43,7 @@ public class QueryFilterAuditTests
             + "the session still says one was named rather than silently dropping it. The read carries only the "
             + "project key and the number already in the text, never the ticket's title, type or column, and "
             + "narrows to boards, so a list's todo is never read this way."),
-        ["IssueSplitController.GetSplit"] = (1, ListRule.LeftOut,
+        ["SplitPlans.ReadAsync"] = (1, ListRule.LeftOut,
             "Every dependency edge of the boards, for the plan of a split (HA-4139). A ticket in a project the reader "
             + "cannot see still waits on one that would move, so a plan that left its edge out would offer a split that "
             + "leaves it behind. What leaves of a hidden ticket is a count, a refusal that names nothing, and its part "
@@ -300,6 +300,11 @@ public class QueryFilterAuditTests
             + "project binds is answered as a fresh row and not by the unique index failing. What is read is an "
             + "id, so the response reads as an insert would."
             + " List: an id alone is read, no list content, and a list holds no trunk of its own that this could reveal."),
+        ["TrunkFixSweepJob.TellAsync"] = (1, ListRule.LeftOut,
+            "The projects that bind the repository whose fix has sat quiet, so the notice reaches the people who "
+            + "can act in each one. The sweep runs on the clock with no caller, and which projects a person may see "
+            + "decides nothing here: the notice names the trunk and the ticket. The read narrows to boards, so a "
+            + "list is never told."),
         ["TrunkOutage.OpenFixesAsync"] = (1, ListRule.Reads,
             "The trunks that name an issue as their fix, so the order of the board, the walk and "
             + "the merge train does not depend on which repositories the caller can see (HA-3324), and the merge "

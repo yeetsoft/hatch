@@ -121,7 +121,7 @@ The build check says how the checks on the branch's tip came out. It is about on
 |---|---|
 | `passed` | every check concluded, none failed |
 | `failed` | every check concluded and at least one failed; each failing check is named, with a link |
-| `pending` | something is still queued or running; nothing is fixed until every check has concluded, so one increment sees every failure at once |
+| `pending` | something is still queued or running, including a run that has not started its jobs; nothing is fixed until every check has concluded, so one increment sees every failure at once |
 | `none` | no check ran on the sha; a push's checks take a moment to appear, so the runner keeps asking for ten minutes before it believes it |
 
 Checks from scheduled runs are not counted, so a nightly job's failure never reads as a broken build. A run started by hand still counts.
@@ -182,6 +182,8 @@ Every ticket standing in a project's merges-PR column takes a place in that proj
 6. **One runner drives each train.** The longest-running live loop that may merge for the project drives, and a runner the board has not heard from in 90 seconds does not. If the head stays ready for 10 minutes and the driver has not acted, the board passes the train to the next runner.
 
 The head of the train is the first ticket in that order that is neither held nor being sent back to review. A ticket is held, and stepped over, while the trunk is failing and a ticket is named as its fix and this one would be brought current from it, or its build fails only checks the trunk fails — the train waits for the fix, and the fixing ticket itself becomes the head — or when its pull request is closed or still a draft, when its branch is missing or ambiguous, when its pull request changes a playbook file or `.hatch/dependencies.json` — a person merges that one, whatever its pre-approval — or when its tip has had no checks past the settle window, on a project that requires them, and the forge does not call it clean. A ticket is sent back to review, and stepped over, when its branch conflicts with the trunk or its build failed on the sha just judged clean, on a check the trunk has not failed. A build that is still running is neither: that ticket stays the head, and the train waits on it until it settles. Every other ticket in the column shows a sentence naming the head and its own position behind it — `hatch queue` prints it too — and is not acted on until its turn comes, however actionable its own ticket would otherwise read.
+
+**Which ticket fixes a failing trunk.** When the trunk's build fails, a runner's call may name a ticket already in review as the fix, so that no bug is filed beside it. Only a ticket in review whose own build fails every check the trunk fails is named: a ticket in a code column, a branch that only conflicts, a ticket that is stalled or held, and a build that fails other checks are not. A named ticket goes first in the train. If no runner works it for 30 minutes, the board lets it go, comments on it, and files the bug in its place; no other ticket is named for that failure until the trunk passes. The 30 minutes start again when a session on the ticket, or on a child of it, ends. They do not run while a runner or a person has the ticket, while its build is running, or while it only waits to be merged. A bug filed for the trunk, or a ticket a person named, is never let go by the clock: after the same 30 minutes, the rooms that carry the project's problems are told, and so is the ticket. `hatch trunk` shows who is named.
 
 **A parked ticket is left alone.** A ticket is parked when it is paused - by its own priority, by one above it or by its project - and its column is not done. A parked ticket in the merges column is not in the line: it is never the head, is not brought current, merged or sent back to review, and takes no position. `hatch queue` and the trains dialog give it the pause's own sentence. One in review is not brought current after a trunk outage or carried into the merges column, and a pull request waiting to be opened for it is not opened. An empty pull request on it does not finish it, and one that landed on the trunk is not carried on. The board still reads its branch, build and pull request, and a pull request merged by hand on the forge is still recorded and moves the ticket as it would any other. A parked ticket named as a trunk's fix holds nothing: the trunk reads as having no fix named, so the tickets it held are judged as their checks stand. The name stays, and counts again when the ticket comes back. A ticket that comes back takes its place by priority and rank.
 
@@ -254,6 +256,16 @@ A test that fails and then passes within one run leaves the check green, so nobo
 **What is filed.** One bug at normal priority, with no pre-approval, titled `Flaky test:` and the class and method. It links each run with its error, and it asks for the test to pass first time with none skipped, removed or weakened. Until that ticket closes, later runs are comments on it. Where an open ticket of the project already names the test, that ticket gets the runs and nothing is filed. After it closes, the count starts again. A project files at most three such bugs in a day; a test held back by that is filed by a later run.
 
 **Turning it off.** It is on by default. An owner clears **File a bug for a test that keeps needing a second try** in the project's edit dialog on the Projects page, and from then on nothing is recorded.
+
+## A nightly run that fails
+
+A nightly run can fail with nobody watching. Hatch turns the failure into a bug and keeps it open as later runs keep failing the same way.
+
+**Saying so from CI.** Write a check annotation titled exactly `Nightly run failed`. The first line of its message is the run's name, such as `Runner image`. The rest is what failed. Any CI that writes the annotation is covered, and one that does not files nothing - there is no setting for this. The runner driving the project reads it in the same look it reads [tests that need a second try](#tests-that-need-a-second-try) in, with no extra call to the forge.
+
+**What is filed.** One bug at normal priority, with no pre-approval, titled `Nightly run failing:` and the run's name. Its Specification links the run and holds the rest of the message. While the bug is open, a later run of the same name is a comment on it. Once it closes, a run from before the close is left alone, and a later one files a new bug.
+
+**Turning it off.** There is none. A project's CI writing no `Nightly run failed` annotation is what turns this off - **File a bug for a test that keeps needing a second try**, above, does not: a project with that cleared still gets a bug for a failed nightly run.
 
 ## Contributions
 

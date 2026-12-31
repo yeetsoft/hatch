@@ -9,6 +9,7 @@ import {
   DEFAULT_TYPES,
   assigneeFacets,
   filedByFacets,
+  matchesCategory,
   filedBySummary,
   filterCards,
   initialProject,
@@ -345,6 +346,12 @@ describe('carried stories', () => {
     expect(keys(filter({ filedBy: ['Grace'] }), [epic], filed)).toEqual([]);
   });
 
+  it('belongs to the category of a story it carries', () => {
+    const bug = new Map([['AER-10', [{ ...s1, category: 'bug' as const }, s2]]]);
+    expect(keys(filter({ category: 'bug' }), [epic], bug)).toEqual(['AER-10']);
+    expect(keys(filter({ category: 'feature' }), [epic], bug)).toEqual([]);
+  });
+
   it('decides each clause on its own, so two stories can satisfy two clauses', () => {
     expect(keys(filter({ assignee: assigneeToken(ada), needsPerson: true, query: 'audit' }))).toEqual(['AER-10']);
   });
@@ -380,9 +387,41 @@ describe('isFiltering', () => {
     expect(isFiltering(filter({ assignee: UNASSIGNED }))).toBe(true);
     expect(isFiltering(filter({ assignee: assigneeToken(person('Ada')) }))).toBe(true);
     expect(isFiltering(filter({ project: 'AER' }))).toBe(true);
+    expect(isFiltering(filter({ category: 'bug' }))).toBe(true);
+    expect(isFiltering(filter({ category: '' }))).toBe(false);
     expect(isFiltering(filter({ filedBy: [] }))).toBe(true);
     expect(isFiltering(filter({ filedBy: ['Ada'] }))).toBe(true);
     expect(isFiltering(filter({ filedBy: null }))).toBe(false);
+  });
+});
+
+describe('the category filter', () => {
+  const board = [
+    card({ key: 'AER-1', category: 'feature' }),
+    card({ key: 'AER-2', category: 'bug' }),
+    card({ key: 'AER-3', category: 'none' }),
+    card({ key: 'AER-4' }),
+    card({ key: 'AER-5', type: 'bug' }),
+  ];
+  const keys = (category: string) => filterCards(board, filter({ category })).map((c) => c.key);
+
+  it('draws every card for any', () => {
+    expect(keys('')).toEqual(['AER-1', 'AER-2', 'AER-3', 'AER-4', 'AER-5']);
+  });
+
+  it('keeps the cards of one category, reading an absent one as none', () => {
+    expect(keys('feature')).toEqual(['AER-1']);
+    expect(keys('bug')).toEqual(['AER-2']);
+    expect(keys('none')).toEqual(['AER-3', 'AER-4', 'AER-5']);
+  });
+
+  it('reads the card category and not its type', () => {
+    expect(matchesCategory(card({ type: 'bug' }), 'bug')).toBe(false);
+    expect(matchesCategory(card({ type: 'task', category: 'bug' }), 'bug')).toBe(true);
+  });
+
+  it('is off at a fresh visit', () => {
+    expect(DEFAULT_FILTER.category).toBe('');
   });
 });
 
@@ -900,11 +939,12 @@ describe('contributions', () => {
 
 describe('the board filter kept on a history entry', () => {
   it('reads back the parts that are local to the page', () => {
-    const kept = filter({ query: 'cert', needsPerson: true, assignee: 'person:p-Ada', filedBy: ['Ada', 'zoe'] });
+    const kept = filter({ query: 'cert', needsPerson: true, assignee: 'person:p-Ada', category: 'bug', filedBy: ['Ada', 'zoe'] });
     expect(readBoardFilterState(withBoardFilter({ other: 1 }, kept))).toEqual({
       query: 'cert',
       needsPerson: true,
       assignee: 'person:p-Ada',
+      category: 'bug',
       filedBy: ['Ada', 'zoe'],
     });
   });
@@ -922,6 +962,7 @@ describe('the board filter kept on a history entry', () => {
       query: '',
       needsPerson: false,
       assignee: '',
+      category: '',
       filedBy: null,
     };
     expect(readBoardFilterState(undefined)).toEqual(defaults);
@@ -933,12 +974,13 @@ describe('the board filter kept on a history entry', () => {
 
   it('checks each field on its own', () => {
     const state = {
-      [BOARD_FILTER_STATE]: { query: 4, needsPerson: 'yes', assignee: ['x'], filedBy: ['Ada', 3] },
+      [BOARD_FILTER_STATE]: { query: 4, needsPerson: 'yes', assignee: ['x'], category: 'weird', filedBy: ['Ada', 3] },
     };
     expect(readBoardFilterState(state)).toEqual({
       query: '',
       needsPerson: false,
       assignee: '',
+      category: '',
       filedBy: null,
     });
   });

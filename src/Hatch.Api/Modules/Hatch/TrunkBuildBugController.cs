@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -82,14 +81,10 @@ public class TrunkBuildBugController(
             // bug is filed beside it. A project that lands on the trunk has no
             // pull request for it to ride, so it files the bug as ever.
             if (project.Landing != Landings.Trunk
-                && await TrunkFixElection.ElectAsync(db, actors, projectId, time.GetUtcNow(), ct) is { } elected)
+                && await TrunkFixElection.ElectAsync(db, actors, projectId, row, time.GetUtcNow(), ct) is { } elected)
                 return await CarryAsync(row, elected, projectKey, ct);
 
-            priority = project.AutoHealBugPriority;
-            // The project setting has no inherit of its own: None there is the old
-            // "no level", which a bug born under an epic still inherits from.
-            preApproval = project.AutoHealBugPreApproval == PreApprovalLevels.None ? null : project.AutoHealBugPreApproval;
-            statusId = project.AutoHealBugStatusId;
+            (priority, preApproval, statusId) = TrunkBugFiler.SettingsOf(project);
         }
         else
         {
@@ -112,56 +107,8 @@ public class TrunkBuildBugController(
             statusId = request?.StatusId;
         }
 
-        var failingChecks = EfHatchBuildCheck.ReadFailing(row.Failing);
-        var description = string.Join("\n\n",
-        [
-            $"{row.Remote} ({row.Canonical})",
-            $"Sha: {row.Sha}",
-            .. failingChecks.Select(f => f.Url is { } url ? $"[{f.Name}]({url})" : f.Name),
-            TrunkBugBrief.Ask,
-        ]);
-
-        var issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext };
-        var created = await issues.CreateIssueAsync(
-            new IssueCreateRequest(projectId, "bug", $"Build failing on {row.Trunk}", null, null, null, null, Specification: description),
-            priority, ct,
-            preApproval: preApproval,
-            statusId: statusId, boardWrote: true, titleStandIn: true);
-
-        if (created.Result is not CreatedAtActionResult { Value: IssueDto dto }) return created.Result!;
-
-        IssueKey.TryParse(dto.Key, out var dtoProjectKey, out var number);
-        var bug = await db.Issues.WithKey(dtoProjectKey, number).SingleAsync(ct);
-
-        // The model and effort the project chose, on the ticket itself: a trunk
-        // failure is the hardest bug to find a cause for, so it does not run on
-        // whatever the playbook for its column happens to say. Written here
-        // rather than through IssuePlaybookController, which refuses a key on
-        // purpose - the project's owner already chose these.
-        var now = time.GetUtcNow();
-        var actor = await caller.ActorNameAsync(ct);
-        TrunkFixes.Name(db, row, bug, dtoProjectKey, TrunkFixReasons.Filed, actor, now);
-        bug.Events.Add(new EfHatchIssueEvent
-        {
-            Actor = actor,
-            Kind = EfHatchIssueEvent.ModelOverrideChanged,
-            Payload = JsonSerializer.Serialize(new { from = (string?)null, to = project.AutoHealBugModel }),
-            At = now,
-        });
-        bug.ModelOverride = project.AutoHealBugModel;
-        bug.Events.Add(new EfHatchIssueEvent
-        {
-            Actor = actor,
-            Kind = EfHatchIssueEvent.EffortOverrideChanged,
-            Payload = JsonSerializer.Serialize(new { from = (string?)null, to = project.AutoHealBugEffort }),
-            At = now,
-        });
-        bug.EffortOverride = project.AutoHealBugEffort;
-        bug.UpdatedAt = now;
-
-        await db.SaveChangesAsync(ct);
-
-        return (await IssueProjection.ToDtoAsync(db, actors, bug, claims, now, ct)) with { TrunkFixWhy = TrunkFixReasons.Filed };
+        var filer = new TrunkBugFiler(db, ranks, actors, claims, time);
+        return await filer.FileAsync(row, project, projectKey, priority, preApproval, statusId, caller, ControllerContext, ct);
     }
 
     /// <summary>
@@ -182,9 +129,10 @@ public class TrunkBuildBugController(
         var body =
             $"This issue carries the fix for the failing {row.Trunk} build, and no bug was filed. "
             + $"The build on {row.Trunk} failed at {sha}{failed} on {row.Canonical}. "
-            + "That fix is wanted first.";
-        if (!elected.InReview)
-            body += " This issue is still being built, so it carries the fix only when its own pull request merges.";
+            + "That fix is wanted first. Its own build fails the same "
+            + (checks.Count == 1 ? "check" : "checks")
+            + ", so the session that mends it mends the trunk. If no runner works it for "
+            + $"{(int)TrunkFixQuiet.Window.TotalMinutes} minutes, the board lets it go and files a bug instead.";
 
         db.Comments.Add(new EfHatchComment { IssueId = issue.Id, Author = actor, Body = body, CreatedAt = now });
         issue.UpdatedAt = now;

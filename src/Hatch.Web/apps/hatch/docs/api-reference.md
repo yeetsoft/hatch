@@ -93,7 +93,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | POST | `/second-tries` | key | Records the tests one run passed only on a second try, and keeps one open bug for [a test that keeps needing one](review-pull-requests-and-the-merge-train#tests-that-need-a-second-try) |
 | PUT | `/projects/{id}/keys-pick-models` | **person** | Sets `keysPickModels`, whether a key may set or lower an issue's picks |
 | PUT | `/projects/{id}/decisions-limit` | **person** | Sets or clears `decisionsLimit`, how many decisions the project may owe a person at once |
-| PUT | `/projects/{id}/question-clock` | **person** | Sets or clears the question clock: `easyMinutes`, `hardMinutes` and `level`, how long an easy and a hard question wait before the board settles them, and to what level; and `awayEasyMinutes` and `awayHardMinutes`, the waits that apply instead while every owner of the project is away |
+| PUT | `/projects/{id}/question-clock` | **person** | Sets or clears the question clock: `easyMinutes` and `hardMinutes`, how long an easy and a hard question wait before the board settles them; `level` and `hardLevel`, the level each settles to; and `awayEasyMinutes` and `awayHardMinutes`, the waits that apply instead while every owner of the project is away |
 | PUT | `/projects/{id}/one-pr-policy` | **person** | Sets `onePullRequestPolicy`, returning overrides nothing has started under to inherit on a tightening |
 | PUT | `/projects/{id}/priority` | **person** | Sets `priority` to `paused`, `low`, `normal` or `expedited`; each change writes one `priority_changed` project event, and a paused project's issues stop aging |
 | GET | `/projects/{id}/ladder` | key | The project's [ladder](readiness#a-projects-ladder): `{ version, stages, levels, yaml, updatedAt, updatedBy }`, empty at `version` 0 where none was ever written |
@@ -233,15 +233,18 @@ below one is a `400`), owner only; a change, a clear included, stamps `decisions
 carries `decisionsOwed` (null unless the project has a limit), and `GET /board` carries `wip.projects`, one
 `{ projectKey, owed, limit, questions, pullRequests }` row for each limited project the reader may see, even where no column
 is flagged WIP. The question-clock PUT body is
-`ProjectQuestionClockWriteRequest(EasyMinutes, HardMinutes, Level, AwayEasyMinutes, AwayHardMinutes)`: each wait is `null` (that grade never settles) or
-between 1 and 43200 minutes (30 days), and `level` is `build` or `merge`, `null` only where every wait is. The two away waits take
+`ProjectQuestionClockWriteRequest(EasyMinutes, HardMinutes, Level, AwayEasyMinutes, AwayHardMinutes, HardLevel)`: each wait is `null` (that grade never settles) or
+between 1 and 43200 minutes (30 days). `level` and `hardLevel` are each `build` or `merge`: `level` is what an easy
+question settles to, and a hard one too where `hardLevel` is left out, so a request with only `level` sets both. A grade
+with a usual or an away wait needs its level, and both are `null` where every wait is. The two away waits take
 the same bounds and count as waits; they apply in place of the usual ones while every owner of the project is away
 (`null` keeps the usual wait). The request is the whole setting, so a caller that leaves the away waits out clears them.
-`ProjectDto` carries `questionClockAwayEasyMinutes` and `questionClockAwayHardMinutes`. To clear the
-clock send all five as `null`. Anything else is a `400` with a sentence, `hold` included, since settling to hold
+`ProjectDto` carries `questionClockAwayEasyMinutes` and `questionClockAwayHardMinutes`, and `questionClockLevel`
+and `questionClockHardLevel`, the level for an easy and for a hard question. To clear the
+clock send every field as `null`. Anything else is a `400` with a sentence, `hold` included, since settling to hold
 settles nothing. Owner only; a change, a clear included, stamps `questionClockBy` and `questionClockAt` on the
-`ProjectDto`, and resending what a project already holds writes nothing. Every project starts with nothing set, and
-nothing acts on it yet. The one-pr-policy PUT body is
+`ProjectDto`, and resending what a project already holds writes nothing. Every project starts with nothing set.
+The one-pr-policy PUT body is
 `ProjectOnePrPolicyWriteRequest(Policy)`, `optional` or `enforced` and nothing else (a `400` names
 the bad value), owner only, and resending the value a project already holds writes nothing, the audit
 fields included. The priority PUT body is
@@ -1144,6 +1147,7 @@ an `IssueCardDto` carries it, not just this one.
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
 | POST | `/issues/{key}/move` | The drag: a column and the neighbours it landed between |
 | GET | `/issues/{key}/split` | How this ticket would be split at its blocker, as `SplitPlanDto`; it writes nothing. `blocked` and `stays` name tickets and both repeat. The ticket split is this one if it is an epic, else the nearest epic above, else the topmost ticket above, and a `{key}` below it counts as blocked. A key may read it. `400` for a `blocked` or `stays` key that is not under the split ticket, a `blocked` one that is not open, or one named in both. The rule and the shape are in `docs/hatch.md`, "What a split would move" |
+| POST | `/issues/{key}/split` | **person** - splits the epic [as the read above shows it](issues#splitting-an-epic), in one transaction: `{ blocked?, stays?, questionId?, question?, title?, stamp, notWaiting?, whole? }` answers `201` with `SplitResultDto` `{ key, newKey, title, moved, second, questionId, whole }`. It files the new epic, moves the blocked tickets under it, pauses it and puts the question on it, or writes nothing. `blocked` and `stays` are the read's. One of `questionId` (an open question on the split ticket or on one that moves) or `question` (words) is needed, and not both; with `whole` neither is. `stamp` is the read's, and `notWaiting` names tickets that wait on the split ticket and should not wait on the new one. `400` for both questions or neither, a question on a ticket that stays or already answered or set aside, a blank or over-300 `title`, a `notWaiting` ticket that does not wait on the split one, and a `blocked` or `stays` key the read refuses; `404` for no such ticket; `409` for a plan that is a refusal, a `stamp` that no longer matches (two splits at once: the second), `whole` where the plan does not say so, or a ticket that would not read as paused once written. `403` from a key |
 
 All eight are a key's. `GET /issues` takes a repeatable `projectId`, `type`, `statusId`,
 `parentKey` (`""` means "no parent at all" - the one filter with no other way
@@ -1660,7 +1664,7 @@ one; `404` for no such key.
 | POST | `/issues/{key}/messages/deliver` | key | Marks messages read; answers with the ones this call marked |
 | PUT | `/issues/{key}/questions/{id}/level` | **person** | Sets an open question's level, `{ "level": "build" }` |
 | PUT | `/issues/{key}/questions/{id}/clock` | **person** | Stops an open question's clock, `{ "stopped": true }` |
-| POST | `/issues/{key}/questions/{id}/overturn` | key | Answers a look-back question against the loop and files the rework, `{ "answer": "..." }` |
+| POST | `/issues/{key}/questions/{id}/overturn` | key | Answers a look-back question against the loop and files the rework, `{ "answer": "..." }`. For the board's own human-work question it files no task and lifts the board's human-work mark instead; a key is refused `403` there |
 | POST | `/issues/{key}/questions/{id}/promote` | **person** | Turns an answered question's answer into a principle of the ambition above it, `{ "principle": "..." }` |
 
 Nine of the twelve are a key's; the level, the clock and the promote are a person's. Both question routes take `?open=` (default `true`):
@@ -1844,8 +1848,8 @@ cases: an unanswered `merge` question whose issue has reached a terminal column,
 unanswered `build` or `merge` question the board settled (`SettledAt` set), or a
 `build` or `merge` question every one of whose answers is a key's - whatever column its
 issue stands in, open or closed. It answers with a `QuestionOverturnDto`: `Question`, that
-question's `QuestionDto` now answered, and `TaskKey`, the key of the task filed. Whoever may
-answer may overturn, so a key may, as it may post a comment. In one save it writes the
+question's `QuestionDto` now answered, and `TaskKey`, the key of the task filed, which is null for the board's own human-work question (below). Whoever may
+answer may overturn, so a key may, as it may post a comment, except on that question. In one save it writes the
 answer as a comment of kind `answer` under the caller's name, with the body as sent, and an
 `answered` event as any answer writes (payload `{ questionId }`, plus `via` for an answer that came
 from outside the page and a key, naming where, as `slack` for a press in chat; and `lapsed: true` on an old
@@ -1863,6 +1867,15 @@ over-length answer, for a comment that is not a question on that issue, for a qu
 person has answered, for a question a key answered at `hold`, for a question not asked at
 `merge` with no answers at all and not settled, and for one whose issue has not reached a terminal column
 with no answers at all and not settled; nothing is written. An unknown key is a `404`.
+
+The board's own human-work question (the one that stores the human-work action) is overturned
+differently, since nothing was built. A key is refused `403` with "lifting human work is a person's
+call, not an agent's", before any other refusal, and nothing is written. A person's overturn writes the
+answer, its `answered` event and `overturnedAt` in one save, files no task and mints no issue number,
+and answers with `TaskKey` null. It takes the board's mark off only while it is still the board's: the
+issue's newest `human_work_changed` event has the board as its actor and this question's `questionId`,
+and the issue's own value is still `human`. The value the event's `from` names is then restored, as the
+person, with its own `human_work_changed` event. Otherwise human work is left as it is.
 
 `POST /issues/{key}/questions/{id}/promote` takes a `QuestionPromoteRequest`, one
 optional `Principle`, and answers with a `QuestionPromoteDto`: `AmbitionKey`, the key of
@@ -4819,7 +4832,7 @@ The server's own sweep of the board, and the record it keeps of each one. See
 | GET | `/goose/runs` | Runs newest first by last sweep, as `[{ id, firstRanAt, lastRanAt, sweeps, longestMs, checks, checksFailed }]`, without the per-check detail: `checks` is how many entries the run holds and `checksFailed` how many of them threw. `limit` is 1-200 (default 50); a value outside it is clamped. A caller whose scope is not every project reads `[]`. Open to a key |
 | GET | `/goose/runs/{id}` | One run with its detail: the same fields and `entries`, one per check in the order the checks ran, each `{ check, looked, concluded, failed, error }`. `404` for an id that is not there, and for every id when the caller's scope is not every project - a run holds what was seen in all of them. Open to a key |
 | GET | `/goose/findings` | Findings, open ones first (longest-standing first), then closed ones (newest first), as `[{ id, check, subject, projectKey, sentence, evidence, beganAt, openedAt, closedAt, bugIssueKey }]`, `evidence` a list of `{ label, value }`. `?open=true` narrows it to the open ones. A finding that names a project is left out for a caller who cannot see it; one that names none is only in an unbounded caller's list. Open to a key |
-| GET | `/goose/actions` | What the board did by itself, newest first (a pause before a question at the same instant), as `[{ kind, at, state, line, runner, where, endedAt, issueKey, issueTitle, runners, answer, answeredBy }]`. `kind` is `pause` or `question`. A **pause** is the board holding a runner: `state` is `standing` while the pause is in force and `ended` once it is not, `at` is when it began, `line` its reason, `runner` and `where` the runner and its checkout, and `endedAt` when it was last seen standing; nothing records who lifted it. A **question** is a human-work question the board asked after runners recused from a ticket: `state` is `open` or `answered`, `at` is when it was asked, `line` its first line, `issueKey` and `issueTitle` the ticket, `runners` the runners it quotes, and `answer` and `answeredBy` the latest answer. Fields that do not belong to a kind are `null`. A standing pause or open question is always listed; an ended or answered one only while its end or answer is within `GooseKeepDays` days (0 keeps all). A pause on a runner the caller may not see (as on `/runners`) is left out, and so is a question on a ticket in a project the caller cannot see. Open to a key |
+| GET | `/goose/actions` | What the board did by itself, newest first (a pause before a question at the same instant), as `[{ kind, at, state, line, runner, where, endedAt, issueKey, issueTitle, runners, answer, answeredBy }]`. `kind` is `pause` or `question`. A **pause** is the board holding a runner: `state` is `standing` while the pause is in force and `ended` once it is not, `at` is when it began, `line` its reason, `runner` and `where` the runner and its checkout, and `endedAt` when it was last seen standing; nothing records who lifted it. A **question** is a human-work question the board asked after runners recused from a ticket: `state` is `open`, `answered` or `settled`, `at` is when it was asked, `line` its first line, `issueKey` and `issueTitle` the ticket, `runners` the runners it quotes, and `answer` and `answeredBy` the latest answer. `settled` is a question the board settled itself, above `hold`, that nobody has answered: `answer` is the option it went ahead on and `answeredBy` is `Hatch`. Fields that do not belong to a kind are `null`. A standing pause or open question is always listed; an ended, answered or settled one only while its end, answer or settling is within `GooseKeepDays` days (0 keeps all). A pause on a runner the caller may not see (as on `/runners`) is left out, and so is a question on a ticket in a project the caller cannot see. Open to a key |
 | POST | `/goose/findings/{id}/bug` | Files a bug from a finding and stores it on the finding, then answers the bug as an issue. The body is optional: `priority`, `statusId` and `preApproval` as on `/trunk-builds/{id}/bug` for a person (expedited, `inherit` for pre-approval - a named `none` is a real level - and the leftmost column by default; `preapproved` takes an owner or approver of the project), and `projectKey`. The bug goes to the finding's own project; a finding that names none needs `projectKey`. A second call answers the bug already filed. Refused to a key |
 
 **Refusals.** `404` as above; nothing else beyond the ordinary ones.

@@ -595,12 +595,21 @@ public class EfHatchProject
     public int? QuestionClockAwayHardMinutes { get; set; }
 
     /// <summary>
-    /// The level a question settles to when its wait runs out: <c>build</c> or
-    /// <c>merge</c> (see <c>QuestionLevels</c>). Null only where both waits are
+    /// The level an easy question settles to when its wait runs out: <c>build</c> or
+    /// <c>merge</c> (see <c>QuestionLevels</c>). A hard one settles to it too where
+    /// <see cref="QuestionClockHardLevel"/> is null. Null only where every wait is
     /// null. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
     /// </summary>
     [MaxLength(16)]
     public string? QuestionClockLevel { get; set; }
+
+    /// <summary>
+    /// The level a hard question settles to where it differs from
+    /// <see cref="QuestionClockLevel"/>, or null to use that one. Written only by
+    /// <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    [MaxLength(16)]
+    public string? QuestionClockHardLevel { get; set; }
 
     /// <summary>
     /// Who last changed the question clock, a clear included, as a name rather
@@ -2512,6 +2521,14 @@ public class EfHatchIssue
     /// its own project it is honoured with or without one.
     /// </summary>
     public Guid? PrioritySetBy { get; set; }
+
+    /// <summary>
+    /// The question a parked ticket waits for, or null. It may be on this ticket or on one below it.
+    /// Cleared when the ticket is paused, so an old question is never shown for a new pause; lifting the
+    /// pause leaves it. Cleared by the database where the question's comment is deleted.
+    /// </summary>
+    public long? WaitsForQuestionId { get; set; }
+    public EfHatchComment? WaitsForQuestion { get; set; }
 
     /// <summary>
     /// A gate-passer, not a sort key - the opposite shape from
@@ -4536,6 +4553,29 @@ public class EfHatchTrunkBuild
     /// from the saved row, never rebuilt from a clock.
     /// </summary>
     public DateTimeOffset? FailingSince { get; set; }
+
+    /// <summary>
+    /// Why <see cref="FixIssueId"/> was named, as one of <see cref="TrunkFixReasons"/> (<c>filed</c>, <c>elected</c> or
+    /// <c>ticked</c>); null where none is named, or where it was named before this was kept. Only an <c>elected</c> issue is
+    /// let go by the clock: a bug filed for the trunk, or an issue a person named, is not.
+    /// </summary>
+    [MaxLength(16)]
+    public string? FixWhy { get; set; }
+
+    /// <summary>When <see cref="FixIssueId"/> was named, by the board's clock; null where none is named or it was named before this was kept.</summary>
+    public DateTimeOffset? FixNamedAt { get; set; }
+
+    /// <summary>
+    /// True once an elected issue was let go because no runner worked it (<see cref="TrunkFixReasons.Quiet"/>): no
+    /// other issue is elected for this outage, so the next failing call files a bug. Cleared when a build passes.
+    /// </summary>
+    public bool ElectionClosed { get; set; }
+
+    /// <summary>
+    /// When the people who can act were told that the named issue has had no runner on it
+    /// (<see cref="TrunkFixQuiet.Window"/>); null until they were. Cleared when the fix is named or let go.
+    /// </summary>
+    public DateTimeOffset? FixQuietToldAt { get; set; }
 }
 
 /// <summary>
@@ -5906,6 +5946,14 @@ public class EfHatchIssueEvent
     /// whether this was the issue the remand was made from.
     /// </summary>
     public const string Remanded = "remanded";
+
+    /// <summary>
+    /// A split made this ticket, or moved it, or cut it in two. Written on every ticket the split touched.
+    /// The payload is `{ role, from, to, ... }`, `role` one of `original`, `new`, `moved`, `cut` and `second`,
+    /// and `from` and `to` the keys of the ticket the work left and the one it reached. (`split` is a
+    /// to-do cut in two, and is another thing.)
+    /// </summary>
+    public const string SplitOff = "split_off";
 
     /// <summary>
     /// A runner took the lease on this issue - see

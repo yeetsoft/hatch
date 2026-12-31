@@ -94,7 +94,7 @@ closed every time the board opens, and the choice is not remembered. In the
 installed app the open section is at most two fifths of the screen and scrolls inside
 itself, so the columns keep room. It holds three groups, in this order:
 
-1. The filters, with **×** (Reset filters) while one is set.
+1. The filters (**Category** and **Assignee** among them, in that order), with **×** (Reset filters) while one is set.
 2. **Go to Work** or **Pause**, with the line saying what your runners are
    doing, and the **Start one at login** link when you have no runner. Neither
    is drawn while the section is closed.

@@ -1,4 +1,5 @@
 using Hatch.Api.Ef;
+using Microsoft.AspNetCore.Http;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
 using Hatch.Api.Common;
@@ -345,6 +346,87 @@ public class QuestionOverturnTests
         Assert.IsType<NotFoundResult>((await h.Controller.Overturn("nonsense", question.Id, new QuestionOverturnRequest("No"), default)).Result);
     }
 
+    // ---- The board's own human-work question: overturning it lifts the mark and files nothing ----
+
+    [Theory]
+    [InlineData(null, "inherit")]
+    [InlineData(false, "agent")]
+    public async Task APersonsOverturnOfTheSettledHumanWorkQuestion_LiftsTheMark_RestoresWhatWasThere_AndFilesNoTask(
+        bool? before, string expectedFrom)
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", h.Agents);
+        story.HumanWork = before;
+        await h.Db.SaveChangesAsync();
+        var question = await h.SettleHumanWorkAsync(story);
+        var counts = await h.CountsAsync();
+
+        var result = Assert.IsType<OkObjectResult>((await h.Overturn(story, question, "Leave it to runners")).Result);
+        var overturn = Assert.IsType<QuestionOverturnDto>(result.Value);
+
+        Assert.Null(overturn.TaskKey);
+        var issue = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == story.Id);
+        Assert.Equal(before, issue.HumanWork);
+
+        var lifted = await h.Db.IssueEvents.AsNoTracking()
+            .Where(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged).OrderByDescending(e => e.Id).FirstAsync();
+        Assert.Equal("A Person", lifted.Actor);
+        using var payload = System.Text.Json.JsonDocument.Parse(lifted.Payload!);
+        Assert.Equal("human", payload.RootElement.GetProperty("from").GetString());
+        Assert.Equal(expectedFrom, payload.RootElement.GetProperty("to").GetString());
+
+        // No task, no number minted: the answer and its event are all that was added.
+        var after = await h.CountsAsync();
+        Assert.Equal(counts.Issues, after.Issues);
+        Assert.Equal(counts.NextNumber, after.NextNumber);
+        Assert.Equal(counts.Comments + 1, after.Comments);
+        Assert.NotNull((await h.Db.Comments.AsNoTracking().SingleAsync(c => c.Id == question.Id)).OverturnedAt);
+        var answer = Assert.Single(overturn.Question.Answers);
+        Assert.Equal("Leave it to runners", answer.Body);
+        Assert.Equal(ActorKind.Person, answer.AuthorKind);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APersonsOwnLaterChangeOfHumanWork_StandsThroughTheOverturn(bool humanAgain)
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", h.Agents);
+        var question = await h.SettleHumanWorkAsync(story);
+
+        // A person sets it themselves after the board did, and may set it back: the board's event is not the newest.
+        var row = await h.Db.Issues.SingleAsync(i => i.Id == story.Id);
+        Assert.True(HumanWorkWrites.Stage(row, false, "A Person", Now.AddMinutes(-5)));
+        if (humanAgain) Assert.True(HumanWorkWrites.Stage(row, true, "A Person", Now.AddMinutes(-4)));
+        await h.Db.SaveChangesAsync();
+        var eventsBefore = await h.Db.IssueEvents.CountAsync(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged);
+
+        Assert.IsType<OkObjectResult>((await h.Overturn(story, question, "Leave it to runners")).Result);
+
+        Assert.Equal(humanAgain, (await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == story.Id)).HumanWork);
+        Assert.Equal(eventsBefore, await h.Db.IssueEvents.CountAsync(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged));
+    }
+
+    [Fact]
+    public async Task AKeyOverturningTheHumanWorkQuestion_IsRefusedWithASentence_AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", h.Agents);
+        var question = await h.SettleHumanWorkAsync(story);
+        var before = await h.CountsAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = new EfApiKey { Name = "hatch-loop", Prefix = "hatch_ak_", Hash = [], CreatedAt = Now };
+
+        var refused = Assert.IsType<ObjectResult>((await h.Overturn(story, question, "Leave it to runners")).Result);
+
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        Assert.Equal("lifting human work is a person's call, not an agent's", refused.Value);
+        Assert.Equal(before, await h.CountsAsync());
+        Assert.True((await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == story.Id)).HumanWork);
+        Assert.Null((await h.Db.Comments.AsNoTracking().SingleAsync(c => c.Id == question.Id)).OverturnedAt);
+    }
+
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
@@ -382,6 +464,29 @@ public class QuestionOverturnTests
                 CreatedAt = Now.AddHours(-2),
             };
             Db.Comments.Add(question);
+            await Db.SaveChangesAsync();
+            return question;
+        }
+
+        /// <summary>
+        /// The board's human-work question after it settled: marked by the board, as <see cref="QuestionSettleJob"/> does,
+        /// and unanswered, so it is a look back.
+        /// </summary>
+        public async Task<EfHatchComment> SettleHumanWorkAsync(EfHatchIssue issue)
+        {
+            var question = new EfHatchComment
+            {
+                IssueId = issue.Id, Author = "Hatch", Body = "3 runners have recused. Should it become human work?",
+                Kind = EfHatchComment.Question, Level = QuestionLevels.BuildName, Undo = QuestionUndo.Easy,
+                Options = Questions.WriteOptions([new("Make it human work", null, true), new("Leave it to runners")]),
+                OnAnswer = EfHatchComment.OnAnswerHumanWork, OnAnswerOption = 0,
+                CreatedAt = Now.AddHours(-2), SettledAt = Now.AddMinutes(-30), SettledOn = "Make it human work",
+            };
+            Db.Comments.Add(question);
+            await Db.SaveChangesAsync();
+
+            var row = await Db.Issues.SingleAsync(i => i.Id == issue.Id);
+            HumanWorkWrites.Stage(row, true, DecisionsReport.BoardName, Now.AddMinutes(-30), questionId: question.Id);
             await Db.SaveChangesAsync();
             return question;
         }
