@@ -617,7 +617,10 @@ than the board shows now.
 
 **Where the time went** reads the tickets that finished in the window, from
 the first time each entered a section column to the first time it reached a
-terminal one - its span - and says what that time went to. A bar a project and
+terminal one - its span - and says what that time went to. Time the ticket was
+parked - paused, by its own priority, one above it or its project's, outside a
+deferred column - is left out of the span, even while a runner was still on it,
+and a ticket parked for the whole span is not listed. A bar a project and
 one for the board is cut into seven reasons, always in this order: an agent
 working, waiting on a person, held by a dependency or a date, held by the WIP
 limit, waiting on a build, waiting on the merge train, and waiting for a
@@ -629,7 +632,7 @@ the same, and Escape closes it. **Show** switches the bars between the **Share
 of hours** and the **Median ticket**; medians are each taken on their own, so
 they do not add up to one ticket, and the page says so under the bars. **Type**
 narrows to one kind of ticket. A table under the legend lists the tickets
-longest span first, with what each mostly waited on; pressing a ticket's
+that took longest first, by their span less the time parked, with what each mostly waited on; pressing a ticket's
 button draws its own bar under the board's. A project with no finished ticket
 says "No tickets" in place of a bar, and a window with none says so in place
 of the chart. It opens on the last seven days, with the same window controls

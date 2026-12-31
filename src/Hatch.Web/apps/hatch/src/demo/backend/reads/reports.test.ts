@@ -14,6 +14,7 @@ import type {
   WipReport,
 } from '../../../types';
 import { buildRunner } from '../../sample/build';
+import { STATUS } from '../../sample/project';
 import { createDemoState, type DemoState } from '../state';
 import { activeColumns, staysOf } from './stays';
 import { before, blankState, COLUMN, DAY, HOUR, issuesOf, MINUTE, NOW, questionOf, readFrom, sessionOf, withSessions } from './smallState';
@@ -508,6 +509,40 @@ describe('GET /api/reports/time-split', () => {
     const epics = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}&type=epic`);
 
     expect(epics.body.tickets.length).toBeLessThan(all.body.tickets.length);
+  });
+
+  it('charges the time a finished ticket was parked to no reason, and leaves out one parked the whole way', async () => {
+    const priority = (id: number, agoMs: number, from: string, to: string): IssueEvent => ({
+      id, actor: 'Ada Quasar', kind: 'priority_changed', payload: { from, to }, at: before(agoMs),
+    });
+    // The demo's WIP section is the sample's own two columns, so this state stands on the sample's columns. One
+    // story, in progress from ten hours ago and done from one hour ago: nine hours.
+    const sample = createDemoState(NOW);
+    const parked = (events: IssueEvent[]): DemoState => ({
+      ...base,
+      statuses: sample.statuses,
+      issues: issuesOf([{ key: 'T-2', type: 'story', title: 'S', statusId: STATUS.done, createdAt: before(10 * DAY), createdBy: 'Bo Perigee' }]),
+      events: {
+        'T-2': newestFirst([
+          move(1, 10 * HOUR, STATUS.todo, STATUS.inProgress, 'Ada Quasar'),
+          move(2, HOUR, STATUS.inProgress, STATUS.done, 'Hatch'),
+          ...events,
+        ]),
+      },
+      questions: [],
+    });
+    const seconds = async (events: IssueEvent[]): Promise<number[]> => {
+      const { body } = await readFrom<TimeSplit>(parked(events), `/api/reports/time-split?${wide}`);
+      return body.tickets.map((ticket) => Object.values(ticket.seconds).reduce((sum, n) => sum + n, 0));
+    };
+
+    expect(await seconds([])).toEqual([(9 * HOUR) / 1000]);
+
+    // Paused from four hours ago to two: two hours out of the nine.
+    const resumed = [priority(101, 4 * HOUR, 'inherit', 'paused'), priority(102, 2 * HOUR, 'paused', 'inherit')];
+    expect(await seconds(resumed)).toEqual([(7 * HOUR) / 1000]);
+
+    expect(await seconds([priority(101, 6 * DAY, 'inherit', 'paused')])).toEqual([]);
   });
 });
 

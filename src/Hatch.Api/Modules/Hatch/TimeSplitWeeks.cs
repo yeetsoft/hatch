@@ -33,7 +33,7 @@ internal static class TimeSplitWeeks
     /// The version of how a kept week is worked out. Raise it when what is
     /// counted changes, and every kept week is worked out again.
     /// </summary>
-    public const int Rule = 1;
+    public const int Rule = 2;
 
     /// <summary>How long after a week is over before its figures are kept, for what is still being written.</summary>
     private static readonly TimeSpan Settle = TimeSpan.FromHours(1);

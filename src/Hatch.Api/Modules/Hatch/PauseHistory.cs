@@ -12,7 +12,7 @@ internal static class PauseHistory
     /// <summary>One change to an issue's own priority; a null side is <c>inherit</c>.</summary>
     internal sealed record Change(long IssueId, long EventId, DateTimeOffset At, int? From, int? To);
 
-    /// <summary>A stretch when the issue's own project was paused: <see cref="From"/> inside it, <see cref="To"/> outside.</summary>
+    /// <summary>A stretch of paused time, the project's or the issue's: <see cref="From"/> inside it, <see cref="To"/> outside.</summary>
     internal sealed record Span(DateTimeOffset From, DateTimeOffset To)
     {
         public bool Covers(DateTimeOffset at) => From <= at && at < To;
@@ -55,9 +55,19 @@ internal static class PauseHistory
     /// </summary>
     public static TimeSpan PausedBetween(
         IReadOnlyList<(long Id, int? Priority)> chain, ILookup<long, Change> changes,
+        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<Span>? spans = null) =>
+        PausedStretches(chain, changes, from, to, spans).Aggregate(TimeSpan.Zero, (sum, s) => sum + (s.To - s.From));
+
+    /// <summary>
+    /// When, between <paramref name="from"/> and <paramref name="to"/>, the issue was paused: oldest first,
+    /// inside those two instants, and never two that touch. None where <paramref name="to"/> is not after
+    /// <paramref name="from"/>.
+    /// </summary>
+    public static IReadOnlyList<Span> PausedStretches(
+        IReadOnlyList<(long Id, int? Priority)> chain, ILookup<long, Change> changes,
         DateTimeOffset from, DateTimeOffset to, IReadOnlyList<Span>? spans = null)
     {
-        if (to <= from) return TimeSpan.Zero;
+        if (to <= from) return [];
 
         // The level in force only moves at a change, so the range cut at every
         // change inside it holds one answer a piece.
@@ -69,10 +79,14 @@ internal static class PauseHistory
             .Order()
             .ToList();
 
-        var paused = TimeSpan.Zero;
+        var paused = new List<Span>();
         for (var i = 1; i < cuts.Count; i++)
-            if (PausedAt(chain, changes, cuts[i - 1], spans))
-                paused += cuts[i] - cuts[i - 1];
+        {
+            if (!PausedAt(chain, changes, cuts[i - 1], spans)) continue;
+
+            if (paused.Count > 0 && paused[^1].To == cuts[i - 1]) paused[^1] = paused[^1] with { To = cuts[i] };
+            else paused.Add(new Span(cuts[i - 1], cuts[i]));
+        }
 
         return paused;
     }
