@@ -206,7 +206,7 @@ public static class IssueProjection
 
         var contributions = await IssueContributions.ForIssuesAsync(db, actors, ids, ct);
         var trunkFixes = await TrunkOutages.FixesAsync(db, ids, ct);
-        var trunkOutages = mergeChecksByIssue.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
+        var trunkOutages = mergeChecksByIssue.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, actors, ct) : TrunkOutageMap.Empty;
 
         // What each repository holds for the batch, one query for all of it -
         // the same reasoning the verdicts above get. Ordered by canonical

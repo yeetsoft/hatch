@@ -6303,6 +6303,8 @@ export interface Train {
   reviewCount: number;
   boards: string[];
   election: TrainElection;
+  /** The approved tickets a person parked: apart from the line, with no place in it. `approvedCount` leaves them out. */
+  parked?: TrainRow[] | null;
 }
 
 /** The lengths of time the read was built with. Mirrors TrainBoundsDto. */

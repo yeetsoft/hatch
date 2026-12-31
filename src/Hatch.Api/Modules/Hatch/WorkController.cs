@@ -544,6 +544,9 @@ public class WorkController(
             var issue = row.Issue;
             var project = issue.Project!;
 
+            // A parked row is passed over for its pause, which the row already says.
+            if (scan.Gate.IsPaused(issue.Id)) continue;
+
             if (scan.Repos.IsDeclared && !Dispatch.HoldsCheckout(project.Repositories, scan.Repos))
             {
                 notes[issue.Id] = "this runner holds no checkout of its repository, so the merge train here does not read its pull request";
@@ -674,6 +677,9 @@ public class WorkController(
         var held = rows
             .Where(i => chains.WaitingOn(i.Id, statuses) is null)
             .ToList();
+        // A parked row stays in the answer, so its branch, build and pull request are
+        // still read, and is answered so that no runner acts on it.
+        var parked = held.Where(i => chains.IsParked(i.Id)).Select(i => i.Id).ToHashSet();
 
         // The true head of a project's train may be a row this runner holds
         // no checkout of, so the train is read over every merges-column row
@@ -681,7 +687,8 @@ public class WorkController(
         var heldProjectIds = held.Select(h => h.ProjectId).ToHashSet();
         var merging = merges is null
             ? []
-            : rows.Where(i => i.StatusId == merges.Id && heldProjectIds.Contains(i.ProjectId) && chains.WaitingOn(i.Id, statuses) is null).ToList();
+            : rows.Where(i => i.StatusId == merges.Id && heldProjectIds.Contains(i.ProjectId) && chains.WaitingOn(i.Id, statuses) is null
+                && !chains.IsParked(i.Id)).ToList();
 
         var checkIds = held.Select(i => i.Id).Union(merging.Select(i => i.Id)).ToList();
         var verdicts = await _dispatch.MergeChecksAsync(checkIds, ct);
@@ -726,7 +733,7 @@ public class WorkController(
         if (merging.Count > 0)
         {
             var effective = merging.ToDictionary(i => i.Id, i => chains.Effective(i.Id));
-            var outages = await TrunkOutages.OpenFixesAsync(db, ct);
+            var outages = await TrunkOutages.OpenFixesAsync(db, actors, ct);
             var judged = merging.ToDictionary(i => i.Id, i => MergeWork.Judge(
                 i.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                 verdicts.TryGetValue(i.Id, out var mv) ? mv : [],
@@ -749,11 +756,11 @@ public class WorkController(
             .ToList();
 
         var answerOutages = merging.Count > 0 || held.Any(i => merges is not null && i.StatusId == merges.Id)
-            ? await TrunkOutages.OpenFixesAsync(db, ct)
+            ? await TrunkOutages.OpenFixesAsync(db, actors, ct)
             : TrunkOutageMap.Empty;
         // A review row whose build failed is judged against the trunks' outages, to mark
         // the ones the driver brings current. Read only where some build failed.
-        var reviewHeld = held.Where(i => i.StatusId == review.Id && !LandingWork.Applies(i)).ToList();
+        var reviewHeld = held.Where(i => i.StatusId == review.Id && !LandingWork.Applies(i) && !parked.Contains(i.Id)).ToList();
         var reviewOutages = reviewHeld.Count > 0
             ? await _dispatch.OutagesAsync(builds.Where(b => reviewHeld.Any(i => i.Id == b.Key)).Select(b => b.Value), ct)
             : Dispatch.NoOutages;
@@ -766,7 +773,7 @@ public class WorkController(
             ? reviewHeld.Where(i => i.PullRequestUrl is { Length: > 0 }).ToHashSet()
             : [];
         var approvalOutages = approvable.Count > 0
-            ? await TrunkOutages.OpenFixesAsync(db, ct)
+            ? await TrunkOutages.OpenFixesAsync(db, actors, ct)
             : TrunkOutageMap.Empty;
         var answer = held.Select(i =>
         {
@@ -782,7 +789,10 @@ public class WorkController(
                     mayBringCurrent: ReviewWork.MayWorkBranch(i.Project!.RunnersWorkContributions, RecordedBranches.OwnPullRequest(i.PullRequestUrl, contributionPullRequests.GetValueOrDefault(i.Id)),
                         preApprovedContributions.Contains(i.Id)))
                     is { BringCurrent: true };
-            var mergeWork = merges is not null && i.StatusId == merges.Id
+            var pause = parked.Contains(i.Id)
+                ? Dispatch.PausedFold(i.Project!.Key, chains.ProjectLevel(i.Id), chains.Effective(i.Id))!.Sentence
+                : null;
+            var mergeWork = merges is not null && i.StatusId == merges.Id && pause is null
                 ? MergeWork.Judge(
                     i.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                     merged, built, i.PullRequestClosedAt, i.Project!.ChecksRequired, i.PullRequestMergeState, i.PullRequestHeadSha, time.GetUtcNow(), review.Name,
@@ -790,7 +800,7 @@ public class WorkController(
                     outages: answerOutages, issueKey: IssueKey.Format(i.Project!.Key, i.Number))
                 : (MergeWork.Judgement?)null;
             var landed = landing.Contains(i) ? landings.GetValueOrDefault(i.Id, []) : null;
-            var landingWork = landed is null
+            var landingWork = landed is null || pause is not null
                 ? (MergeWork.Judgement?)null
                 : LandingWork.Judge(
                     i.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
@@ -806,19 +816,23 @@ public class WorkController(
                 merged.Select(IssueMergeChecks.Project).ToList(),
                 built.Select(IssueBuildChecks.Project).ToList(),
                 i.PullRequestUrl,
-                mergeWork is { } j ? new MergeWorkDto(j.Kind, j.Sentence, trainSlots.GetValueOrDefault(i.Id)?.IsHead ?? true) : null,
+                // A parked row says outright that it is not the head: a runner reads a missing
+                // slot as the head, and a row with no merge work as one in review.
+                pause is not null && merges is not null && i.StatusId == merges.Id ? new MergeWorkDto(WorkKinds.Hold, pause, false)
+                    : mergeWork is { } j ? new MergeWorkDto(j.Kind, j.Sentence, trainSlots.GetValueOrDefault(i.Id)?.IsHead ?? true) : null,
                 i.Project.Key,
                 i.Project.Landing,
                 IssueKey.Format(i.Project.Key, i.Number),
                 i.Title,
                 landed?.Select(IssueLandings.Project).ToList(),
-                landingWork is { } w ? new LandingWorkDto(w.Kind, w.Sentence) : null,
+                pause is not null && landed is not null ? new LandingWorkDto(WorkKinds.Hold, pause)
+                    : landingWork is { } w ? new LandingWorkDto(w.Kind, w.Sentence) : null,
                 i.PullRequestMergeState,
                 i.PullRequestReviewDecision,
                 i.PullRequestHeadSha,
                 i.PullRequestHeadSince,
                 recordedBranches.GetValueOrDefault(i.Id),
-                WaitingPullRequest.ToDto(i),
+                pause is null ? WaitingPullRequest.ToDto(i) : null,
                 bringCurrent,
                 approveHop,
                 NoCode.Declared(i));
@@ -1136,7 +1150,7 @@ public class WorkController(
         // so a stale runner cannot hop one the scan would answer.
         var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
         var aimed = idleShaping is not null && await AimedAtQuestionOrChangeAsync(issue, from, family, gate, statuses, ct);
-        var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct);
+        var fixOutages = await TrunkOutages.OpenFixesAsync(db, actors, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, parent, playbook, sendBackStreak, claims.StallResumeLimit, preApprovalLevel, merged, built, now,
             await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
             aimed ? null : idleShaping,
@@ -1722,6 +1736,8 @@ public class WorkController(
             return Conflict(
                 $"\"{from.Name}\" is the merge column and the review column at once, so there is nowhere to send this back to");
 
+        if (await PausedAsync(issue, statuses, ct) is { } paused) return Conflict(paused);
+
         var now = time.GetUtcNow();
         var merges = (await _dispatch.MergeChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, []);
         var builds = (await _dispatch.BuildChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, []);
@@ -1729,7 +1745,7 @@ public class WorkController(
             issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
             merges, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now, review.Name,
             pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
-            outages: await TrunkOutages.OpenFixesAsync(db, ct), issueKey: IssueKey.Format(issue.Project!.Key, issue.Number));
+            outages: await TrunkOutages.OpenFixesAsync(db, actors, ct), issueKey: IssueKey.Format(issue.Project!.Key, issue.Number));
 
         if (judgement.Kind != WorkKinds.Pushback) return Conflict(judgement.Sentence);
 
@@ -1901,6 +1917,16 @@ public class WorkController(
     }
 
     /// <summary>
+    /// The pause's sentence where a person has parked <paramref name="issue"/>, else
+    /// null. Asked of the issue and its ancestors alone.
+    /// </summary>
+    private async Task<string?> PausedAsync(EfHatchIssue issue, List<EfHatchStatus> statuses, CancellationToken ct)
+    {
+        var chains = await AncestorChains.ForAsync(db, actors, [issue.Id], statuses, ct);
+        return Dispatch.PausedFold(issue.Project!.Key, chains.ProjectLevel(issue.Id), chains.Effective(issue.Id))?.Sentence;
+    }
+
+    /// <summary>
     /// The trunk-landing counterpart of <see cref="MergedWork"/>: a path into a
     /// terminal column without the operator pressing it, because the owner's
     /// choice to land on the trunk, judged landed and green, <em>is</em> the
@@ -1942,6 +1968,7 @@ public class WorkController(
         var to = Columns.Closes(statuses, from);
         if (to is null)
             return Conflict($"there is no terminal column after \"{from.Name}\", so there is nowhere for this to go");
+        if (await PausedAsync(issue, statuses, ct) is { } paused) return Conflict(paused);
 
         var now = time.GetUtcNow();
         var repositories = issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList();
@@ -2348,7 +2375,7 @@ public class WorkController(
         // The column a pass that did nothing sends its ambition back to, handed to HopKind
         // only where the ambition is not aimed at a question or a change - as the scan does.
         var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
-        var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct);
+        var fixOutages = await TrunkOutages.OpenFixesAsync(db, actors, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, hopParent, playbook, sendBackStreak, claims.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, merged, built, claimed.Now,
             await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
             answering is not null || changing is not null ? null : idleShaping,
@@ -2569,9 +2596,13 @@ public class WorkController(
 
         if (rows.Count == 0) return null;
 
+        // A parked fix is not named: the session would be told to leave the failure to it.
+        var parked = await TrunkOutages.ParkedAsync(
+            db, actors, null, rows.Where(r => r.FixIssueId is not null).Select(r => r.FixIssueId!.Value).Distinct().ToList(), ct);
+
         return rows.Select(row =>
         {
-            var fixKey = TrunkOutages.FixKey(row);
+            var fixKey = row.FixIssueId is { } id && parked.Contains(id) ? null : TrunkOutages.FixKey(row);
             return new WorkTrunkOutageDto(
                 row.Remote, row.Canonical, row.Trunk, row.Sha,
                 EfHatchBuildCheck.ReadFailing(row.Failing),

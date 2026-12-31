@@ -137,11 +137,11 @@ describe('arriveAtLine', () => {
 
 const ALL_STATES = [
   'ready', 'bringing-current', 'waiting-on-checks', 'in-line', 'held-person', 'held-trunk', 'going-back',
-  'rides', 'boarding', 'needs-approval', 'being-fixed', 'pull-request-waiting', 'blocked',
+  'rides', 'boarding', 'needs-approval', 'being-fixed', 'pull-request-waiting', 'blocked', 'parked',
 ];
 
 describe('state chips', () => {
-  it('has a chip with words for all thirteen states', () => {
+  it('has a chip with words for all fourteen states', () => {
     expect(Object.keys(STATE_CHIPS).sort()).toEqual([...ALL_STATES].sort());
     for (const state of ALL_STATES) expect(stateChip(state).words).not.toBe(state);
   });

@@ -206,7 +206,7 @@ public static class ReviewWork
     /// <param name="trunks">
     /// The outage on each trunk the caller's repositories build, keyed on the
     /// repository's canonical form and the trunk's name - see
-    /// <see cref="TrunkOutages.ForAsync(HatchContext, IEnumerable{string}, CancellationToken)"/>.
+    /// <see cref="TrunkOutages.ForAsync(HatchContext, IEnumerable{string}, Services.Auth.IActorDirectory, CancellationToken)"/>.
     /// Left out, no failure is the trunk's.
     /// </param>
     /// <param name="issueId">The issue judged, which is never made to wait on its own fix.</param>

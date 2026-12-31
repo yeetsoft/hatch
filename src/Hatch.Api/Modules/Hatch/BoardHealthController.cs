@@ -259,7 +259,7 @@ public class BoardHealthController(
 
         if (Columns.AwaitingReview(statuses) is { } review)
         {
-            var read = await AttentionReviews.ReadAsync(db, dispatch, runners, now, tree, statuses, review, ct);
+            var read = await AttentionReviews.ReadAsync(db, actors, dispatch, runners, now, tree, statuses, review, ct);
             var rows = issues.ToDictionary(i => i.Row.Id, i => i.Row);
             var newestMove = moves
                 .GroupBy(m => m.IssueId)

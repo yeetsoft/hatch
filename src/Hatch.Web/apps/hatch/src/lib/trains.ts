@@ -61,18 +61,18 @@ export function lampWord(lamp: string): string {
   return lamp.charAt(0).toUpperCase() + lamp.slice(1);
 }
 
-/** A project is a line when something is approved or in review; the read's order is kept. */
+/** A project is a line when something is approved, parked or in review; the read's order is kept. */
 export function lines(trains: readonly Train[]): Train[] {
   return trains.filter((t) => !isFolded(t));
 }
 
-/** The projects with neither approved nor in review, in the read's order. */
+/** The projects with nothing approved, parked or in review, in the read's order. */
 export function folded(trains: readonly Train[]): Train[] {
   return trains.filter(isFolded);
 }
 
 function isFolded(train: Train): boolean {
-  return train.approvedCount === 0 && train.reviewCount === 0;
+  return train.approvedCount === 0 && train.reviewCount === 0 && (train.parked?.length ?? 0) === 0;
 }
 
 /** The projects no runner can drive, in the read's order. */
@@ -152,7 +152,7 @@ export function footWords(foldedTrains: readonly Train[], name: (key: string) =>
   return `No runner can drive ${stuck.map((t) => name(t.project)).join(', ')}`;
 }
 
-/** The thirteen states of a ticket on a train or in review, each as the words its chip wears and the flow view's colour it borrows. */
+/** The fourteen states of a ticket on a train or in review, each as the words its chip wears and the flow view's colour it borrows. */
 export const STATE_CHIPS: Record<string, { words: string; kind: FlowBandKind }> = {
   ready: { words: 'Ready to merge', kind: 'clear' },
   'bringing-current': { words: 'Bringing current', kind: 'working' },
@@ -167,6 +167,7 @@ export const STATE_CHIPS: Record<string, { words: string; kind: FlowBandKind }> 
   'being-fixed': { words: 'Being fixed', kind: 'working' },
   'pull-request-waiting': { words: 'Pull request waiting', kind: 'working' },
   blocked: { words: 'Blocked', kind: 'other' },
+  parked: { words: 'Parked', kind: 'other' },
 };
 
 /** The chip a state wears. A state this build does not know is drawn as it came, in the quiet colour. */
@@ -217,6 +218,11 @@ export function priorityLabel(priority: string): string {
 /** The Approved section's heading: `1 ticket`, or `3 tickets, in the order they merge`. */
 export function approvedHeading(count: number): string {
   return count === 1 ? '1 ticket' : `${count} tickets, in the order they merge`;
+}
+
+/** The Parked section's heading: a count, and no order, since a parked ticket is in no line. */
+export function parkedHeading(count: number): string {
+  return `${count} ticket${count === 1 ? '' : 's'}, not in the line`;
 }
 
 /** What stands over the tickets in review: a count, or for a project that lands on its trunk, why there is no train. */

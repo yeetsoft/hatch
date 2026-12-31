@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Hatch.Api.Common;
+using Hatch.Api.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hatch.Api.Modules.Hatch;
@@ -159,7 +160,7 @@ public static class TrunkOutages
     /// otherwise from one read of the issues by id, which the caller's own scope
     /// filters: a fix the caller cannot see has no key, so no row waits for it.
     /// </summary>
-    public static async Task<TrunkOutageMap> OpenFixesAsync(HatchContext db, CancellationToken ct, PriorityTree? tree = null)
+    public static async Task<TrunkOutageMap> OpenFixesAsync(HatchContext db, IActorDirectory actors, CancellationToken ct, PriorityTree? tree = null)
     {
         var rows = await db.TrunkBuilds.AsNoTracking().IgnoreQueryFilters()
             .Where(t => t.FixIssueId != null || t.EndedAt != null)
@@ -187,7 +188,12 @@ public static class TrunkOutages
                 .ToDictionary(i => i.Id, i => IssueKey.Format(i.ProjectKey, i.Number));
         }
 
-        return new TrunkOutageMap(rows.ToDictionary(
+        // A parked fix holds nothing: the trunk reads as having no fix named. The
+        // row keeps the name, so it counts again when the ticket comes back.
+        var parked = await ParkedAsync(db, actors, tree, fixIds, ct);
+        var named = rows.Select(r => r.FixIssueId is { } id && parked.Contains(id) ? r with { FixIssueId = null } : r).ToList();
+
+        return new TrunkOutageMap(named.ToDictionary(
             r => (r.Canonical, r.Trunk),
             r => new TrunkOutage(
                 TrunkBuildFailing.Is(r.Verdict, r.Failing),
@@ -204,8 +210,17 @@ public static class TrunkOutages
     /// keyed on the repository and the trunk. A trunk the board holds no verdict
     /// for has no entry.
     /// </summary>
-    public static async Task<IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>> ForAsync(
-        HatchContext db, IEnumerable<string> canonicals, CancellationToken ct)
+    public static Task<IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>> ForAsync(
+        HatchContext db, IEnumerable<string> canonicals, IActorDirectory actors, CancellationToken ct) =>
+        ForAsync(db, canonicals, actors, null, ct);
+
+    /// <summary>As <see cref="ForAsync(HatchContext, IEnumerable{string}, IActorDirectory, CancellationToken)"/>, for a caller that holds a tree.</summary>
+    public static Task<IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>> ForAsync(
+        HatchContext db, IEnumerable<string> canonicals, PriorityTree tree, CancellationToken ct) =>
+        ForAsync(db, canonicals, null, tree, ct);
+
+    private static async Task<IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>> ForAsync(
+        HatchContext db, IEnumerable<string> canonicals, IActorDirectory? actors, PriorityTree? tree, CancellationToken ct)
     {
         var wanted = canonicals.Distinct(StringComparer.Ordinal).ToList();
         if (wanted.Count == 0) return new Dictionary<(string Canonical, string Trunk), TrunkOutage>();
@@ -215,7 +230,28 @@ public static class TrunkOutages
             .Where(t => wanted.Contains(t.Canonical))
             .ToListAsync(ct);
 
-        return rows.ToDictionary(r => (r.Canonical, r.Trunk), Of);
+        var parked = await ParkedAsync(
+            db, actors, tree, rows.Where(r => r.FixIssueId is not null).Select(r => r.FixIssueId!.Value).Distinct().ToList(), ct);
+
+        return rows.ToDictionary(
+            r => (r.Canonical, r.Trunk),
+            r => r.FixIssueId is { } id && parked.Contains(id) ? Of(r) with { FixIssueId = null, FixIssueKey = null } : Of(r));
+    }
+
+    /// <summary>
+    /// Which of <paramref name="fixIds"/> a person has parked, read from
+    /// <paramref name="tree"/> where the caller holds one and otherwise from the
+    /// fixes and their ancestors alone. Nothing is read where no fix is named.
+    /// </summary>
+    internal static async Task<HashSet<long>> ParkedAsync(
+        HatchContext db, IActorDirectory? actors, PriorityTree? tree, IReadOnlyCollection<long> fixIds, CancellationToken ct)
+    {
+        if (fixIds.Count == 0) return [];
+        if (tree is not null) return fixIds.Where(tree.IsParked).ToHashSet();
+
+        var statuses = await db.Statuses.AsNoTracking().ToListAsync(ct);
+        var chains = await AncestorChains.ForAsync(db, actors!, fixIds, statuses, ct);
+        return fixIds.Where(chains.IsParked).ToHashSet();
     }
 
     /// <summary>

@@ -778,7 +778,7 @@ public class TrainsTests
             Assert.All(all, word => Assert.Matches("^[a-z]+(-[a-z]+)*$", word));
 
         Assert.Equal(4, TrainLamps.All.Count);
-        Assert.Equal(13, TrainStates.All.Count);
+        Assert.Equal(14, TrainStates.All.Count);
         Assert.Equal(3, TrainBoardings.All.Count);
         Assert.Equal(7, TrainMovers.All.Count);
         Assert.Equal(3, TrainTags.All.Count);
@@ -1413,6 +1413,57 @@ public class TrainsTests
         Assert.NotNull(words);
         Assert.Equal(new string('x', 300) + ".", words.Text);
         Assert.Equal(Now.AddHours(-2), words.At);
+    }
+
+    [Fact]
+    public async Task Parked_ATrainOfOnlyParkedRows_IsEmpty_AndListsThemApart()
+    {
+        var rig = await NewAsync();
+        await rig.LoopRunnerAsync(RunnerName());
+        await rig.ProjectAsync("AAA");
+        var parked = await rig.IssueAsync("AAA", 1, rig.MergesId, edit: i => i.Priority = PriorityLevels.Paused);
+        await rig.MergeCheckAsync(parked, MergeVerdicts.Clean);
+        var reviewing = await rig.IssueAsync("AAA", 2, rig.ReviewId, edit: i => i.Priority = PriorityLevels.Paused);
+
+        var train = Assert.Single((await rig.ReadAsync()).Trains);
+
+        Assert.Equal(TrainLamps.Empty, train.Lamp);
+        Assert.Equal("Every approved ticket on AAA is parked, so there is nothing to merge.", train.Next);
+        Assert.Equal(0, train.ApprovedCount);
+        Assert.Empty(train.Approved);
+
+        var row = Assert.Single(train.Parked!);
+        Assert.Equal("AAA-1", row.Key);
+        Assert.Null(row.Place);
+        Assert.Null(row.Why);
+        Assert.Equal(TrainStates.Parked, row.State);
+        Assert.StartsWith("paused - a person set it aside", row.Sentence);
+        Assert.Equal(TrainMovers.Person, Assert.Single(row.Next).Kind);
+
+        var review = Assert.Single(train.Review);
+        Assert.Equal(TrainStates.Parked, review.State);
+        Assert.Equal(row.Sentence, review.Sentence);
+        Assert.Null(review.Why);
+    }
+
+    [Fact]
+    public async Task Parked_ARowBesideTheLine_TakesNoPlaceInIt()
+    {
+        var rig = await NewAsync();
+        await rig.LoopRunnerAsync(RunnerName());
+        await rig.ProjectAsync("AAA");
+        var parked = await rig.IssueAsync("AAA", 1, rig.MergesId, rank: 1, edit: i => i.Priority = PriorityLevels.Paused);
+        var next = await rig.IssueAsync("AAA", 2, rig.MergesId, rank: 2);
+        await rig.MergeCheckAsync(parked, MergeVerdicts.Clean);
+        await rig.MergeCheckAsync(next, MergeVerdicts.Clean);
+
+        var train = Assert.Single((await rig.ReadAsync()).Trains);
+
+        var lined = Assert.Single(train.Approved);
+        Assert.Equal(("AAA-2", 1), (lined.Key, lined.Place));
+        Assert.Contains(TrainTags.Head, lined.Tags);
+        Assert.Equal(1, train.ApprovedCount);
+        Assert.Equal("AAA-1", Assert.Single(train.Parked!).Key);
     }
 
     [Fact]
