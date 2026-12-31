@@ -2538,6 +2538,14 @@ public class EfHatchIssue
     public DateTimeOffset? SplitUnseenAt { get; set; }
 
     /// <summary>
+    /// True while this ticket's pause is one a session made by splitting, and nobody has moved the priority since.
+    /// Such a pause is honoured on a moved ticket in another project though no person stands behind it; no other
+    /// keyless pause is. Separate from <see cref="SplitUnseenAt"/>, which clears once a person has seen the split
+    /// while the pause stays. Cleared wherever the priority changes; undoing a part's lift of the pause brings it back.
+    /// </summary>
+    public bool PrioritySetBySplit { get; set; }
+
+    /// <summary>
     /// A gate-passer, not a sort key - the opposite shape from
     /// <see cref="Priority"/>. An issue at <see cref="PreApprovalLevels.Express"/>
     /// or above is carried past a column marked <see cref="EfHatchStatus.ExpressSkips"/>

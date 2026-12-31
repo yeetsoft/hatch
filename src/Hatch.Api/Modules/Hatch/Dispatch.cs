@@ -5967,8 +5967,9 @@ public sealed class PriorityTree
     private readonly Dictionary<long, int> _projects;
 
     // Who set each issue's pre-approval and priority, null where nobody did.
-    // Kept beside _rows rather than widening its tuple, as _projects is.
-    private readonly Dictionary<long, (Guid? PreApprovalSetBy, Guid? PrioritySetBy)> _setters;
+    // Kept beside _rows rather than widening its tuple, as _projects is. PrioritySetBySplit marks a pause a
+    // session made by splitting: it has no person behind it yet crosses a project line - see HonoursAcross.
+    private readonly Dictionary<long, (Guid? PreApprovalSetBy, Guid? PrioritySetBy, bool PrioritySetBySplit)> _setters;
 
     // Who first started each issue, null where nobody has, or nobody live did -
     // what PullPassedOver hands FamilyGate.Parent as its own StartedBy. Kept
@@ -6081,7 +6082,7 @@ public sealed class PriorityTree
         Dictionary<long, bool?>? humanWork = null,
         HashSet<long>? humanWorkLocal = null,
         Dictionary<long, int>? projects = null,
-        Dictionary<long, (Guid?, Guid?)>? setters = null,
+        Dictionary<long, (Guid?, Guid?, bool)>? setters = null,
         SetterAuthority? authority = null,
         HashSet<long>? visible = null,
         Dictionary<long, Guid?>? startedBy = null,
@@ -6216,13 +6217,13 @@ public sealed class PriorityTree
         ScanMetrics.TreeBuilt(ScanFrame.Current?.Caller.Name ?? ScanTally.Current?.Route ?? "unrouted");
 
         var rows = await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-            .Select(i => new { i.Id, i.ParentId, i.Priority, i.ProjectId, i.PrioritySetBy })
+            .Select(i => new { i.Id, i.ParentId, i.Priority, i.ProjectId, i.PrioritySetBy, i.PrioritySetBySplit })
             .ToListAsync(ct);
 
         return new PriorityTree(
             rows.ToDictionary(r => r.Id, r => (r.ParentId, "", r.Priority, (int?)null)),
             projects: rows.ToDictionary(r => r.Id, r => r.ProjectId),
-            setters: rows.ToDictionary(r => r.Id, r => ((Guid?)null, r.PrioritySetBy)),
+            setters: rows.ToDictionary(r => r.Id, r => ((Guid?)null, r.PrioritySetBy, r.PrioritySetBySplit)),
             authority: await SetterAuthority.ReadAsync(db, actors, statuses.ToList(), ct));
     }
 
@@ -6350,7 +6351,7 @@ public sealed class PriorityTree
             humanWork: loaded.ToDictionary(r => r.Key, r => r.Value.HumanWork),
             humanWorkLocal: loaded.Where(r => r.Value.HumanWorkLocal == true).Select(r => r.Key).ToHashSet(),
             projects: loaded.ToDictionary(r => r.Key, r => r.Value.ProjectId),
-            setters: loaded.ToDictionary(r => r.Key, r => (r.Value.PreApprovalSetBy, r.Value.PrioritySetBy)),
+            setters: loaded.ToDictionary(r => r.Key, r => (r.Value.PreApprovalSetBy, r.Value.PrioritySetBy, r.Value.PrioritySetBySplit)),
             authority: authority,
             visible: visible,
             startedBy: loaded.ToDictionary(r => r.Key, r => r.Value.StartedBy),
@@ -6372,21 +6373,21 @@ public sealed class PriorityTree
                 i.Id, i.ParentId, i.Priority, i.PreApproval, ProjectKey = i.Project!.Key, i.Number,
                 i.Type, i.OnePullRequest, ProjectOnePr = i.Project!.OnePullRequest,
                 i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""),
-                i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy,
+                i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.PrioritySetBySplit,
                 i.LocalModel, i.HumanWork, i.HumanWorkLocal, i.Dangerous, i.RunnerTags, i.StartedBy, i.StartedAt,
             })
             .ToListAsync(ct))
         .Select(r => new FamilyRow(
             r.Id, r.ParentId, r.Priority, r.PreApproval, IssueKey.Format(r.ProjectKey, r.Number),
             r.Type, r.OnePullRequest, r.ProjectOnePr, r.StatusId, r.HasPr, terminal.Contains(r.StatusId),
-            r.ProjectId, r.PreApprovalSetBy, r.PrioritySetBy,
+            r.ProjectId, r.PreApprovalSetBy, r.PrioritySetBy, r.PrioritySetBySplit,
             r.LocalModel, r.HumanWork, r.HumanWorkLocal, r.Dangerous, r.RunnerTags, r.StartedBy, r.StartedAt))
         .ToList();
 
     private sealed record FamilyRow(
         long Id, long? ParentId, int? Priority, int? PreApproval, string Display,
         string Type, bool? OnePr, bool ProjectOnePr, int StatusId, bool HasPr, bool Terminal,
-        int ProjectId, Guid? PreApprovalSetBy, Guid? PrioritySetBy,
+        int ProjectId, Guid? PreApprovalSetBy, Guid? PrioritySetBy, bool PrioritySetBySplit,
         int LocalModel, bool? HumanWork, bool? HumanWorkLocal, string? Dangerous, string RunnerTags,
         Guid? StartedBy, DateTimeOffset? StartedAt);
 
@@ -6421,7 +6422,7 @@ public sealed class PriorityTree
                 i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""), Terminal = i.Status!.IsTerminal,
                 i.Rank, i.CreatedAt, i.CreatedBy, i.PullRequestUrl,
                 i.RunnerTags, ProjectRunnerTags = i.Project!.RunnerTags, i.Dangerous, ProjectPriority = i.Project!.Priority,
-                i.LocalModel, i.HumanWork, i.HumanWorkLocal, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.StartedBy, i.StartedAt, i.WipLimit,
+                i.LocalModel, i.HumanWork, i.HumanWorkLocal, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.PrioritySetBySplit, i.StartedBy, i.StartedAt, i.WipLimit,
                 i.Held, i.StalledAt, i.StalledWhy,
                 ProjectDecisionsLimit = i.Project!.DecisionsLimit,
                 Claim = new ClaimSnapshot(
@@ -6459,7 +6460,7 @@ public sealed class PriorityTree
             rows.ToDictionary(r => r.Id, r => r.HumanWork),
             rows.Where(r => r.HumanWorkLocal == true).Select(r => r.Id).ToHashSet(),
             rows.ToDictionary(r => r.Id, r => r.ProjectId),
-            rows.ToDictionary(r => r.Id, r => (r.PreApprovalSetBy, r.PrioritySetBy)),
+            rows.ToDictionary(r => r.Id, r => (r.PreApprovalSetBy, r.PrioritySetBy, r.PrioritySetBySplit)),
             authority,
             visible,
             rows.ToDictionary(r => r.Id, r => (Guid?)r.StartedBy),
@@ -6570,7 +6571,9 @@ public sealed class PriorityTree
     /// Across a project line only on the setter's authority - a person on
     /// record who is live, in scope of the descendant's project, and able to
     /// set the same level there - so a level with no setter, and every level
-    /// set before setters were recorded, never crosses. Judged against the
+    /// set before setters were recorded, never crosses. The one exception is a
+    /// pause a session made by splitting (<see cref="EfHatchIssue.PrioritySetBySplit"/>):
+    /// it crosses with no setter, until the priority changes. Judged against the
     /// rows read with this tree, so it is live.
     /// </summary>
     private bool HonoursAcross(long id, long issueId, bool preApproval)
@@ -6578,11 +6581,11 @@ public sealed class PriorityTree
         if (SameProject(id, issueId)) return true;
         if (!_projects.TryGetValue(issueId, out var project) || !TryGet(id, out var row)) return false;
 
-        var (preApprovalSetBy, prioritySetBy) = _setters.GetValueOrDefault(id);
+        var (preApprovalSetBy, prioritySetBy, bySplit) = _setters.GetValueOrDefault(id);
 
         return preApproval
             ? _authority.HonoursPreApproval(row.PreApproval!.Value, preApprovalSetBy, project)
-            : _authority.HonoursPriority(prioritySetBy, project);
+            : (bySplit && row.Priority == PriorityLevels.Paused) || _authority.HonoursPriority(prioritySetBy, project);
     }
 
     /// <summary>

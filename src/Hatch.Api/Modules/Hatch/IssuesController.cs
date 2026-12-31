@@ -1262,6 +1262,7 @@ public class IssuesController(
             issue.Priority = edit.Priority;
             issue.PrioritySetBy = edit.Priority is null ? null : who;
             issue.SplitUnseenAt = null;
+            issue.PrioritySetBySplit = false;
         }
 
         if (edit.SetPreApproval && edit.PreApproval != issue.PreApproval)

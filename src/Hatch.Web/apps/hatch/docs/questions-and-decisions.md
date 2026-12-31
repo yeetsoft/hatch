@@ -398,7 +398,8 @@ parked.` and names no time. The Ballot [leaves the question out](#parked-tickets
 When the ticket comes back, it names its new time. The question's
 [Slack message](hatch-in-slack#the-questions-clock) is put right within a few minutes each
 way. A level set on a ticket in another project parks only where the person
-who set it may set it here, the same as for sending work.
+who set it may set it here, the same as for sending work. The one exception is the pause a
+session makes by splitting an epic, which parks every ticket under the new epic in any project.
 
 Every open question's own read carries the forecast the sweep itself decides by, in
 `settle`: where it will settle, `at` and `option` (the recommendation, or the fallback where

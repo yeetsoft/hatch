@@ -752,7 +752,7 @@ public sealed class SetPriority : TicketAction
         LevelOf(with) == Lift ? $"Lift the pause on {key}, \"{title}\"" : $"Pause {key}, \"{title}\"";
 
     public override Task<string> BasisAsync(PartActionHost host, EfHatchIssue issue, CancellationToken ct) =>
-        Task.FromResult(Write(new PriorityBasis(issue.Priority, issue.PrioritySetBy)));
+        Task.FromResult(Write(new PriorityBasis(issue.Priority, issue.PrioritySetBy, issue.PrioritySetBySplit)));
 
     // Lifting only undoes a pause: from any other level it could raise a ticket, even to the front.
     public override Task<string?> ProposableAsync(PartActionHost host, EfHatchIssue issue, string with, CancellationToken ct) =>
@@ -787,10 +787,12 @@ public sealed class SetPriority : TicketAction
         if (Read<PriorityBasis>(basis) is not { } before) return Task.FromResult<string?>("what it held before was not kept");
 
         PriorityWrites.Stage(issue, before.Level, before.SetBy, actorName, now);
+        // Stage cleared the mark: a split's pause comes back as it was, across project lines too.
+        issue.PrioritySetBySplit = before.BySplit;
         return Task.FromResult<string?>(null);
     }
 
-    private sealed record PriorityBasis(int? Level, Guid? SetBy);
+    private sealed record PriorityBasis(int? Level, Guid? SetBy, bool BySplit = false);
 
     private sealed record Args(string? Level);
 

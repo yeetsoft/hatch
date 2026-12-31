@@ -38,7 +38,10 @@ public class SplitUnseenTests
         using var db = Fresh(h);
         var made = await ByKeyAsync(db, result.NewKey);
         Assert.Equal(Now, made.SplitUnseenAt);
-        Assert.Null((await db.Issues.AsNoTracking().SingleAsync(i => i.Id == epic.Id)).SplitUnseenAt);
+        Assert.True(made.PrioritySetBySplit);
+        Assert.Null(made.PrioritySetBy);
+        var original = await db.Issues.AsNoTracking().SingleAsync(i => i.Id == epic.Id);
+        Assert.Equal((null, false), (original.SplitUnseenAt, original.PrioritySetBySplit));
 
         var payloads = await db.IssueEvents.AsNoTracking()
             .Where(e => e.IssueId == made.Id && e.Kind == EfHatchIssueEvent.SplitOff).Select(e => e.Payload!).ToListAsync();
@@ -55,7 +58,8 @@ public class SplitUnseenTests
         var result = await SplitAsync(h, epic, blocked, new StubCallerIdentity { Local = APerson() });
 
         using var db = Fresh(h);
-        Assert.Null((await ByKeyAsync(db, result.NewKey)).SplitUnseenAt);
+        var made = await ByKeyAsync(db, result.NewKey);
+        Assert.Equal((null, false), (made.SplitUnseenAt, made.PrioritySetBySplit));
     }
 
     // ---- The card ----
@@ -201,6 +205,7 @@ public class SplitUnseenTests
         await h.Db.SaveChangesAsync();
 
         Assert.Null(s.Marked.SplitUnseenAt);
+        Assert.False(s.Marked.PrioritySetBySplit);
         var card = Assert.Single((await BallotAsync(h)).Questions);
         Assert.Null(card.Split);
     }
@@ -221,7 +226,7 @@ public class SplitUnseenTests
 
         using var db = Fresh(h);
         var marked = await db.Issues.AsNoTracking().SingleAsync(i => i.Id == s.Marked.Id);
-        Assert.Equal((null, null), (marked.Priority, marked.SplitUnseenAt));
+        Assert.Equal((null, null, false), (marked.Priority, marked.SplitUnseenAt, marked.PrioritySetBySplit));
     }
 
     [Fact]
@@ -262,6 +267,8 @@ public class SplitUnseenTests
         using var db = Fresh(h);
         var marked = await db.Issues.AsNoTracking().SingleAsync(i => i.Id == s.Marked.Id);
         Assert.Equal((null, PriorityLevels.Paused), (marked.SplitUnseenAt, marked.Priority));
+        // A person seeing the split does not lift the pause, so it still crosses project lines.
+        Assert.True(marked.PrioritySetBySplit);
         Assert.Equal(1, await db.IssueEvents.CountAsync(e => e.IssueId == s.Marked.Id && e.Kind == EfHatchIssueEvent.SplitSeen));
         Assert.False(await db.Comments.AnyAsync(c => c.AnswersId == s.Question.Id));
         Assert.Empty((await BallotAsync(h)).Questions);
@@ -376,6 +383,7 @@ public class SplitUnseenTests
         marked.Priority = PriorityLevels.Paused;
         marked.WaitsForQuestionId = question.Id;
         marked.SplitUnseenAt = markedAt ?? Now;
+        marked.PrioritySetBySplit = true;
         h.Db.IssueEvents.Add(new EfHatchIssueEvent
         {
             IssueId = marked.Id,

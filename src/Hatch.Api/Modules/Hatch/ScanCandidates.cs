@@ -103,6 +103,7 @@ internal static class ScanCandidates
         StopgapCauseId = i.StopgapCauseId,
         WaitsForQuestionId = i.WaitsForQuestionId,
         SplitUnseenAt = i.SplitUnseenAt,
+        PrioritySetBySplit = i.PrioritySetBySplit,
         WaitingPrTitle = i.WaitingPrTitle,
         WaitingPrBody = i.WaitingPrBody,
         WaitingPrBranch = i.WaitingPrBranch,

@@ -249,7 +249,12 @@ public class IssueSplitWriteController(
         var epicKey = IssueKey.Format(original.Project!.Key, epic.Number);
         PriorityWrites.Stage(epic, PriorityLevels.Paused, setBy, actor, now);
         // Nobody knows a session parked this until the Ballot says so.
-        if (actorKind == ActorKind.Key) epic.SplitUnseenAt = now;
+        // A key made this pause, so no person is behind it: it crosses project lines on this mark instead.
+        if (actorKind == ActorKind.Key)
+        {
+            epic.SplitUnseenAt = now;
+            epic.PrioritySetBySplit = true;
+        }
 
         var seconds = new Dictionary<long, EfHatchIssue>();
         foreach (var id in cutOrder)

@@ -2783,6 +2783,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<Guid?>("PrioritySetBy")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("PrioritySetBySplit")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("ProjectId")
                         .HasColumnType("integer");
 
