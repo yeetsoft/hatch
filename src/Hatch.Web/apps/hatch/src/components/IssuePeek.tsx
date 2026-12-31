@@ -17,6 +17,7 @@ import { StatusPill } from './StatusPill';
 import { TypeBadge } from './TypeBadge';
 import { TrunkFixMark } from './TrunkFixMark';
 import { appHref } from '../lib/basename';
+import { categoryStep } from '../lib/category';
 import { askToDelete } from '../lib/deletion';
 import { designMarkTitle } from '../lib/design';
 import { isSettled } from '../lib/columns';
@@ -432,6 +433,11 @@ export function IssuePeek({
         <HumanWorkBelow cards={humanBelow ?? []} moreTo={`/issues/${card.key}`} onFollow={onClose} />
         <div className="hatch-peek-meta">
           <TypeBadge type={card.type} />
+          {(card.category === 'feature' || card.category === 'bug') && (
+            <span className={`hatch-category-pill hatch-peek-category ${categoryStep(card.category).class}`}>
+              <span aria-hidden="true">{categoryStep(card.category).glyph}</span> {categoryStep(card.category).word}
+            </span>
+          )}
           <TrunkFixMark fixes={card.trunkFix} />
           {status && !onMove && <StatusPill status={status} size="sm" />}
           {status && onMove && (

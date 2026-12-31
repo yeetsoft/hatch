@@ -4994,6 +4994,14 @@ button.hatch-card-stories:focus-visible {
   flex-wrap: wrap;
 }
 
+/* The peek's category, read only: the issue page's pill without its press
+   cursor, and at the badge's size so the row stays one line. */
+.hatch-category-pill.hatch-peek-category {
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--t-small);
+  cursor: default;
+}
+
 /* The open human work beneath the peeked card: the person wash and a leading
    edge in the person colour, as the issue page's bars do. The heading and the
    ◆ carry the meaning as well, so it is not colour alone. */
