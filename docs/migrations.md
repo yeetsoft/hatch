@@ -24,8 +24,62 @@ migration, the operation and this file.
 Only migrations newer than `Baseline` in that test file are checked, by the
 timestamp at the front of the id, compared ordinally. One value covers both
 contexts (`AppDbContext` and `HatchContext`). Every migration at or before it
-was written before the rule and is left as it is: no existing migration file is
-edited. Never move the baseline forward to make a failure go away.
+was written before the rule and is left as it is: no existing migration is
+edited. That means the migration and not its
+[Designer file](#the-designer-file-holds-no-model). Never move the baseline
+forward to make a failure go away.
+
+## The Designer file holds no model
+
+`dotnet ef migrations add` writes two files for a migration and rewrites the
+context's model snapshot. The second file, `<id>.Designer.cs`, would normally
+hold a full copy of the model as it stood. Here it holds one line:
+
+```csharp
+modelBuilder.HasAnnotation("ProductVersion", "10.0.2");
+```
+
+Those copies were most of the source `Hatch.Api` compiled.
+[`MigrationDesignTimeServices`](../src/Hatch.Api/Ef/MigrationDesignTimeServices.cs)
+makes a new one short, so there is nothing to do by hand. The snapshot is still
+written whole, and new migrations are compared with it. Keep the version line:
+without it EF writes a needless type change into an `ALTER COLUMN`.
+
+Entity Framework fills in from the model what an operation does not say. With no
+model, a new migration says these two things itself:
+
+- **Rows it writes name their column types.** `InsertData` takes `columnTypes:`,
+  `UpdateData` takes `keyColumnTypes:` and `columnTypes:`, and `DeleteData`
+  takes `keyColumnTypes:`. Without them EF cannot write the SQL.
+- **A computed column whose SQL changes gets its indexes back by hand.** The
+  provider drops the column and adds it again, and its indexes go with it. Write
+  `CreateIndex` for each after the `AlterColumn`, marked
+  [concurrent](#an-index-on-a-table-that-holds-rows). Without it the index is
+  lost and nothing says so.
+
+`MigrationDesignerTests`
+([`src/Hatch.Api.Tests/Modules/MigrationDesignerTests.cs`](../src/Hatch.Api.Tests/Modules/MigrationDesignerTests.cs))
+fails the build on a Designer file that holds a model or has lost its version,
+and on either change above written without what it needs. Eight old migrations
+keep their whole model, because they, or the rollback of the one after them,
+read it. The test lists each with why. The list never grows.
+
+### Undoing a migration that has not merged
+
+`dotnet ef migrations remove` refuses here: it rebuilds the snapshot from the
+Designer file before, so it would empty it. Instead, delete the migration's two
+files and restore the context's snapshot:
+
+```sh
+git checkout -- <the context's *ModelSnapshot.cs>
+```
+
+If you have committed the migration, name the commit before it:
+`git checkout <commit> -- <snapshot>`. The snapshot goes back to that point, so
+add again any later migration it no longer knows about.
+
+Rolling back an old migration (`dotnet ef database update <older id>`) writes
+the same SQL it always did.
 
 ## Worked examples
 
