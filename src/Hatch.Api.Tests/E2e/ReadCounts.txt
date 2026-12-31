@@ -71,7 +71,7 @@ NewIssueShortcutTests.cs 3
 NewIssueTitleLevelPageTests.cs 6
 NewIssueWorkTests.cs 2
 NoCodeFieldTests.cs 3
-OmittedRunnersTests.cs 22
+OmittedRunnersTests.cs 19
 PeckAgentTodosTests.cs 5
 PeckAskAgentTests.cs 4
 PeckAttachTests.cs 3
