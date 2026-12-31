@@ -45,7 +45,7 @@ function ParkedAside({ slice, words }: { slice: WipSlice; words: string }) {
       >
         {` (${words})`}
       </span>
-      <Callout id={id} anchor={anchorRef} open={open} heading={`Parked (${slice.parked})`}>
+      <Callout id={id} anchor={anchorRef} open={open} heading={`Exempt (${slice.parked})`}>
         <ParkedList slice={slice} />
       </Callout>
     </>

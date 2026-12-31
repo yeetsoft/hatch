@@ -158,7 +158,7 @@ describe('hoverLines', () => {
   it('says load, parked, the limit, and idle runners', () => {
     const lines = hoverLines(sliceStep(2, 1, 4), 3);
 
-    expect(lines).toEqual(['Load: 2', 'Parked: 1', 'Limit: 4', 'Idle runners: 3']);
+    expect(lines).toEqual(['Load: 2', 'Exempt: 1', 'Limit: 4', 'Idle runners: 3']);
   });
 
   it('says none for a step with no limit', () => {

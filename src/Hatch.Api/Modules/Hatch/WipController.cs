@@ -66,7 +66,7 @@ public class WipController(
             foreach (var id in ids)
             {
                 if (!named.TryGetValue(id, out var status)) return BadRequest($"there is no column {id}");
-                if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - parked work is never in progress");
+                if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - shelved work is never in progress");
                 if (status.IsTerminal) return BadRequest($"\"{status.Name}\" is a done column - shipped work is never in progress");
             }
         }

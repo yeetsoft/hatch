@@ -286,7 +286,7 @@ public class StatusesController(HatchContext db, IActorDirectory actors, ICaller
 
         if (request.On)
         {
-            if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - parked work is never protected");
+            if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - shelved work is never protected");
             if (status.IsTerminal) return BadRequest($"\"{status.Name}\" is a done column - shipped work is never protected");
         }
         else if (status.MergesPullRequest)
@@ -321,7 +321,7 @@ public class StatusesController(HatchContext db, IActorDirectory actors, ICaller
 
         if (request.On)
         {
-            if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - parked work never merges a pull request");
+            if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - shelved work never merges a pull request");
             if (status.IsTerminal) return BadRequest($"\"{status.Name}\" is a done column - shipped work never merges a pull request");
             if (!status.IsProtected) return BadRequest($"\"{status.Name}\" is not protected - tick that first");
         }

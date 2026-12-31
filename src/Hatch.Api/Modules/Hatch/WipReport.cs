@@ -30,7 +30,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// current one unless a <c>question_level_changed</c> after the instant says it
 /// changed, in which case it is the earliest such change's <c>from</c>.</para>
 /// <para><b>Known gaps.</b> Not in the trail, so not judged: a section with no live
-/// runner to take an issue, an issue whose every open child is parked, stall
+/// runner to take an issue, an issue whose every open child is exempt, stall
 /// let-goes, a pause, a feeder column's claimed work, a claim that exempts an issue
 /// from parking, and human work an issue was born with. The section's columns, the
 /// limits, an issue's place in the tree, the omissions and tags runners declare,

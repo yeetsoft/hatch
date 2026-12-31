@@ -1767,7 +1767,7 @@ export interface DecisionsOwedQuery {
   projectId?: number[] | null;
 }
 
-/** How full each WIP slice was, how much was parked, and how many runners
+/** How full each WIP slice was, how much was exempt, and how many runners
     sat idle, over a window, from `GET /api/reports/wip`. House-wide: no
     project narrows it. Unset fields are left out, as `getDecisionsOwed`
     does. */
