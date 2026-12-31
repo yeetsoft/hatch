@@ -680,7 +680,7 @@ public sealed class Increment(
             // told apart from what was already sitting there. Ids rather than a
             // count: an operator who answered one question in another terminal
             // while this ran would otherwise see the arithmetic come out to zero.
-            var before = work.Questions.Where(q => q.Answers.Count == 0).Select(q => q.Id).ToHashSet();
+            var before = work.Questions.Where(q => q.Answers.Count == 0 && q.AskedAgain is null).Select(q => q.Id).ToHashSet();
 
             // A pass over an ambition leaves it where it stands, so a move
             // cannot say it worked. A verdict can: the newest one on each

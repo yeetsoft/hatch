@@ -153,8 +153,13 @@ describe('the real client, through the backend', () => {
 
   it('reads one issue', async () => {
     const issue = await getIssue('CAFE-1');
-    // The read adds the one field the sample does not hold: why the ticket is parked, here not at all.
-    expect(issue).toEqual({ ...resolved.issues.find((candidate) => candidate.key === 'CAFE-1'), parked: null });
+    // The read adds the two fields the sample does not hold: why the ticket is parked, here not at all,
+    // and whether a person's own work is ready, which this is not.
+    expect(issue).toEqual({
+      ...resolved.issues.find((candidate) => candidate.key === 'CAFE-1'),
+      parked: null,
+      humanWorkState: null,
+    });
   });
 
   it('throws an HttpError with the status and the sentence where a route is uncovered', async () => {

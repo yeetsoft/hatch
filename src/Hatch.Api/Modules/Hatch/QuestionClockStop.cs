@@ -21,6 +21,9 @@ public enum QuestionClockStopOutcome
 
     /// <summary>The id named is not a question on that issue.</summary>
     NotAQuestion,
+
+    /// <summary>Set aside and asked again elsewhere, so it has no clock - see <see cref="QuestionAskedAgain"/>.</summary>
+    AskedAgain,
 }
 
 /// <summary>
@@ -58,6 +61,7 @@ public static class QuestionClockStop
         var row = await db.Comments.FirstOrDefaultAsync(
             c => c.Id == questionId && c.IssueId == issueId && c.Kind == EfHatchComment.Question, ct);
         if (row is null) return QuestionClockStopOutcome.NotAQuestion;
+        if (row.AskedAgainId is not null) return QuestionClockStopOutcome.AskedAgain;
 
         if (await db.Comments.AnyAsync(a => a.AnswersId == questionId, ct)) return QuestionClockStopOutcome.Answered;
         if (row.SettledAt is not null) return QuestionClockStopOutcome.Settled;

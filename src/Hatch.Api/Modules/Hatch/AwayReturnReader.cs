@@ -50,7 +50,7 @@ public sealed class AwayReturnReader(HatchContext db, Waiting waiting, IAuthServ
         string personName, DateTimeOffset from, DateTimeOffset to, IReadOnlyList<int> projectIds, CancellationToken ct)
     {
         var candidates = await db.Comments.AsNoTracking()
-            .Where(c => c.Kind == EfHatchComment.Question && projectIds.Contains(c.Issue!.ProjectId))
+            .Where(c => c.Kind == EfHatchComment.Question && c.AskedAgainId == null && projectIds.Contains(c.Issue!.ProjectId))
             .Select(c => new
             {
                 c.Id,

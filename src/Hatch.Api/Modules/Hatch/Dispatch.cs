@@ -7229,10 +7229,7 @@ public sealed class DependencyGate
         // sibling it waits on can only reach a terminal column once the whole
         // parent does - so holding the edge would hold the parent for ever.
         // Edges to or from anything outside that parent stay as strict as ever.
-        var unmet = rows
-            .Where(r => !(tree.WaitingOn(r.DependsOnId, statuses) is not null
-                && tree.SharedStoryOf(r.IssueId) is { } story
-                && tree.SharedStoryOf(r.DependsOnId) == story));
+        var unmet = rows.Where(r => !SharesBranch(tree, statuses, r.IssueId, r.DependsOnId));
 
         return new DependencyGate(
             unmet.GroupBy(r => r.IssueId).ToDictionary(
@@ -7240,6 +7237,15 @@ public sealed class DependencyGate
                 g => g.Select(r => (r.DependsOnId, IssueKey.Format(r.ProjectKey, r.Number))).ToList()),
             tree);
     }
+
+    /// <summary>
+    /// Whether an edge is met by a shared branch: the issue waited on is a task waiting on its
+    /// story's pull request, and the one waiting is a sibling under the same story.
+    /// </summary>
+    internal static bool SharesBranch(PriorityTree tree, List<EfHatchStatus> statuses, long issueId, long dependsOnId) =>
+        tree.WaitingOn(dependsOnId, statuses) is not null
+        && tree.SharedStoryOf(issueId) is { } story
+        && tree.SharedStoryOf(dependsOnId) == story;
 
     /// <summary>
     /// The unmet edges standing in this issue's way: its own, or - where it

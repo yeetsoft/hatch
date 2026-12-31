@@ -918,7 +918,7 @@ public sealed class WorkCommand(Runtime runtime)
                 $"hatch:   run it inside a checkout of {primary}, name one with --repo, or give a --workspace to clone into.");
         }
 
-        var open = work.Questions.Where(q => q.Answers.Count == 0).ToList();
+        var open = work.Questions.Where(q => q.Answers.Count == 0 && q.AskedAgain is null).ToList();
         if (open.Count > 0)
         {
             runtime.Say.Complain("");

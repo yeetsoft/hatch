@@ -34,6 +34,9 @@ public enum PressCase
 
     /// <summary>The option is not on the question, or accept recommended was pressed on one that recommends nothing.</summary>
     NoSuchOption,
+
+    /// <summary>The question was set aside and is asked again elsewhere.</summary>
+    AskedAgain,
 }
 
 /// <summary>
@@ -46,6 +49,7 @@ public enum PressCase
 /// <param name="AnswerBody">For <see cref="PressCase.AlreadyAnswered"/>: what the latest answer said. For <see cref="PressCase.Answered"/>: the label of the option that was picked.</param>
 /// <param name="LookBack">For <see cref="PressCase.AlreadyAnswered"/>: true when the question's message would say a program answered.</param>
 /// <param name="Effect">For <see cref="PressCase.Answered"/>: what the answer did besides saying so.</param>
+/// <param name="AskedAgainKey">For <see cref="PressCase.AskedAgain"/>: the ticket it is asked on now, or null where the presser may not see it.</param>
 public sealed record PressOutcome(
     PressCase Case,
     string? IssueKey = null,
@@ -54,7 +58,8 @@ public sealed record PressOutcome(
     string? AnsweredByKind = null,
     string? AnswerBody = null,
     bool LookBack = false,
-    AnswerEffect Effect = AnswerEffect.None);
+    AnswerEffect Effect = AnswerEffect.None,
+    string? AskedAgainKey = null);
 
 /// <summary>
 /// Answers a question, or stops its clock, from a press on its button in chat,
@@ -157,6 +162,9 @@ public sealed class QuestionPresses(
         var stopped = await QuestionClockStop.StopAsync(
             db, question.IssueId, questionId, linked.Name, (time ?? TimeProvider.System).GetUtcNow(), chatOutbox, links, ct);
 
+        if (stopped == QuestionClockStopOutcome.AskedAgain)
+            return await AskedAgainAsync(issueKey, question.IssueId, questionId, linked.PersonId, ct) ?? Outcome(PressCase.NotOurs);
+
         return stopped switch
         {
             QuestionClockStopOutcome.Stopped or QuestionClockStopOutcome.AlreadyStopped => Outcome(PressCase.ClockStopped),
@@ -200,6 +208,14 @@ public sealed class QuestionPresses(
             || await InTicketMessageAsync(StuckOwnerMessages.SubjectOf(issueId), workspaceId, press, ct)
             || await InTicketMessageAsync(AwayQuestionJob.SubjectOf(questionId), workspaceId, press, ct);
     }
+
+    /// <summary>The refusal that says where the question is asked now, or null where it was not set aside.</summary>
+    private async Task<PressOutcome?> AskedAgainAsync(
+        string issueKey, long issueId, long questionId, Guid personId, CancellationToken ct) =>
+        await QuestionAskedAgain.ForAsync(
+            db, issueId, questionId, ct, sees: project => PersonScope.SeesAsync(db, auth, personId, project, ct)) is { } gone
+            ? new PressOutcome(PressCase.AskedAgain, issueKey, questionId, AskedAgainKey: gone.Key)
+            : null;
 
     /// <summary>The refusal that says who answered, or null where nobody has.</summary>
     private async Task<PressOutcome?> AlreadyAnsweredAsync(
@@ -258,6 +274,7 @@ public sealed class QuestionPresses(
                 c.Options,
                 c.Level,
                 c.SettledAt,
+                c.AskedAgainId,
                 ProjectId = c.Issue!.ProjectId,
                 ProjectKey = c.Issue!.Project!.Key,
                 c.Issue!.Number,
@@ -272,6 +289,10 @@ public sealed class QuestionPresses(
         PressOutcome Outcome(PressCase which) => new(which, issueKey, questionId);
 
         if (!await PersonScope.SeesAsync(db, auth, personId, question.ProjectId, ct)) return Outcome(PressCase.CannotSee);
+
+        if (question.AskedAgainId is not null
+            && await AskedAgainAsync(issueKey, question.IssueId, questionId, personId, ct) is { } elsewhere)
+            return elsewhere;
 
         if (await AlreadyAnsweredAsync(issueKey, questionId, question.Level, question.IsTerminal, ct) is { } already)
             return already;

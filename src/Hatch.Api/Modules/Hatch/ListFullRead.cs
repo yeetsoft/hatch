@@ -125,6 +125,7 @@ public static class ListFullRead
                 .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
                 .ToListAsync(ct);
         var commentsByIssue = comments.GroupBy(c => c.IssueId).ToDictionary(g => g.Key, g => g.ToList());
+        var elsewhere = await QuestionAskedAgain.ReadAsync(db, comments.Select(c => c.AskedAgainId), ct);
 
         var events = allIds.Count == 0
             ? []
@@ -186,7 +187,8 @@ public static class ListFullRead
                 tickets,
                 ownComments.Select(c => new CommentDto(
                     c.Id, c.Author, c.Body, c.Kind, c.AnswersId, Questions.ReadOptions(c.Options), c.CreatedAt, c.DeliveredAt, c.DeliveredTo,
-                    c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind, SentAt: c.SentAt, SentBy: c.SentBy)).ToList(),
+                    c.Kind == EfHatchComment.Question ? QuestionLevels.Normalise(c.Level) : null, AuthorKind: c.AuthorKind, SentAt: c.SentAt, SentBy: c.SentBy,
+                    AskedAgain: c.AskedAgainId is { } newer ? elsewhere[newer] : null)).ToList(),
                 ownEvents.Select(e => ConversationStamps.Dto(e, eventFor)).ToList(),
                 ownTime.Sum(t => t.CountedSeconds),
                 TimeShares.Order(ownTime.Select(t => new TodoTimePersonDto(t.PersonId, timeNames[t.PersonId], t.CountedSeconds))),

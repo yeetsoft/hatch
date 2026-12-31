@@ -3,6 +3,7 @@ using Hatch.Contracts;
 using Microsoft.Playwright;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Xunit.Abstractions;
 
 namespace Hatch.Api.Tests.E2e;
@@ -299,7 +300,8 @@ public class IssuePageOwnReadTests(ITestOutputHelper output)
             {
                 var request = route.Request;
                 var uri = new Uri(request.Url);
-                lock (seen) seen.Add($"{request.Method} {uri.PathAndQuery}");
+                // The reader's offset follows the browser's zone, so it is left out of what is compared.
+                lock (seen) seen.Add($"{request.Method} {Regex.Replace(uri.PathAndQuery, @"[?&]offsetMinutes=-?\d+", "")}");
 
                 if (request.Method == "GET" && uri.AbsolutePath == "/api/issues" && uri.Query.Contains("ancestorKey=", StringComparison.Ordinal))
                 {

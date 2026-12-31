@@ -62,6 +62,20 @@ public sealed class RunTypedWords(
             if (!long.TryParse(item.Basis, NumberStyles.None, CultureInfo.InvariantCulture, out var questionId))
                 return Refuse("This button no longer works", "Hatch cannot act on it any more. Answer the question from Hatch instead.");
 
+            if (await QuestionAskedAgain.ForAsync(
+                    db, issue.Id, questionId, ct, sees: project => PersonScope.SeesAsync(db, auth, personId, project, ct)) is { } gone)
+            {
+                item.State = EfHatchChatWaitingRunItem.Cleared;
+                item.FinishedAt = now;
+                item.OfferText = null;
+                await db.SaveChangesAsync(ct);
+
+                var where = QuestionAskedAgain.Sentence(gone.Key);
+                return new TypedOutcome.Written(
+                    ChatWaitingRunContent.Settled(links, "☑️", $"Not sent. {where}.", key),
+                    ChatWaitingRunContent.Settled(links, "☑️", $"{where}.", key), Advances: true, Finished: false);
+            }
+
             if (await db.Comments.AsNoTracking().AnyAsync(a => a.AnswersId == questionId, ct))
             {
                 item.State = EfHatchChatWaitingRunItem.Cleared;

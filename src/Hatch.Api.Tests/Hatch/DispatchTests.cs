@@ -5409,6 +5409,17 @@ public class DispatchTests
         return question;
     }
 
+    [Fact]
+    public async Task ScanAsync_AQuestionSetAside_IsAimedAtByNoAmbition()
+    {
+        var (h, ambition, _, story) = await AnswerAsync();
+        var question = await QuestionAsync(h, story, QuestionLevels.BuildName);
+        // The copy carries no level the board set, so it holds, and a pass cannot be aimed at it.
+        await QuestionSetAsideTests.SetAsideAsync(h.Db, question.Id, story.Id);
+
+        Assert.Null((await PassRowForAsync(h, ambition)).Answering);
+    }
+
     private static void AssertReadsAsToday(ScanRow row)
     {
         Assert.Null(row.Answering);

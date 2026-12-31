@@ -54,7 +54,7 @@ internal static class QuestionAsks
         var comments = db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking();
         return await comments
             .Where(c => c.IssueId == issueId && c.Kind == EfHatchComment.Question)
-            .Where(c => !comments.Any(a => a.AnswersId == c.Id))
+            .StillOpen(comments)
             .Select(c => c.Body)
             .ToListAsync(ct);
     }
@@ -65,7 +65,7 @@ internal static class QuestionAsks
         var comments = db.Comments.IgnoreQueryFilters().BoardsOnly().AsNoTracking();
         return await comments
             .Where(c => c.IssueId == issueId && c.Kind == EfHatchComment.Question)
-            .Where(c => !comments.Any(a => a.AnswersId == c.Id))
+            .StillOpen(comments)
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
             .Select(c => c.CreatedAt)
             .ToListAsync(ct);
