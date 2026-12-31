@@ -27,9 +27,13 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
     /// <summary>A neutral name for the seeded By: no person's name belongs in the code.</summary>
     private const string SetBy = "Seed Author";
 
+    private const string BuildLabel = "Built, and the merge waits";
+
+    private const string MergeLabel = "Built and merged";
+
     private const string ScrollIntoViewScript = "(el) => { el.scrollIntoView({ block: 'center' }); return true; }";
 
-    /// <summary>Runs against the section: the two amounts and units, the level, each control's height, the section's controls and text.</summary>
+    /// <summary>Runs against the section: the two amounts and units, each grade's level, each control's height, the section's controls and text.</summary>
     private const string ReadScript = """
         (section) => {
           // The usual pair is the first two waits; the away pair after them is read by ProjectDialogAwayTests, but is held to the same height here.
@@ -44,7 +48,9 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
             amounts: amounts.map((i) => i.value),
             placeholders: amounts.map((i) => i.placeholder),
             units: units.map((s) => s.value),
-            level: radios.find((r) => r.checked)?.closest('label').textContent.trim() ?? null,
+            // One entry a fieldset, easy then hard: the checked radios' labels, so none or two read as wrong.
+            levels: [...section.querySelectorAll('fieldset.hatch-question-waits__level')].map((f) =>
+              [...f.querySelectorAll('input[type=radio]:checked')].map((r) => r.closest('label').textContent.trim()).join(' + ')),
             heights,
             error: section.querySelector('p.text-danger')?.textContent.trim() ?? null,
             paragraphs,
@@ -54,7 +60,7 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
         """;
 
     private sealed record Read(
-        string[] Amounts, string[] Placeholders, string[] Units, string? Level, double[] Heights, string? Error, string[] Paragraphs, int Controls);
+        string[] Amounts, string[] Placeholders, string[] Units, string[] Levels, double[] Heights, string? Error, string[] Paragraphs, int Controls);
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task TheOwner_SetsReadsBackAndClearsTheWaits_AtTheDesktop() => RunOwnerAsync("ProjectQuestionWaitsOwnerDesktop", null, phone: false);
@@ -99,7 +105,7 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
             Expect(violations, "empty amounts", empty.Amounts, ["", ""]);
             Expect(violations, "empty placeholders", empty.Placeholders, ["1", "1"]);
             Expect(violations, "empty units", empty.Units, ["hours", "days"]);
-            if (empty.Level != "Built, and the merge waits") violations.Add($"empty: the level reads \"{empty.Level}\"");
+            Expect(violations, "empty levels", empty.Levels, [BuildLabel, BuildLabel]);
             if (!empty.Paragraphs.Any(p => p.StartsWith("A question nobody answers goes ahead on its recommendation after this long", StringComparison.Ordinal)))
                 violations.Add("empty: no sentence says what a wait does");
             if (empty.Paragraphs.Any(p => p.StartsWith("set by", StringComparison.Ordinal))) violations.Add("empty: a set-by line shows though nothing was set");
@@ -109,13 +115,15 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
             await harness.ClickAsync(deadline, $"{dialog} button[aria-label=\"Close\"]");
             await harness.WaitForHiddenAsync(deadline, dialog);
             var untouched = await ClockAsync(baseUrl, "QWO");
-            if (untouched.Easy is not null || untouched.Hard is not null || untouched.Level is not null)
+            if (untouched != new Clock(null, null, null, null))
                 violations.Add($"a wait typed and never saved reached the server: {untouched}");
 
-            // 3. Set 1 hour and 1 day at build, save, reload, read them back with who and when.
+            // 3. Set 1 hour at merge and 1 day at build, save, reload, read them back with who and when.
             await OpenDialogAsync(harness, deadline, "QWO");
             await harness.FillAsync(deadline, amountEasy, "1");
             await harness.FillAsync(deadline, amountHard, "1");
+            await harness.ClickAsync(
+                deadline, $"{section} fieldset:has(legend:text-is(\"Easy to undo, when the wait ends\")) label:has-text(\"{MergeLabel}\")");
             await harness.ClickAsync(deadline, $"{dialog} button:text-is(\"Save\")");
             await harness.WaitForHiddenAsync(deadline, dialog);
             await deadline.BoundAsync("reloading the page", () => harness.Page!.ReloadAsync());
@@ -124,12 +132,13 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
             var saved = await ReadAsync(harness, deadline, section, "saved", phone, violations);
             Expect(violations, "saved amounts", saved.Amounts, ["1", "1"]);
             Expect(violations, "saved units", saved.Units, ["hours", "days"]);
+            Expect(violations, "saved levels", saved.Levels, [MergeLabel, BuildLabel]);
             Expect(violations, "saved placeholders", saved.Placeholders, ["never", "never"]);
             var setBy = saved.Paragraphs.FirstOrDefault(p => p.StartsWith("set by", StringComparison.Ordinal));
             output.WriteLine($"--- saved: set-by \"{setBy}\"");
             if (setBy is null || !Regex.IsMatch(setBy, @"^set by .+ on .+$")) violations.Add($"saved: expected a \"set by ... on ...\" line, it reads \"{setBy}\"");
             var held = await ClockAsync(baseUrl, "QWO");
-            if (held != new Clock(60, 1440, "build")) violations.Add($"saved: the server holds {held}, expected 60, 1440, build");
+            if (held != new Clock(60, 1440, "merge", "build")) violations.Add($"saved: the server holds {held}, expected 60, 1440, merge, build");
 
             // 4. A refused save shows the server's sentence beside the waits, keeps what was typed, and stays open.
             await harness.FillAsync(deadline, amountHard, "31");
@@ -143,7 +152,7 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
             Expect(violations, "refused amounts", refused.Amounts, ["1", "31"]);
             if (!await harness.IsVisibleAsync(deadline, dialog)) violations.Add("refused: the dialog closed");
             var kept = await ClockAsync(baseUrl, "QWO");
-            if (kept != new Clock(60, 1440, "build")) violations.Add($"refused: the server holds {kept}, expected it unchanged");
+            if (kept != new Clock(60, 1440, "merge", "build")) violations.Add($"refused: the server holds {kept}, expected it unchanged");
 
             // 5. Clear both waits and save: nothing is set.
             await harness.FillAsync(deadline, amountEasy, "");
@@ -151,7 +160,7 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
             await harness.ClickAsync(deadline, $"{dialog} button:text-is(\"Save\")");
             await harness.WaitForHiddenAsync(deadline, dialog);
             var cleared = await ClockAsync(baseUrl, "QWO");
-            if (cleared != new Clock(null, null, null)) violations.Add($"cleared: the server holds {cleared}, expected all three null");
+            if (cleared != new Clock(null, null, null, null)) violations.Add($"cleared: the server holds {cleared}, expected everything null");
 
             Assert.True(
                 violations.Count == 0,
@@ -183,7 +192,7 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            await deadline.BoundAsync("seeding two projects nobody owns", () => SeedUnownedProjectsAsync(harness.Services));
+            await deadline.BoundAsync("seeding three projects nobody owns", () => SeedUnownedProjectsAsync(harness.Services));
 
             await harness.OpenAsync(deadline, baseUrl, "/projects");
 
@@ -192,6 +201,7 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
             {
                 ("QWA", "An easy question waits 1 hour and a hard one 1 day, then the work is built.", true),
                 ("QWB", "Questions wait for a person.", false),
+                ("QWC", "An easy question waits 1 hour, then the work is built and merged. A hard one waits 1 day, then the work is built.", true),
             })
             {
                 var dialog = DialogFor(key);
@@ -255,13 +265,13 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
                 el.GetProperty("amounts").EnumerateArray().Select(a => a.GetString()!).ToArray(),
                 el.GetProperty("placeholders").EnumerateArray().Select(a => a.GetString()!).ToArray(),
                 el.GetProperty("units").EnumerateArray().Select(a => a.GetString()!).ToArray(),
-                el.GetProperty("level").ValueKind == JsonValueKind.Null ? null : el.GetProperty("level").GetString(),
+                el.GetProperty("levels").EnumerateArray().Select(l => l.GetString()!).ToArray(),
                 el.GetProperty("heights").EnumerateArray().Select(h => h.GetDouble()).ToArray(),
                 el.GetProperty("error").ValueKind == JsonValueKind.Null ? null : el.GetProperty("error").GetString(),
                 el.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString()!).ToArray(),
                 el.GetProperty("controls").GetInt32());
             var path = await harness.ScreenshotAsync(deadline, $"question-waits-{label}-{theme}");
-            output.WriteLine($"--- {label} {theme}: amounts [{string.Join(", ", read.Amounts)}] units [{string.Join(", ", read.Units)}] level \"{read.Level}\" error \"{read.Error}\" heights [{string.Join(", ", read.Heights)}] screenshot {path}");
+            output.WriteLine($"--- {label} {theme}: amounts [{string.Join(", ", read.Amounts)}] units [{string.Join(", ", read.Units)}] levels [{string.Join(" | ", read.Levels)}] error \"{read.Error}\" heights [{string.Join(", ", read.Heights)}] screenshot {path}");
             if (phone && read.Heights.Any(h => h < 44 - 0.5))
                 violations.Add($"{label} {theme}: a control is under 44px tall: [{string.Join(", ", read.Heights)}]");
             first ??= read;
@@ -279,7 +289,7 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
         await harness.WaitForVisibleAsync(deadline, DialogFor(key));
     }
 
-    private sealed record Clock(int? Easy, int? Hard, string? Level);
+    private sealed record Clock(int? Easy, int? Hard, string? Level, string? HardLevel);
 
     /// <summary>What the server holds for a project's question clock, read from the project list.</summary>
     private static async Task<Clock> ClockAsync(string baseUrl, string key)
@@ -289,13 +299,17 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
         var project = projects.EnumerateArray().First(p => p.GetProperty("key").GetString() == key);
         static int? Minutes(JsonElement p, string field) =>
             p.TryGetProperty(field, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
-        var level = project.TryGetProperty("questionClockLevel", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() : null;
-        return new Clock(Minutes(project, "questionClockEasyMinutes"), Minutes(project, "questionClockHardMinutes"), level);
+        static string? Level(JsonElement p, string field) =>
+            p.TryGetProperty(field, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        return new Clock(
+            Minutes(project, "questionClockEasyMinutes"), Minutes(project, "questionClockHardMinutes"),
+            Level(project, "questionClockLevel"), Level(project, "questionClockHardLevel"));
     }
 
     /// <summary>
-    /// Two projects with no <c>ProjectMembers</c> row, so the caller owns neither:
-    /// <c>QWA</c> holds both waits at build, with who and when, and <c>QWB</c> none.
+    /// Three projects with no <c>ProjectMembers</c> row, so the caller owns none:
+    /// <c>QWA</c> holds both waits at the one level build, with who and when, <c>QWB</c> none,
+    /// and <c>QWC</c> an easy level of merge and a hard one of build.
     /// </summary>
     private static async Task SeedUnownedProjectsAsync(IServiceProvider services)
     {
@@ -315,7 +329,19 @@ public class ProjectDialogQuestionWaitsTests(ITestOutputHelper output)
                 QuestionClockBy = SetBy,
                 QuestionClockAt = now,
             },
-            new EfHatchProject { Key = "QWB", Name = "Nothing set", CreatedAt = now });
+            new EfHatchProject { Key = "QWB", Name = "Nothing set", CreatedAt = now },
+            new EfHatchProject
+            {
+                Key = "QWC",
+                Name = "A level for each grade",
+                CreatedAt = now,
+                QuestionClockEasyMinutes = 60,
+                QuestionClockHardMinutes = 1440,
+                QuestionClockLevel = "merge",
+                QuestionClockHardLevel = "build",
+                QuestionClockBy = SetBy,
+                QuestionClockAt = now,
+            });
         await db.SaveChangesAsync();
     }
 

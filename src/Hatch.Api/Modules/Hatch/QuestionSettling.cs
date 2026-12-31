@@ -2,7 +2,7 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// The rule for when the board settles a waiting question: moves it to its project's question-clock
-/// level because it waited too long with nobody answering. Static, with no database and no clock of its
+/// level for its undo grade because it waited too long with nobody answering. Static, with no database and no clock of its
 /// own, so every refusal can be tested one at a time. <see cref="QuestionSettleJob"/> reads the facts
 /// and applies the answer; <see cref="Questions.ProjectAsync"/> reads <see cref="Forecast"/> alone, to
 /// show a question how and when it will settle without settling anything.
@@ -39,18 +39,20 @@ public static class QuestionSettling
         DateTimeOffset? SettledAt, bool Terminal, bool Deferred, bool Dangerous, bool ClockStopped = false,
         DateTimeOffset? PersonLevelAt = null, bool Parked = false, TimeSpan Paused = default);
 
-    /// <summary>The three values of a project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>.</summary>
-    public record Clock(int? EasyMinutes, int? HardMinutes, string? Level);
+    /// <summary>A project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>.</summary>
+    /// <param name="Level">The level an easy question settles to.</param>
+    /// <param name="HardLevel">The level a hard one settles to, or null to use <paramref name="Level"/>.</param>
+    public record Clock(int? EasyMinutes, int? HardMinutes, string? Level, string? HardLevel = null);
 
     /// <summary>
     /// The <see cref="Clock"/> a question is judged by: each wait is the project's away wait where one is set and
     /// <paramref name="ownersAway"/>, and the usual wait otherwise. The one place the two pairs meet.
     /// </summary>
     public static Clock ClockFor(
-        int? easy, int? hard, int? awayEasy, int? awayHard, string? level, bool ownersAway) =>
+        int? easy, int? hard, int? awayEasy, int? awayHard, string? level, string? hardLevel, bool ownersAway) =>
         ownersAway
-            ? new Clock(awayEasy ?? easy, awayHard ?? hard, level)
-            : new Clock(easy, hard, level);
+            ? new Clock(awayEasy ?? easy, awayHard ?? hard, level, hardLevel)
+            : new Clock(easy, hard, level, hardLevel);
 
     /// <summary>
     /// Whether a project's owners are all away at <paramref name="now"/>: true only with at least one owner and every
@@ -79,7 +81,7 @@ public static class QuestionSettling
     /// <param name="At">When it will settle, or null where <paramref name="Why"/> is set.</param>
     /// <param name="Grade">The undo grade it is waiting as, or null where <see cref="EfHatchComment.Undo"/> is not one of <see cref="QuestionUndo"/>.</param>
     /// <param name="WaitMinutes">The clock's wait for <paramref name="Grade"/>, or null where there is none.</param>
-    /// <param name="Level">The level it will settle to, or null where the project's clock names none.</param>
+    /// <param name="Level">The level it will settle to for its grade, or null where the project's clock names none.</param>
     /// <param name="Option">The label of the option the board would go ahead on - see <see cref="Taken"/> - or null where there is none.</param>
     /// <param name="NeedsPerson">Whether the recommended option needs a person - true whether or not this settles.</param>
     /// <param name="Why">
@@ -132,14 +134,15 @@ public static class QuestionSettling
         var recommended = options?.FirstOrDefault(o => o.Recommended);
         var needsPerson = recommended?.NeedsPerson ?? false;
         var taken = Taken(options);
-        var level = clock.Level is QuestionLevels.BuildName or QuestionLevels.MergeName ? clock.Level : null;
         var grade = QuestionUndo.IsValid(facts.Undo) ? facts.Undo : null;
-        var wait = grade switch
+        var (wait, stored) = grade switch
         {
-            QuestionUndo.Easy => clock.EasyMinutes,
-            QuestionUndo.Hard => clock.HardMinutes,
-            _ => null,
+            QuestionUndo.Easy => (clock.EasyMinutes, clock.Level),
+            QuestionUndo.Hard => (clock.HardMinutes, clock.HardLevel ?? clock.Level),
+            // No grade, so no wait: any level the clock names keeps this reading as no-grade below.
+            _ => ((int?)null, clock.Level ?? clock.HardLevel),
         };
+        var level = stored is QuestionLevels.BuildName or QuestionLevels.MergeName ? stored : null;
 
         var why =
             facts.ClockStopped ? WhyCodes.Stopped
