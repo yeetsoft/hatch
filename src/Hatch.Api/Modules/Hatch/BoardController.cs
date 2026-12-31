@@ -157,7 +157,8 @@ public class BoardController(
     [HttpGet]
     public async Task<ActionResult<BoardDto>> GetBoard(
         CancellationToken ct, [FromQuery] int? terminalCards = null,
-        [FromQuery] int? columnCards = null, [FromQuery] string? fullColumns = null, [FromQuery] string? parked = null)
+        [FromQuery] int? columnCards = null, [FromQuery] string? fullColumns = null, [FromQuery] string? parked = null,
+        [FromQuery] int offsetMinutes = 0)
     {
         if (terminalCards is < 1) return BadRequest($"terminalCards is 1 or more - not {terminalCards}");
         if (columnCards is < 1) return BadRequest($"columnCards is 1 or more - not {columnCards}");
@@ -518,6 +519,15 @@ public class BoardController(
             !PausedNow(i)
             && ColumnNormals.PastNormal(normalOf, i.StatusId, EnteredAt(i), now, pausedFor.GetValueOrDefault(i.Id));
 
+        // The waits of the open human work, read once and only for a board that holds some.
+        var statusById = statuses.ToDictionary(s => s.Id);
+        var openHuman = issues.Concat(parkedRows)
+            .Where(r => statusById.TryGetValue(r.StatusId, out var column) && HumanWorkStates.IsOpen(priorities, r.Id, column))
+            .Select(r => r.Id)
+            .ToHashSet();
+        var gate = openHuman.Count == 0 ? null : await DependencyGate.ForAsync(db, actors, statuses, ct, priorities);
+        var today = Dispatch.DayNumber(now, offsetMinutes);
+
         IssueCardDto Card(CardRow i)
         {
             var (effective, effectiveFrom) = priorities.Effective(i.Id);
@@ -525,6 +535,10 @@ public class BoardController(
             var passedOver = priorities.PassedOver(i.Id);
             var disclosed = priorities.Disclose(i.Id);
             var parkedShown = ParkedRead.Shown(parkedRaw.GetValueOrDefault(i.Id), disclosed);
+            var humanWorkState = openHuman.Contains(i.Id)
+                ? HumanWorkStates.Shown(HumanWorkStates.Read(
+                    gate!, i.Id, i.ReadyAt, i.ReadyAtHasTime, parkedRaw.ContainsKey(i.Id), today, offsetMinutes), disclosed)
+                : null;
             var (effectiveLocalModel, effectiveLocalModelFrom) = priorities.EffectiveLocalModel(i.Id);
             var (humanWork, humanWorkOwn, humanWorkFrom) = priorities.HumanWorkNames(i.Id);
             var (onePr, onePrOwn, onePrFrom) = priorities.EffectiveOnePr(i.Id);
@@ -590,7 +604,8 @@ public class BoardController(
                 DesignDoneAt: i.DesignDoneAt,
                 PausedSeconds: (long)pausedFor.GetValueOrDefault(i.Id).TotalSeconds,
                 ActivityAt: i.ActivityAt,
-                Parked: parkedShown);
+                Parked: parkedShown,
+                HumanWorkState: humanWorkState);
         }
 
         var cards = issues.Select(Card).ToList();
@@ -620,7 +635,8 @@ public class BoardController(
     /// the caller's scope is left out rather than refused.
     /// </summary>
     [HttpGet("cards")]
-    public async Task<ActionResult<IReadOnlyList<IssueCardDto>>> GetCards([FromQuery] string? keys, CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<IssueCardDto>>> GetCards(
+        [FromQuery] string? keys, CancellationToken ct, [FromQuery] int offsetMinutes = 0)
     {
         var entries = (keys ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (entries.Length > MaxKeys) return BadRequest($"That is {entries.Length} keys - {MaxKeys} at a time is the limit.");
@@ -645,6 +661,6 @@ public class BoardController(
         }
         if (query is null) return new List<IssueCardDto>();
 
-        return await IssueCardProjection.ForAsync(db, actors, claims, time, query, ct);
+        return await IssueCardProjection.ForAsync(db, actors, claims, time, query, ct, offsetMinutes);
     }
 }
