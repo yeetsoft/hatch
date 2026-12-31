@@ -155,10 +155,11 @@ public class BoardController(
     [HttpGet]
     public async Task<ActionResult<BoardDto>> GetBoard(
         CancellationToken ct, [FromQuery] int? terminalCards = null,
-        [FromQuery] int? columnCards = null, [FromQuery] string? fullColumns = null)
+        [FromQuery] int? columnCards = null, [FromQuery] string? fullColumns = null, [FromQuery] string? parked = null)
     {
         if (terminalCards is < 1) return BadRequest($"terminalCards is 1 or more - not {terminalCards}");
         if (columnCards is < 1) return BadRequest($"columnCards is 1 or more - not {columnCards}");
+        if (parked is not (null or "counts" or "cards")) return BadRequest($"parked is counts or cards - not '{parked}'");
 
         var fullIds = new HashSet<int>();
         foreach (var piece in (fullColumns ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
@@ -370,6 +371,58 @@ public class BoardController(
         issues = Sort(issues);
         var past = Sort(pastRows);
 
+        // Which cards are parked, and why: paused, and in a column the board draws that is not a done one. Read for
+        // every card the board holds, so each says so, but only parked ones cost a statement - at most two.
+        var parkedRaw = await ParkedRead.ForAsync(
+            db, actors, priorities, statuses,
+            issues.Concat(past).Select(r => new ParkedRead.Subject(r.Id, r.StatusId, r.CreatedAt)), ct);
+
+        // A read that asks for `parked` leaves parked cards out of the columns and says how many, and with `cards`
+        // sends them apart. A story its epic draws as a dot goes where its epic goes - never counted, never cut,
+        // its done and past-horizon ones too - and stays in the columns where its epic is not parked, paused or not.
+        // The split is made before the counts and the cut, so neither holds a parked card.
+        List<CardRow> leaving = [];
+        List<CardRow> parkedRows = [];
+        List<TerminalCountDto>? parkedCounts = null;
+        if (parked is not null)
+        {
+            var parkedEpics = issues
+                .Where(r => r.Type == "epic" && parkedRaw.ContainsKey(r.Id))
+                .Select(r => (r.ProjectKey, r.Number))
+                .ToHashSet();
+
+            bool Leaves(CardRow r) => r.StoryOnEpic
+                ? r.ParentNumber is { } parentNumber && parkedEpics.Contains((r.ParentProjectKey!, parentNumber))
+                : parkedRaw.ContainsKey(r.Id);
+
+            leaving = issues.Where(Leaves).ToList();
+            var leavingPast = past.Where(r => r.StoryOnEpic && Leaves(r)).ToList();
+            issues = issues.Where(r => !Leaves(r)).ToList();
+            past = past.Where(r => !(r.StoryOnEpic && Leaves(r))).ToList();
+
+            parkedCounts = leaving
+                .Where(r => !r.StoryOnEpic)
+                .GroupBy(r => (r.StatusId, r.ProjectKey))
+                .Select(g => new TerminalCountDto(g.Key.StatusId, g.Key.ProjectKey, g.Count()))
+                .OrderBy(c => c.StatusId)
+                .ThenBy(c => c.ProjectKey, StringComparer.Ordinal)
+                .ToList();
+
+            if (parked == "cards")
+            {
+                // Every column that holds a parked card is cut, WIP columns too, unless fullColumns names it.
+                var keptParked = new Dictionary<int, int>();
+                parkedRows = Sort(leaving.Concat(leavingPast).ToList()).Where(r =>
+                {
+                    if (columnCards is not { } parkedLimit || r.StoryOnEpic || fullIds.Contains(r.StatusId)) return true;
+                    var n = keptParked.GetValueOrDefault(r.StatusId);
+                    if (n >= parkedLimit) return false;
+                    keptParked[r.StatusId] = n + 1;
+                    return true;
+                }).ToList();
+            }
+        }
+
         // Only for a read that asks for columnCards: how many cards each limited column holds per
         // project, counted from the rows already read - before the cut, so the whole is told - and
         // then each limited column cut to its first cards in the order it is drawn. A story its epic
@@ -402,7 +455,7 @@ public class BoardController(
         // resolves to null and the card draws nothing - the same answer the
         // issue page and the dispatcher give, at the same instant.
         var assignees = new Dictionary<long, AssigneeDto?>();
-        foreach (var i in issues.Concat(past))
+        foreach (var i in issues.Concat(past).Concat(parkedRows))
             assignees[i.Id] = await IssueProjection.ToAssigneeAsync(actors, i.AssigneePersonId, i.AssigneeApiKeyId, ct);
 
         // The live fleet, once: parked work is judged against what the runners
@@ -415,17 +468,18 @@ public class BoardController(
         var family = await FamilyGate.ForAsync(db, actors, statuses, ct, priorities, structureOnly: true);
         var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, priorities, family);
         // The count is the house's; the list names only the cards this reader may see.
-        var visibleCards = issues.ToDictionary(i => i.Id, i => (IssueKey.Format(i.ProjectKey, i.Number), i.Title));
+        // A parked card is still a card of the house: the list names it where it is claimed.
+        var visibleCards = issues.Concat(leaving).ToDictionary(i => i.Id, i => (IssueKey.Format(i.ProjectKey, i.Number), i.Title));
         var wipDto = await WipWithDecisionsAsync(wip, priorities, visibleCards, ct);
 
         var contributions = await IssueContributions.ForIssuesAsync(
-            db, actors, issues.Concat(past).Select(i => i.Id).ToList(), ct);
+            db, actors, issues.Concat(past).Concat(parkedRows).Select(i => i.Id).ToList(), ct);
 
         // When each card last changed column: its newest status change. A rank
         // move writes no such event, so it changes nothing. One grouped read for
         // the cards on the board, by id, so it reads their moves and not the
         // house's; a card with no move entered at its creation.
-        var onBoard = issues.Concat(past).Select(i => i.Id).ToList();
+        var onBoard = issues.Concat(past).Concat(parkedRows).Select(i => i.Id).ToList();
         var moved = await db.IssueEvents.AsNoTracking()
             .Where(e => e.Kind == EfHatchIssueEvent.StatusChanged && onBoard.Contains(e.IssueId))
             .GroupBy(e => e.IssueId)
@@ -445,9 +499,7 @@ public class BoardController(
         var candidates = issues.Concat(past).Where(Candidate).ToList();
 
         // A card in a paused project is paused too, as the dispatcher reads it.
-        bool PausedNow(CardRow i) =>
-            priorities.Effective(i.Id).Level == PriorityLevels.Paused
-            || priorities.ProjectLevel(i.Id) == ProjectPriorities.Paused;
+        bool PausedNow(CardRow i) => priorities.Pause(i.Id) is not null;
 
         // A paused card shows no age, and one that was paused leaves that time
         // out of it. Leaving time out only makes a card younger, so the trail is
@@ -470,6 +522,7 @@ public class BoardController(
             var (effectivePreApproval, effectivePreApprovalFrom) = priorities.EffectivePreApproval(i.Id);
             var passedOver = priorities.PassedOver(i.Id);
             var disclosed = priorities.Disclose(i.Id);
+            var parkedShown = ParkedRead.Shown(parkedRaw.GetValueOrDefault(i.Id), disclosed);
             var (effectiveLocalModel, effectiveLocalModelFrom) = priorities.EffectiveLocalModel(i.Id);
             var (humanWork, humanWorkOwn, humanWorkFrom) = priorities.HumanWorkNames(i.Id);
             var (onePr, onePrOwn, onePrFrom) = priorities.EffectiveOnePr(i.Id);
@@ -533,16 +586,19 @@ public class BoardController(
                 DesignedAt: i.DesignedAt,
                 DesignDoneAt: i.DesignDoneAt,
                 PausedSeconds: (long)pausedFor.GetValueOrDefault(i.Id).TotalSeconds,
-                ActivityAt: i.ActivityAt);
+                ActivityAt: i.ActivityAt,
+                Parked: parkedShown);
         }
 
         var cards = issues.Select(Card).ToList();
         var pastCards = past.Select(Card).ToList();
+        var parkedCards = parked == "cards" ? parkedRows.Select(Card).ToList() : null;
 
         return new BoardDto(
             statusDtos, cards, wipDto, horizon.Hours > 0 ? horizon.Hours : (int?)null, pastCards,
             Normals: table.Select(n => new ColumnNormalDto(n.StatusId, n.Seconds)).ToList(), At: now,
-            TerminalCounts: terminalCounts, TrimmedStories: trimmedStories, ColumnCounts: columnCounts);
+            TerminalCounts: terminalCounts, TrimmedStories: trimmedStories, ColumnCounts: columnCounts,
+            ParkedCounts: parkedCounts, ParkedCards: parkedCards);
     }
 
     /// <summary>

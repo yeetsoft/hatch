@@ -509,6 +509,8 @@ export interface IssueCard {
   pausedSeconds?: number;
   /** When anything last happened on the issue, ISO 8601, or absent. */
   activityAt?: string | null;
+  /** Why the ticket is parked, or null where it is not. Absent from a server older than the field. */
+  parked?: Parked | null;
   /** Who owns this card, or null for nobody - which is most of the board, and
       why the card draws no element at all rather than an empty chip. */
   assignee: Assignee | null;
@@ -1039,6 +1041,8 @@ export interface LinkedTodo {
 
 export interface Issue {
   key: string;
+  /** Why the ticket is parked, or null where it is not. See IssueCard.parked. */
+  parked?: Parked | null;
   /** A todo's alone, and absent or null where it does not say. */
   askedBy?: AskedBy | null;
   /** The same, for where the ask came from. */
@@ -2114,6 +2118,26 @@ export interface Board {
       and `pastHorizon`; an epic with none left out has no entry. Sent only
       for a limited read. */
   trimmedStories?: Record<string, number>;
+  /** How many parked cards each column holds, per project. Sent only where `parked=counts` or `parked=cards`
+      was asked, and then the parked cards are left out of `issues`, of each column's cut and of `columnCounts`. */
+  parkedCounts?: TerminalCount[];
+  /** The parked cards, in the board's own order, each column's share cut at `columnCards` unless `fullColumns` names
+      it. Sent only where `parked=cards` was asked. A story its epic draws as a dot comes with a parked epic, whole. */
+  parkedCards?: IssueCard[];
+}
+
+/** Which pause holds a parked ticket: the project's is named first, then the ticket's own, then an ancestor's. */
+export type ParkedPause = 'project' | 'own' | 'ancestor';
+
+/** Why a ticket is parked: paused, and standing in a column the board draws that is not a done column. Mirrors ParkedDto. */
+export interface Parked {
+  pause: ParkedPause;
+  /** The ancestor's key where the pause is an ancestor's and the reader may see it; otherwise null. */
+  from: string | null;
+  /** When that pause began, ISO 8601, and never before the ticket was filed. */
+  since: string;
+  /** Who set it, a name, or null where nobody is recorded or the ancestor is not the reader's to see. */
+  by: string | null;
 }
 
 /** One terminal column's card count for one project, as `Board.terminalCounts`

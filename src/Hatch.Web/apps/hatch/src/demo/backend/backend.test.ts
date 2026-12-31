@@ -153,7 +153,8 @@ describe('the real client, through the backend', () => {
 
   it('reads one issue', async () => {
     const issue = await getIssue('CAFE-1');
-    expect(issue).toEqual(resolved.issues.find((candidate) => candidate.key === 'CAFE-1'));
+    // The read adds the one field the sample does not hold: why the ticket is parked, here not at all.
+    expect(issue).toEqual({ ...resolved.issues.find((candidate) => candidate.key === 'CAFE-1'), parked: null });
   });
 
   it('throws an HttpError with the status and the sentence where a route is uncovered', async () => {
@@ -390,5 +391,52 @@ describe('the lookups', () => {
 
   it('has nothing for attachments, and says so', async () => {
     expect(await read('/api/attachments?ids=1,2')).toEqual([]);
+  });
+});
+
+describe('the parked read', () => {
+  async function file(body: Record<string, unknown>): Promise<Issue> {
+    const res = await fetch('/api/issues', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId: 1, ...body }) });
+    expect(res.status).toBe(201);
+    return res.json();
+  }
+
+  it('says nothing is parked on a sample with nothing paused', async () => {
+    const board = await read<Board>('/api/board');
+    for (const card of board.issues) expect(card.parked, card.key).toBeNull();
+    expect(board).not.toHaveProperty('parkedCounts');
+    expect(board).not.toHaveProperty('parkedCards');
+  });
+
+  it('names an own pause on the card and the issue, filed paused and so parked since it was filed', async () => {
+    const paused = await file({ type: 'bug', title: 'a paused bug', priority: 'paused' });
+
+    const [card] = await read<IssueCard[]>(`/api/board/cards?keys=${paused.key}`);
+    const issue = await read<Issue>(`/api/issues/${paused.key}`);
+
+    expect(card.parked).toEqual({ pause: 'own', from: null, since: paused.createdAt, by: null });
+    expect(issue.parked).toEqual(card.parked);
+  });
+
+  it('sends parked cards apart, counted by column and project, and cut at columnCards', async () => {
+    const first = await file({ type: 'bug', title: 'one', priority: 'paused' });
+    await file({ type: 'bug', title: 'two', priority: 'paused' });
+
+    const counts = await read<Board>('/api/board?parked=counts');
+    expect(counts.issues.map((card) => card.key)).not.toContain(first.key);
+    expect(counts.issues.every((card) => card.parked == null)).toBe(true);
+    expect(counts.parkedCounts).toEqual([{ statusId: first.statusId, projectKey: first.projectKey, count: 2 }]);
+    expect(counts).not.toHaveProperty('parkedCards');
+
+    const cards = await read<Board>('/api/board?parked=cards');
+    expect(cards.parkedCards).toHaveLength(2);
+    expect((await read<Board>('/api/board?parked=cards&columnCards=1')).parkedCards).toHaveLength(1);
+    expect((await read<Board>(`/api/board?parked=cards&columnCards=1&fullColumns=${first.statusId}`)).parkedCards).toHaveLength(2);
+  });
+
+  it('answers any other value of parked with a 400 and one sentence', async () => {
+    const res = await fetch('/api/board?parked=all');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "parked is counts or cards - not 'all'" });
   });
 });

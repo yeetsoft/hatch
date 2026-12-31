@@ -1051,6 +1051,7 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// defaulted.
 /// </param>
 /// <param name="ActivityAt">When anything last happened on the issue; see <see cref="EfHatchIssue.ActivityAt"/>. Trailing and defaulted; null where the builder had no issue row.</param>
+/// <param name="Parked">Why the ticket is parked, or null where it is not. See <see cref="ParkedDto"/>. Trailing and defaulted.</param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -1119,7 +1120,8 @@ public record IssueCardDto(
     DateTimeOffset? DesignDoneAt = null,
     IReadOnlyList<TrunkFixDto>? TrunkFix = null,
     long PausedSeconds = 0,
-    DateTimeOffset? ActivityAt = null)
+    DateTimeOffset? ActivityAt = null,
+    ParkedDto? Parked = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1494,6 +1496,7 @@ public record IssueClaimDto(
 /// <param name="CodingModel">A model tier pick for coding moves, or null. A move out of the implementation column or one right of it runs on it where it is lower than the playbook row's.</param>
 /// <param name="CodingEffort">The effort of the coding pick, or null.</param>
 /// <param name="CodingPickBy">Who last changed the coding pick, or null.</param>
+/// <param name="Parked">Why the ticket is parked, or null where it is not. See <see cref="ParkedDto"/>. Only the single issue read carries it.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1611,7 +1614,8 @@ public record IssueDto(
     string? CodingEffort = null,
     string? CodingPickBy = null,
     HumanNoteDto? HumanNote = null,
-    IssueClimbLevelDto? ClimbLevel = null)
+    IssueClimbLevelDto? ClimbLevel = null,
+    ParkedDto? Parked = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -4380,13 +4384,44 @@ public record RunnerCapacityDto(string ProjectKey, int Steps, IReadOnlyList<stri
 /// terminal, not deferred, not WIP, not named in <c>fullColumns</c>) of every project that has a card there: how
 /// many cards it holds in all, counted before the cut. Null, and not written, where it was not asked.
 /// </param>
+/// <param name="ParkedCounts">
+/// Present only where the read asked for <c>parked=counts</c> or <c>parked=cards</c>: how many parked cards
+/// each column holds, per project. A parked card is left out of <see cref="Issues"/>, of each column's cut and
+/// of <see cref="ColumnCounts"/>. Null, and not written, where it was not asked.
+/// </param>
+/// <param name="ParkedCards">
+/// Present only where the read asked for <c>parked=cards</c>: the parked cards in the board's own order, each
+/// column's share cut at <c>columnCards</c> unless <c>fullColumns</c> names it. A story its epic draws as a dot
+/// comes here with a parked epic, whole and never counted. Null, and not written, where it was not asked.
+/// </param>
 public record BoardDto(
     IReadOnlyList<StatusDto> Statuses, IReadOnlyList<IssueCardDto> Issues, WipDto? Wip = null,
     int? DoneHorizonHours = null, IReadOnlyList<IssueCardDto>? PastHorizon = null,
     IReadOnlyList<ColumnNormalDto>? Normals = null, DateTimeOffset? At = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TerminalCountDto>? TerminalCounts = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, int>? TrimmedStories = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TerminalCountDto>? ColumnCounts = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TerminalCountDto>? ColumnCounts = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TerminalCountDto>? ParkedCounts = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IssueCardDto>? ParkedCards = null);
+
+/// <summary>
+/// Why a ticket is parked: paused, and standing in a column the board draws that is not a done column. Null on
+/// the card or issue of a ticket that is not parked. Where more than one pause holds it, the project's is named
+/// first, then the ticket's own, then an ancestor's - the order the dispatcher reads them.
+/// </summary>
+/// <param name="Pause"><c>project</c>, <c>own</c> or <c>ancestor</c>: which pause holds the ticket.</param>
+/// <param name="From">The key of the ancestor whose pause it is. Null for any other pause, and for an ancestor the reader may not see.</param>
+/// <param name="Since">When that pause began, and never before the ticket was filed. A ticket filed already paused was parked when it was filed.</param>
+/// <param name="By">Who set that pause, as a name. Null where nobody is recorded, and for an ancestor the reader may not see.</param>
+public record ParkedDto(string Pause, string? From, DateTimeOffset Since, string? By);
+
+/// <summary>The names <see cref="ParkedDto.Pause"/> takes.</summary>
+public static class ParkedPauses
+{
+    public const string Own = "own";
+    public const string Ancestor = "ancestor";
+    public const string Project = "project";
+}
 
 /// <summary>
 /// How long a card normally stands in one column: the ninetieth percentile of

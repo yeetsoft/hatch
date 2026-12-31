@@ -32,7 +32,7 @@ public static class IssueProjection
     public static async Task<IssueDto> ToDtoAsync(
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
         CancellationToken ct) =>
-        (await ToDtosAsync(db, actors, [issue], claims, now, ct, family: true))[issue.Id]
+        (await ToDtosAsync(db, actors, [issue], claims, now, ct, family: true, parked: true))[issue.Id]
         with
         {
             Todos = await LinkedTodos.ForAsync(db, issue, ct),
@@ -81,7 +81,7 @@ public static class IssueProjection
     /// </param>
     public static async Task<Dictionary<long, IssueDto>> ToDtosAsync(
         HatchContext db, IActorDirectory actors, IReadOnlyList<EfHatchIssue> issues, IssueClaims claims,
-        DateTimeOffset now, CancellationToken ct, bool family = false, PriorityTree? tree = null)
+        DateTimeOffset now, CancellationToken ct, bool family = false, PriorityTree? tree = null, bool parked = false)
     {
         if (issues.Count == 0) return [];
 
@@ -90,7 +90,7 @@ public static class IssueProjection
         var projectIds = issues.Select(i => i.ProjectId).Distinct().ToList();
         var projects = await db.Projects.AsNoTracking()
             .Where(p => projectIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy, p.UpdateBeforeMerge, p.RunnerTags), ct);
+            .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy, p.UpdateBeforeMerge, p.RunnerTags, p.Priority, p.PriorityBy, p.PriorityAt), ct);
 
         // What the merges column is, so the judgement below is only asked of a
         // row actually sitting there - the same column AttentionRead
@@ -278,6 +278,15 @@ public static class IssueProjection
             given[issue.Id] = await ToGivenAsync(
                 actors, assignees[issue.Id] is not null, issue.GivenByPersonId, issue.GivenByApiKeyId, issue.GivenAt, issue.GivenCommentId, ct);
 
+        // Only the single issue read says why a ticket is parked: a scan folds the same rows and asks no such thing.
+        // The projects were read above, so a paused project costs no statement of its own here.
+        var parkedOf = parked
+            ? await ParkedRead.ForAsync(
+                db, actors, priorities, statuses,
+                issues.Select(i => new ParkedRead.Subject(i.Id, i.StatusId, i.CreatedAt)), ct,
+                projects.ToDictionary(p => p.Key, p => (p.Value.Priority, p.Value.PriorityBy, p.Value.PriorityAt)))
+            : [];
+
         return issues.ToDictionary(issue => issue.Id, issue =>
         {
             var projectKey = issue.Project?.Key ?? projects[issue.ProjectId].Key;
@@ -293,6 +302,7 @@ public static class IssueProjection
             var omittedRunnersOwn = priorities.OwnOmittedRunners(issue.Id);
             var omittedRunners = priorities.EffectiveOmittedRunners(issue.Id);
             var disclosed = priorities.Disclose(issue.Id);
+            var parkedShown = ParkedRead.Shown(parkedOf.GetValueOrDefault(issue.Id), disclosed);
 
             MergeWorkDto? mergeWork = null;
             if (issue.StatusId == mergesId)
@@ -423,7 +433,8 @@ public static class IssueProjection
                 CodingModel: issue.CodingModel,
                 CodingEffort: issue.CodingEffort,
                 CodingPickBy: issue.CodingPickBy,
-                HumanNote: HumanNoteWrites.Of(issue));
+                HumanNote: HumanNoteWrites.Of(issue),
+                Parked: parkedShown);
         });
     }
 

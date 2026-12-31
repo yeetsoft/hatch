@@ -2,7 +2,7 @@
    source facts, so what a card adds - the open questions, when it entered its
    column - is read off the sample's own questions and events here. */
 
-import type { Issue, IssueCard, Question } from '../../types';
+import type { Issue, IssueCard, Parked, Question } from '../../types';
 import type { DemoState } from './state';
 
 /** The questions on `key` nobody has answered. */
@@ -15,6 +15,38 @@ export function enteredColumnAt(state: DemoState, issue: Issue): string {
   const events = state.events[issue.key] ?? [];
   const move = events.find((event) => event.kind === 'status_changed' && event.payload?.toId === issue.statusId);
   return move?.at ?? issue.createdAt;
+}
+
+/**
+ * Why `issue` is parked, or null where it is not: paused - by its project, by its own level or by the
+ * nearest ancestor that sets one, in that order - and standing in a column the board draws that is not a
+ * done column. When is the newest change of the pausing issue to paused, else the day it was made, and
+ * never before `issue` itself was; who is that change's actor.
+ */
+export function parkedOf(state: DemoState, issue: Issue): Parked | null {
+  const column = state.statuses.find((status) => status.id === issue.statusId);
+  if (column === undefined || column.isTerminal || column.isDeferred) return null;
+
+  const floor = (at: string): string => (Date.parse(at) < Date.parse(issue.createdAt) ? issue.createdAt : at);
+
+  if (state.project.priority === 'paused') {
+    return { pause: 'project', from: null, since: floor(state.project.priorityAt ?? issue.createdAt), by: state.project.priorityBy };
+  }
+
+  const own = issue.priorityOwn === 'paused';
+  const from = own ? issue.key : issue.priorityOwn === 'inherit' && issue.priority === 'paused' ? issue.priorityFrom : null;
+  if (from === null) return null;
+
+  const source = state.issues.find((candidate) => candidate.key === from);
+  const began = (state.events[from] ?? [])
+    .filter((event) => event.kind === 'priority_changed' && event.payload?.to === 'paused')
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id - a.id)[0];
+  return {
+    pause: own ? 'own' : 'ancestor',
+    from: own ? null : from,
+    since: floor(began?.at ?? source?.createdAt ?? issue.createdAt),
+    by: began?.actor ?? null,
+  };
 }
 
 /** One issue as the board shows it. Every field is set by name, so nothing the
@@ -82,6 +114,7 @@ export function cardOf(state: DemoState, issue: Issue): IssueCard {
     noCode: issue.noCode,
     createdBy: issue.createdBy,
     projectPriority: state.project.priority,
+    parked: parkedOf(state, issue),
   };
 }
 
