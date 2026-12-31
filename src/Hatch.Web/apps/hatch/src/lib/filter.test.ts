@@ -576,7 +576,7 @@ describe('toggleType', () => {
   });
 
   it('removes one of nine and leaves eight', () => {
-    expect(toggleType(DEFAULT_FILTER, 'bug').types).toEqual(['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'work', 'story', 'task']);
+    expect(toggleType(DEFAULT_FILTER, 'bug').types).toEqual(['work', 'ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task']);
   });
 
   it('removes the only type left, giving an empty choice in a new object', () => {
@@ -595,7 +595,7 @@ describe('toggleType', () => {
 
 describe('revealType', () => {
   it('adds a type that is missing, in canonical order', () => {
-    expect(revealType(DEFAULT_FILTER, 'task').types).toEqual(['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'work', 'story', 'task', 'bug']);
+    expect(revealType(DEFAULT_FILTER, 'task').types).toEqual(['work', 'ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task', 'bug']);
   });
 
   it('hands back the same filter when the type is already drawn', () => {

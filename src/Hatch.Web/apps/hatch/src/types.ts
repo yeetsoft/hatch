@@ -19,7 +19,7 @@ export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'scr
 /** The ten types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
     server has an eleventh, the todo, which is added to a list and is never filed, retyped or
     picked on the board - so it is in no type here, and no picker offers it. */
-export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'work', 'story', 'task', 'bug'];
+export const ISSUE_TYPES: IssueType[] = ['work', 'ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task', 'bug'];
 
 /** Whether an issue runs its children at once, and so carries a limit on them -
     mirrors IssueTypeKinds.RunsChildren. A work ticket does only when it has

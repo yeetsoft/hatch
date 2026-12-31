@@ -56,7 +56,7 @@ describe('ChildComposer', () => {
 
     expect(seen.map((s) => s.types)).toEqual([
       ['epic'],
-      ['epic', 'reflection', 'work', 'story', 'task', 'bug'],
+      ['work', 'epic', 'reflection', 'story', 'task', 'bug'],
       ['task', 'bug'],
       ['task'],
     ]);
@@ -68,8 +68,8 @@ describe('ChildComposer', () => {
   });
 
   it.each([
-    ['epic', 'epic'],
-    ['reflection', 'epic'],
+    ['epic', 'work'],
+    ['reflection', 'work'],
     ['story', 'task'],
     ['bug', 'task'],
   ] as const)('wears the first legal type under %s: %s', (parent, first) => {

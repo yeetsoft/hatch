@@ -142,15 +142,15 @@ describe('what the sheet starts from', () => {
 
   const offered = projects.map((one) => one.key);
 
-  it('is no project, and epic, the first time', () => {
-    expect(readChoice('garden', offered)).toEqual({ project: null, type: 'epic' });
+  it('is no project, and work, the first time', () => {
+    expect(readChoice('garden', offered)).toEqual({ project: null, type: 'work' });
   });
 
   it('is the project and type last filed into for the list', () => {
     store.set(choiceKey('garden'), JSON.stringify({ project: 'SHED', type: 'task' }));
 
     expect(readChoice('garden', offered)).toEqual({ project: 'SHED', type: 'task' });
-    expect(readChoice('other', offered)).toEqual({ project: null, type: 'epic' });
+    expect(readChoice('other', offered)).toEqual({ project: null, type: 'work' });
   });
 
   it('is no project where the remembered one is no longer offered', () => {

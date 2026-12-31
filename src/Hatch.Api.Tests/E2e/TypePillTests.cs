@@ -168,7 +168,7 @@ public class TypePillTests(ITestOutputHelper output)
     private static void AssertBand(JsonElement read, string current)
     {
         var steps = read.GetProperty("steps").EnumerateArray().ToArray();
-        Assert.Equal(["ambition", "epic", "reflection", "brainstorm", "screening", "shaping", "work", "story", "task", "bug"], steps.Select(s => s.GetProperty("word").GetString()).ToArray());
+        Assert.Equal(["work", "ambition", "epic", "reflection", "brainstorm", "screening", "shaping", "story", "task", "bug"], steps.Select(s => s.GetProperty("word").GetString()).ToArray());
         Assert.All(steps, s => Assert.True(s.GetProperty("hasTile").GetBoolean(), $"a step has no tile: {read}"));
 
         // The tile carries the type: ten steps, ten fills. No step is filled with a type's colour.

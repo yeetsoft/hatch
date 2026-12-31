@@ -165,7 +165,15 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ModalPanel);
             await harness.WaitForVisibleAsync(deadline, ".hatch-field-pair");
 
-            // A story, as the dialog opens: One pull request sits after Who works it and above the folded dates.
+            // The dialog opens on work. Choose story first, so One pull request's row can be measured.
+            var page = harness.Page!;
+            await harness.ClickAsync(deadline, TypePill);
+            await harness.WaitForVisibleAsync(deadline, TypeBand);
+            await deadline.BoundAsync("pressing story", () => page.Locator(TypeBand).GetByRole(AriaRole.Button, new() { Name = "story", Exact = true }).ClickAsync());
+            await harness.WaitForHiddenAsync(deadline, TypeBand);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-modal__panel .hatch-one-pr-steps");
+
+            // A story: One pull request sits after Who works it and above the folded dates.
             var story = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a story", MeasureScript);
             output.WriteLine(story.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-story");
@@ -180,7 +188,6 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             await SwitchProjectAsync(harness, deadline, name, "ORD", "New story in ORD Order", "ORD-1", null);
 
             // A task: One pull request goes.
-            var page = harness.Page!;
             await harness.ClickAsync(deadline, TypePill);
             await harness.WaitForVisibleAsync(deadline, TypeBand);
             await harness.EvaluateAsync<JsonElement?>(deadline, "settling the type band", SettleScript);

@@ -14,11 +14,11 @@ function render(types = ISSUE_TYPES) {
 }
 
 describe('TypesFacet', () => {
-  it('draws the six issue types, ambition first, in ISSUE_TYPES order', () => {
+  it('draws the six issue types, work first, in ISSUE_TYPES order', () => {
     const html = render();
     const names = [...html.matchAll(/<span class="hatch-types-name">([^<]*)</g)].map((m) => m[1]);
     expect(names).toEqual(ISSUE_TYPES);
-    expect(names[0]).toBe('ambition');
+    expect(names[0]).toBe('work');
   });
 
   it('draws a 0 count', () => {

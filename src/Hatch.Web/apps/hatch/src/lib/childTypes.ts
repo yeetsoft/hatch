@@ -5,9 +5,10 @@
    under an epic and a picker saying an epic takes stories are two statements of
    one fact, and the second one is the one that goes stale.
 
-   Ordered by ISSUE_TYPES, so the offer reads epic, story, task, bug wherever it
-   is drawn - and so the first entry, which is what a picker starts on, is the
-   ordinary child rather than whichever type happened to sort first. */
+   Ordered by ISSUE_TYPES, so the offer reads work, epic, story, task, bug
+   wherever it is drawn - and so the first entry, which is what a picker
+   starts on, is the ordinary child rather than whichever type happened to
+   sort first. */
 
 import { ISSUE_TYPES, LEGAL_PARENT_TYPES } from '../types';
 import type { IssueType } from '../types';

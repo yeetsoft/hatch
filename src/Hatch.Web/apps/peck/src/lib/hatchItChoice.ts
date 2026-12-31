@@ -3,13 +3,13 @@
  * under Peck's own name, never sent anywhere and nothing signing out clears (as the look is: `lib/focusLook.ts`).
  */
 
-/** The types a ticket can be filed as, in the order a screen offers them. The board's New issue dialog starts on `epic`. */
-export const TYPES = ['epic', 'story', 'task', 'bug'] as const;
+/** The types a ticket can be filed as, in the order a screen offers them. The board's New issue dialog starts on `work`. */
+export const TYPES = ['work', 'epic', 'story', 'task', 'bug'] as const;
 
 export type FilingType = (typeof TYPES)[number];
 
 /** The type a list starts on until the person chooses another. */
-export const DEFAULT_TYPE: FilingType = 'epic';
+export const DEFAULT_TYPE: FilingType = 'work';
 
 /** What was chosen: the key of a project, or null for none chosen, and a type. */
 export type HatchItChoice = { project: string | null; type: string };
@@ -23,7 +23,7 @@ const DEFAULT: HatchItChoice = { project: null, type: DEFAULT_TYPE };
 
 /**
  * The choice made for `list`. A project no longer among `offered` (keys, as the phone holds them) reads as none
- * chosen. A missing, unparsable or off-list type reads as `epic`. A store that throws, or holds anything that is
+ * chosen. A missing, unparsable or off-list type reads as `work`. A store that throws, or holds anything that is
  * not a choice, reads as the default, and says nothing.
  */
 export function readChoice(list: string, offered: readonly string[]): HatchItChoice {

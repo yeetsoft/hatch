@@ -378,7 +378,7 @@ describe('NewIssueDialog', () => {
     expect(keyPreview(html)).toContain('ZED-1<');
   });
 
-  it('opens on Story, and draws the Parent field a story takes', () => {
+  it('opens on Work, and draws the Parent field a work ticket takes', () => {
     stubStorage();
 
     const html = renderToStaticMarkup(
@@ -395,11 +395,11 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain(parentHint('story'));
+    expect(html).toContain(parentHint('work'));
     expect(html).toContain('hatch-field__label">Parent<');
   });
 
-  it('offers the one-PR steps while Type is the default story', () => {
+  it('draws no one-PR steps while Type is the default work', () => {
     stubStorage();
 
     const html = renderToStaticMarkup(
@@ -416,7 +416,7 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('hatch-one-pr-steps');
+    expect(html).not.toContain('hatch-one-pr-steps');
   });
 
   it('shows no key preview and no File it when there are no projects at all', () => {
@@ -704,10 +704,10 @@ describe('NewIssueDialog field order', () => {
     expect(html.indexOf(label('Pre-approval'))).toBeLessThan(description);
   });
 
-  it('gains no new labelled row for the title-level pill or the Dates heading, only the Category one - thirteen rows on the default story, its one-PR row among them', () => {
+  it('gains no new labelled row for the title-level pill or the Dates heading, only the Category one - twelve rows on the default work, with no one-PR row', () => {
     const html = opened();
 
-    expect(html.match(/hatch-field__label/g)).toHaveLength(13);
+    expect(html.match(/hatch-field__label/g)).toHaveLength(12);
   });
 
   it('puts the title-level pill beside the Title field, in one row', () => {
@@ -757,7 +757,7 @@ describe('NewIssueDialog header band', () => {
     const html = render([PROJECT, COLOURED], 'AER');
 
     expect(html).toContain('<h3');
-    expect(html).toContain('New story in AER Aerie');
+    expect(html).toContain('New work in AER Aerie');
     expect(keyPreview(html)).toContain('AER-13<');
     expect(keyPreview(html)).toContain(`title="${PROBABLE_KEY_HINT}"`);
   });
@@ -766,8 +766,8 @@ describe('NewIssueDialog header band', () => {
     const a = render([PROJECT, COLOURED], 'AER');
     const b = render([PROJECT, COLOURED], 'HATCH');
 
-    expect(a).toContain('New story in AER Aerie');
-    expect(b).toContain('New story in HATCH Hatch');
+    expect(a).toContain('New work in AER Aerie');
+    expect(b).toContain('New work in HATCH Hatch');
     expect(keyPreview(b)).toContain('HATCH-1<');
   });
 
