@@ -6506,6 +6506,111 @@ public class IssuesControllerTests
         Assert.Null(Value(await h.Board.GetBoard(default)).Issues.Single(c => c.Key == issue.Key).Claim);
     }
 
+    // ---- Stuck ----
+
+    /// <summary>The harness's controller has no dispatch, so a case that needs one builds its own from the harness's parts.</summary>
+    private static IssuesController WithDispatch(Harness h)
+    {
+        var claims = TestClaims.With();
+        return new IssuesController(
+            h.Db, new RankService(h.Db), h.Actors, claims, h.Caller, h.Time, new ProjectAccess(h.Db, h.Actors),
+            dispatch: new Dispatch(h.Db, h.Actors, claims, h.Time));
+    }
+
+    private static async Task SetAsync(Harness h, string key, Action<EfHatchIssue> change)
+    {
+        IssueKey.TryParse(key, out var projectKey, out var number);
+        var issue = await h.Db.Issues.WithKey(projectKey, number).FirstAsync();
+        change(issue);
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task ATaskOnHumanWorkUnderAnEpic_SaysWhyItIsStuck_AndItsSiblingSaysNothing()
+    {
+        var h = await NewAsync();
+        var epic = await h.CreateAsync("epic", "the epic");
+        var story = await h.CreateAsync("story", "the story", epic.Key);
+        var by = await h.CreateAsync("task", "by hand", story.Key);
+        var free = await h.CreateAsync("task", "free", story.Key);
+        await SetAsync(h, by.Key, i => i.HumanWork = true);
+        var issues = WithDispatch(h);
+
+        Assert.Equal(Wip.WhyHumanWork, Value(await issues.GetIssue(by.Key, default)).Stuck);
+        Assert.Null(Value(await issues.GetIssue(free.Key, default)).Stuck);
+        Assert.Null(Value(await issues.GetIssue(epic.Key, default)).Stuck);
+    }
+
+    [Fact]
+    public async Task ATicketInATerminalColumn_SaysNothingOfBeingStuck()
+    {
+        var h = await NewAsync();
+        var epic = await h.CreateAsync("epic", "the epic");
+        var story = await h.CreateAsync("story", "the story", epic.Key);
+        var by = await h.CreateAsync("task", "by hand", story.Key);
+        await SetAsync(h, by.Key, i => i.HumanWork = true);
+        await h.SeedStatusAsync(by.Key, h.Done);
+
+        Assert.Null(Value(await WithDispatch(h).GetIssue(by.Key, default)).Stuck);
+    }
+
+    [Fact]
+    public async Task AReasonItsParentHasToo_IsNamedOnTheTicketItStartsOn()
+    {
+        var h = await NewAsync();
+        var epic = await h.CreateAsync("epic", "the epic");
+        var story = await h.CreateAsync("story", "the story", epic.Key);
+        var by = await h.CreateAsync("task", "by hand", story.Key);
+        await SetAsync(h, story.Key, i => i.HumanWork = true);
+        await SetAsync(h, by.Key, i => i.HumanWork = true);
+        var issues = WithDispatch(h);
+
+        Assert.Equal(Wip.WhyHumanWork, Value(await issues.GetIssue(story.Key, default)).Stuck);
+        Assert.Null(Value(await issues.GetIssue(by.Key, default)).Stuck);
+    }
+
+    [Fact]
+    public async Task AStoryWithNoEpicAbove_SaysNothingOfBeingStuck()
+    {
+        var h = await NewAsync();
+        var story = await h.CreateAsync("story", "the story");
+        var by = await h.CreateAsync("task", "by hand", story.Key);
+        await SetAsync(h, story.Key, i => i.HumanWork = true);
+        await SetAsync(h, by.Key, i => i.HumanWork = true);
+        var issues = WithDispatch(h);
+
+        Assert.Null(Value(await issues.GetIssue(story.Key, default)).Stuck);
+        Assert.Null(Value(await issues.GetIssue(by.Key, default)).Stuck);
+    }
+
+    [Fact]
+    public async Task WithNoDispatchToAsk_TheStuckTicketReadsNull()
+    {
+        var h = await NewAsync();
+        var epic = await h.CreateAsync("epic", "the epic");
+        var by = await h.CreateAsync("task", "by hand", epic.Key);
+        await SetAsync(h, by.Key, i => i.HumanWork = true);
+
+        Assert.Null(Value(await h.Issues.GetIssue(by.Key, default)).Stuck);
+        Assert.Equal(Wip.WhyHumanWork, Value(await WithDispatch(h).GetIssue(by.Key, default)).Stuck);
+    }
+
+    [Fact]
+    public async Task TheListAndTheBoard_CarryNoStuck()
+    {
+        var h = await NewAsync();
+        var epic = await h.CreateAsync("epic", "the epic");
+        var by = await h.CreateAsync("task", "by hand", epic.Key);
+        await SetAsync(h, by.Key, i => i.HumanWork = true);
+        var issues = WithDispatch(h);
+
+        Assert.NotNull(Value(await issues.GetIssue(by.Key, default)).Stuck);
+        var listed = Value(await issues.SearchIssues(null, null, null, null, null, null, null, default));
+        Assert.Contains(listed, c => c.Key == by.Key);
+        Assert.DoesNotContain("stuck", System.Text.Json.JsonSerializer.Serialize(listed), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("stuck", System.Text.Json.JsonSerializer.Serialize(Value(await h.Board.GetBoard(default))), StringComparison.OrdinalIgnoreCase);
+    }
+
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
