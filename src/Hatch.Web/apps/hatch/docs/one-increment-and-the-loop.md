@@ -429,7 +429,10 @@ and `still nothing`.
 A ticket that did not move is a **stall**: the session ended with the ticket in
 the column it found it in, or with a plain advance and no `work-log`, which
 counts as not moved. A heavy row held for usage is never claimed, so it is never
-a stall. Stalls escalate:
+a stall. Nor is a split: a session that ran `hatch split`
+([Splitting an epic](issues#splitting-an-epic)) did work, so it is released
+`worked` and reads `split, 2 set aside in AER-40`, whether its ticket moved or
+not. Stalls escalate:
 
 - **The first in a row is let go.** The loop comments why, with the command to
   resume that session, and the ticket is free for the very next pass, since most

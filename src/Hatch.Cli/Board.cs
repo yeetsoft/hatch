@@ -947,6 +947,20 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         Client.WriteAsync<IssueDto>(
             HttpMethod.Delete, $"/api/issues/{key}/dependencies/{dependsOnKey}", null, ct);
 
+    /// <summary>How <paramref name="key"/> would be split at its blocker. Writes nothing.</summary>
+    public Task<SplitPlanDto?> SplitPlanAsync(
+        string key, IReadOnlyList<string> blocked, IReadOnlyList<string> stays, CancellationToken ct)
+    {
+        var query = string.Join("&",
+            blocked.Select(k => "blocked=" + Uri.EscapeDataString(k))
+                .Concat(stays.Select(k => "stays=" + Uri.EscapeDataString(k))));
+        return Client.GetAsync<SplitPlanDto>($"/api/issues/{key}/split{(query.Length > 0 ? "?" + query : "")}", ct);
+    }
+
+    /// <summary>The split the plan showed, made.</summary>
+    public Task<SplitResultDto?> SplitAsync(string key, SplitRequest request, CancellationToken ct) =>
+        Client.PostAsync<SplitResultDto>($"/api/issues/{key}/split", request, ct);
+
     /// <summary>An ambition's capabilities in position order, each with its state, newest verdict and the epics serving it.</summary>
     public async Task<IReadOnlyList<CapabilityDto>> CapabilitiesAsync(string key, CancellationToken ct) =>
         await Client.GetAsync<List<CapabilityDto>>($"/api/issues/{key}/capabilities", ct) ?? [];

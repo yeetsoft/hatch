@@ -1230,7 +1230,10 @@ carries the question that has to be settled first. What is done, and what is
 free to go on, stays where it was and can close.
 
 A person splits an epic once the read of what would move looks right (see
-[the API reference](api-reference#issues)). A session cannot yet. The read says
+[the API reference](api-reference#issues)). A session splits with
+[`hatch split`](cli-reference#split), only under a claim of its own, and never
+parks an epic whole: where nothing would stay, it asks the question instead.
+The read says
 which tickets move, which stay, and which story is cut in two: a story with
 done work and stuck work gets a second story under the new epic for the stuck
 part.

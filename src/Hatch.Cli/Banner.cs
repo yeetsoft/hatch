@@ -109,7 +109,7 @@ public static class Banner
     private static string Glyph(IncrementReport report) =>
         report.Preempted ? Siren
         : report.ExitCode != 0 || report.Interrupted || report.LostLease || report.Skipped ? Pan
-        : report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || report.Clamped ? Chick
+        : report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || report.Clamped || report.Split ? Chick
         : Egg;
 
     /// <summary>
@@ -121,6 +121,7 @@ public static class Banner
     private static string Outcome(IncrementReport report) =>
         report.Moved
             ? $"Moved from {report.From} to {report.Ended}{(report.Flag is { Length: > 0 } ? $", {report.Flag}" : "")}"
+                + (report.Split ? $", {report.SplitWords}" : "")
             : report.Outcome;
 
     private static string Took(IncrementReport report)

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Cli.Tests;
@@ -1806,6 +1807,100 @@ public sealed class IncrementTests
         Assert.True(report.Recused);
         Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
         Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
+    }
+
+    private static IssueEventDto SplitOff(long id, string actor, object payload) =>
+        new(id, actor, "split_off", JsonSerializer.SerializeToElement(payload), DateTimeOffset.UnixEpoch);
+
+    private static IssueEventDto Made(long id, string actor = "rall", string to = "AER-40") =>
+        SplitOff(id, actor, new { role = "made", from = "AER-1", to });
+
+    /// <summary>
+    /// A session that ran <c>hatch split</c>: the ticket's history reads <paramref name="before"/>
+    /// at dispatch and <paramref name="after"/> once it ends, and the new epic says what it took.
+    /// Comments and stalls are mocked so a wrongly written one is seen, not a 404.
+    /// </summary>
+    private static async Task<(IncrementReport Report, Harness H)> SplitAsync(
+        IReadOnlyList<IssueEventDto> before, IReadOnlyList<IssueEventDto> after,
+        string endedIn = "In Progress", int letGo = 0, string? said = null)
+    {
+        var h = new Harness();
+        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1", from: endedIn));
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+        h.Wire.Json("GET", "/api/issues/AER-1", Fixtures.Issue("AER-1"));
+        h.Wire.Json("POST", "/api/issues/AER-1/comments",
+            new CommentDto(1, "hatch", "…", "comment", null, null, DateTimeOffset.UnixEpoch));
+        h.Wire.Json("PUT", "/api/issues/AER-1/stall", Fixtures.Issue("AER-1"));
+        h.Wire.Once("GET", "/api/issues/AER-1/events", HttpStatusCode.OK,
+            JsonSerializer.Serialize(before, Fixtures.Json));
+        h.Wire.Json("GET", "/api/issues/AER-1/events", after);
+        h.Wire.Json("GET", "/api/issues/AER-40/events",
+            new[] { SplitOff(90, "rall", new { role = "new", from = "AER-1", to = "AER-40", setAside = 2 }) });
+
+        if (said is not null)
+        {
+            h.Sessions.Behaviour = (_, onLine, _) =>
+            {
+                onLine?.Invoke(Fixtures.Init());
+                onLine?.Invoke(Fixtures.Result(said: said));
+                return Task.FromResult(new SessionResult(0, ""));
+            };
+        }
+
+        var report = await h.Runtime.Increment().RunAsync(
+            Fixtures.Work("AER-1", letGo: letGo), h.Root, "opus", "high", quiet: false, claim, default, runnerName: "rall");
+
+        await claim.ReleaseAsync();
+        return (report, h);
+    }
+
+    [Theory]
+    [InlineData("In Progress", 0)]
+    [InlineData("In Progress", 1)]
+    [InlineData("In Review", 0)]
+    public async Task A_session_that_split_worked_whether_or_not_its_ticket_moved(string endedIn, int letGo)
+    {
+        var (report, h) = await SplitAsync([], [Made(10)], endedIn, letGo);
+        using var _ = h;
+
+        Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
+        Assert.False(report.Stalled);
+        Assert.False(report.LetGo);
+        Assert.Contains("split, 2 set aside in AER-40", report.Outcome, StringComparison.Ordinal);
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
+        Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
+        Assert.All(h.Wire.To("GET", "/api/issues/AER-1/events"), c => Assert.Equal("?kind=split_off", c.Query));
+    }
+
+    [Fact]
+    public async Task A_session_that_split_and_wrote_no_work_log_is_still_not_stalled()
+    {
+        var (report, h) = await SplitAsync([], [Made(10)], said: "no fence here");
+        using var _ = h;
+
+        Assert.False(report.Stalled);
+        Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
+        Assert.Contains("it split, 2 set aside in AER-40", report.Outcome, StringComparison.Ordinal);
+        Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
+    }
+
+    /// <summary>A split already on the ticket, or another runner's, is not this session's work.</summary>
+    [Theory]
+    [InlineData(true, "rall")]
+    [InlineData(false, "somebody-else")]
+    public async Task An_older_or_another_actors_split_is_not_counted(bool alreadyThere, string actor)
+    {
+        var made = Made(10, actor);
+        var (report, h) = await SplitAsync(alreadyThere ? [made] : [], [made]);
+        using var _ = h;
+
+        Assert.False(report.Split);
+        Assert.True(report.LetGo);
+        Assert.Equal(ClaimOutcomes.Dropped, report.ReleaseOutcome);
     }
 
     /// <summary>The second increment in a row to do the same is flagged exactly as every stall used to be.</summary>

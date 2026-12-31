@@ -601,6 +601,7 @@ try
         "designed" => await new IssueCommands(cli).DesignedAsync(rest, cancelling.Token),
         "verdict" => await new IssueCommands(cli).VerdictAsync(rest, cancelling.Token),
         "depends" => await new DependsCommand(cli).RunAsync(rest, cancelling.Token),
+        "split" => await new SplitCommand(cli).RunAsync(rest, cancelling.Token),
         "area" => await new AreaCommands(cli).RunAsync(rest, cancelling.Token),
         "readiness" => await new ReadinessCommand(cli).RunAsync(rest, cancelling.Token),
         "ladder" => await new LadderCommand(cli).RunAsync(rest, cancelling.Token),
@@ -760,7 +761,7 @@ internal partial class Program
     public static readonly string[] Commands =
     [
         "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "local", "move", "comment", "pr", "landed", "designed",
-        "verdict", "depends", "area", "readiness", "ladder", "numbers", "waiting", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "human-note", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "takeover", "api", "work", "go-to-work", "do-my-work",
+        "verdict", "depends", "split", "area", "readiness", "ladder", "numbers", "waiting", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "human-note", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "takeover", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -851,6 +852,7 @@ internal partial class Program
         "  hatch depends AER-12         what it waits on, and what waits on it",
         "  hatch depends AER-12 AER-11  AER-12 waits on AER-11",
         "  hatch depends AER-12 --remove AER-11        ...no longer",
+        "  hatch split AER-12 --waits-for \"question\"  split an epic at its blocker; --plan only looks",
         "  hatch capability list AER-1  what an ambition needs to be true, and whether it is",
         "  hatch capability list --project AER [--loose]  ...a project's capabilities, with or without an ambition",
         "  hatch capability add AER-1 \"<statement>\" --how \"<how to tell>\" [--name \"<short name>\"]  ...add one; edit, move and remove change it",
