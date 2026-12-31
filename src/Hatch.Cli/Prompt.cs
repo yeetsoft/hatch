@@ -732,7 +732,7 @@ public static class Prompt
             yield return "Specification that the video was not read, and ask the person what it shows:";
             yield return "";
             yield return "```";
-            yield return $"hatch ask {key} \"What does the video <name> show?\"";
+            yield return $"hatch ask {key} \"What does the video <name> show?\" --reason person-only";
             yield return "```";
             yield return "";
         }
@@ -1435,7 +1435,7 @@ public static class Prompt
                 }
                 : new[] { $"hatch move {key} <column>     move it anywhere non-terminal" }),
         $"hatch comment {key} \"...\"     write on the ticket",
-        $"hatch ask {key} \"...\"         ask for a decision, and stop",
+        $"hatch ask {key} \"...\" --reason <why>   ask for a decision, and stop",
         $"hatch recuse {key} \"...\"      this runner cannot do this work - say why, and stop",
         "hatch install <id>[@version]   put a missing tool on this machine",
         ..(designs ? new[]
@@ -1511,17 +1511,16 @@ public static class Prompt
         $"hatch ask {key} \"the question, in one sentence\" \\",
         "    --recommend \"The one you would take: what it means, and what it costs\" \\",
         "    --option \"The alternative: what it means, and what it costs\" \\",
-        "    --undo easy|hard --chore \\",
+        "    --reason <one of the five> --undo easy|hard --chore \\",
         "    --fallback \"The way round it: what it means, and what it costs\"",
         "```",
         "",
-        "**Name the choices.** Each `--option` becomes something the operator presses, so",
-        "its label reads as a decision on its own - `child-weighted`, not \"weight each",
-        "child equally\". The body is the question; tradeoffs go in the options, and",
-        "`--recommend` marks the one you would take. Ask in prose only when the answer is",
-        "open-ended. One call per question. Then stop: the ticket waits for an answer.",
+        "**Name the choices.** Each `--option` is something the operator presses, so its",
+        "label reads as a decision - `child-weighted`, not \"weight each child equally\".",
+        "Tradeoffs go in the options; `--recommend` marks yours. Ask in prose only when the",
+        "answer is open-ended. One call per question, then stop: the ticket waits.",
         "",
-        "**Say what your recommendation needs.** Give `--undo` with every recommendation:",
+        "**Say what it needs.** Give `--undo` with every recommendation:",
         "`easy` is a person could reverse it in one change, and nothing outside the repository",
         "is touched; `hard` is anything else. Give `--chore` where taking it needs a person to",
         "do something: run a command by hand, make a secret, name the phones, sign in",
@@ -1529,7 +1528,7 @@ public static class Prompt
         "`--fallback \"Label: what it means\"`, or say there is none. It is never the recommended one.",
         "",
         "What the repository can answer, answer by reading the repository. A question",
-        "the code already settles is a round trip through a person for nothing.",
+        "the code settles is a wasted round trip.",
         "",
         ..MachineFault(!deniesGitWrites && !trunkLanding && sharedStory is null),
         ..PreApproval(preApproval),
@@ -1646,7 +1645,7 @@ public static class Prompt
         $"hatch designed {key}",
         "```",
         "",
-        $"If a decision is not yours to make, ask it with `hatch ask {key}` and stop without",
+        $"If a decision is not yours to make, ask it with `hatch ask {key} --reason <why>` and stop without",
         "running `hatch designed`: the board sends the ticket back to a design session",
         "once the question is answered.",
         "Only the operator moves work into a terminal column.",
@@ -1665,7 +1664,7 @@ public static class Prompt
         $"hatch capability list {key}   the rows already on the draft",
         $"hatch capability add {key} \"<statement>\" --how \"<how to tell>\" --name \"<short name>\"   once for each row missing",
         $"hatch capability edit {key} <id> --statement \"...\" --how \"...\" --name \"...\"   once for each row to change",
-        $"hatch ask {key} \"...\" --recommend \"...\" --option \"...\"   once for each question",
+        $"hatch ask {key} \"...\" --reason <why> --recommend \"...\" --option \"...\"   once for each question",
         $"hatch api PUT /api/issues/{key}/dreams '{{\"dreamIds\":[...]}}'   the dreams you drew on",
         $"hatch move {key} \"{to}\"",
         "```",
@@ -1740,9 +1739,11 @@ public static class Prompt
     private static string[] YoursToDecide(bool isCheck) =>
     [
         "Most calls are yours. Ask only when the brief, the ticket's answers and the",
-        "repository leave it open and it is what a user sees, agrees to or pays, their",
-        "privacy or a legal line; hard to undo once merged; or only a person can do it,",
-        "a device check or a secret. Never guess at those.",
+        "repository leave it open and one reason holds, given as `--reason`: `user-sees`",
+        "(a user sees it), `money`, `privacy-law`, `hard-to-undo` (once merged),",
+        "`person-only` (a device check, a secret, shelving a ticket). If none fits, the",
+        "decision is yours: take the option you would recommend and say which and why in",
+        "your comment.",
         "",
         "Decide the rest - how it is built, an internal name, a time limit, which branch,",
         "a small breakage - and give the decision and why in one line of your comment.",
