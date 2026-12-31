@@ -230,6 +230,29 @@ public class PartAsksTests
     }
 
     [Fact]
+    public async Task ALiftOfASplitsPause_ClearsItsMark_AndTheUndoBringsItBack()
+    {
+        var w = await World.NewAsync();
+        var ticket = await w.IssueAsync(priority: PriorityLevels.Paused);
+        var issue = await w.IssueOfAsync(ticket);
+        issue.PrioritySetBySplit = true;
+        await w.Db.SaveChangesAsync();
+        await w.SetLevelAsync(Priority, EfHatchPartLevel.Do);
+
+        Assert.Null(await w.PlanAsync(Priority, ticket, Lift));
+
+        var row = Assert.Single(await w.RowsAsync());
+        Assert.Equal((null, null), await w.PriorityOfAsync(ticket));
+        Assert.False((await w.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id)).PrioritySetBySplit);
+
+        var undone = await w.Proposals.UndoAsync(row.Id, w.Ann.Id, "Ann", default);
+
+        Assert.Equal((PartPressCase.Done, null), (undone.Case, undone.Why));
+        var back = await w.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id);
+        Assert.Equal((PriorityLevels.Paused, null, true), (back.Priority, back.PrioritySetBy, back.PrioritySetBySplit));
+    }
+
+    [Fact]
     public async Task AnUndo_AfterThePriorityWasSetAgain_DoesNothing()
     {
         var w = await World.NewAsync();

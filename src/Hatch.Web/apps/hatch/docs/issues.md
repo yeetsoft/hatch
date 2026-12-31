@@ -567,7 +567,9 @@ parent in another project it reaches a descendant only while the person who set
 it could set the same level on that descendant themselves: an owner or approver
 of its project for `preapproved`, someone who may move work into the column
 that feeds implementation for `express`, and a live person for a priority, with
-the project in that person's scope. Take their role away and the level stops
+the project in that person's scope. The one exception is the pause a session makes by
+splitting an epic: it names no person and reaches every ticket moved under the new epic,
+in any project, until someone changes the epic's priority. Take their role away and the level stops
 reaching the descendant on the next read. A level with nobody recorded as its
 setter, as every level set before setters were recorded, stays inside its own
 project. Where a level did not reach, the ticket's `preApprovalPassedOver` and

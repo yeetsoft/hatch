@@ -121,6 +121,38 @@ public class IssueSplitWriteControllerTests
         Assert.Equal(epic.Id, db.Issues.AsNoTracking().Single(i => i.Id == e.Blocked.Id).ParentId);
     }
 
+    [Fact]
+    public async Task AKeysSplit_ParksATicketInAnotherProject_BecauseItsPauseCrossesTheLine()
+    {
+        var h = await NewAsync();
+        var above = await h.SeedAsync("ambition", "the year", h.Open);
+        var epic = await h.SeedAsync("epic", "Payments", h.Open, above);
+        await h.SeedAsync("story", "done", h.Closed, epic);
+        var blocked = await h.SeedAsync("story", "the charge", h.Open, epic, hidden: true);
+
+        // A key is behind the split: nobody is named as setting the pause.
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        var result = Created(await h.SplitAsync(epic, [blocked], controller: Harness.On(h.Db, h.Actors)));
+
+        using var db = h.Fresh();
+        var made = await h.ByKeyAsync(db, result.NewKey);
+        Assert.Equal((PriorityLevels.Paused, null, true), (made.Priority, made.PrioritySetBy, made.PrioritySetBySplit));
+        Assert.Equal(made.Id, (await db.Issues.AsNoTracking().SingleAsync(i => i.Id == blocked.Id)).ParentId);
+
+        var statuses = await db.Statuses.AsNoTracking().ToListAsync();
+        var whole = await PriorityTree.ForAsync(db, h.Actors, default, ignoreFilters: true);
+        var family = await PriorityTree.ForFamilyAsync(db, h.Actors, statuses, blocked.Id, "[]", default);
+        var chains = await PriorityTree.ForChainsAsync(db, h.Actors, statuses, default);
+        var ancestors = (await AncestorChains.ForAsync(db, h.Actors, [blocked.Id], statuses, default)).Tree;
+
+        foreach (var tree in new[] { whole, family, chains, ancestors })
+        {
+            Assert.Equal(PriorityLevels.Paused, tree.Effective(blocked.Id).Level);
+            Assert.Null(tree.PassedOver(blocked.Id).Priority);
+        }
+    }
+
     // ---- What moves ----
 
     [Fact]
@@ -774,11 +806,12 @@ public class IssueSplitWriteControllerTests
 
         public async Task<ActionResult<SplitResultDto>> SplitAsync(
             Seeded issue, Seeded[]? blocked, long? questionId = null, string? question = null, string? title = null,
-            Seeded[]? notWaiting = null, bool whole = false, string? stamp = null, bool bare = false)
+            Seeded[]? notWaiting = null, bool whole = false, string? stamp = null, bool bare = false,
+            IssueSplitWriteController? controller = null)
         {
             if (questionId is null && question is null && !bare) question = "which one?";
             stamp ??= (await PlanAsync(issue, blocked)).Stamp;
-            return await Controller.PostSplit(
+            return await (controller ?? Controller).PostSplit(
                 issue.Key,
                 new SplitRequest(
                     blocked?.Select(s => s.Key).ToArray(), null, questionId, question, title, stamp,

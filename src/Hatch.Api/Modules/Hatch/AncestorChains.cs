@@ -78,7 +78,7 @@ internal sealed class AncestorChains
                     i.Id, i.ParentId, i.Priority, i.PreApproval, ProjectKey = i.Project!.Key, i.Number,
                     i.Type, i.OnePullRequest, ProjectOnePr = i.Project!.OnePullRequest,
                     i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""),
-                    i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, ProjectPriority = i.Project!.Priority,
+                    i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.PrioritySetBySplit, ProjectPriority = i.Project!.Priority,
                 })
                 .ToListAsync(ct);
 
@@ -86,7 +86,7 @@ internal sealed class AncestorChains
                 loaded[r.Id] = new Row(
                     r.Id, r.ParentId, r.Priority, r.PreApproval, IssueKey.Format(r.ProjectKey, r.Number),
                     r.Type, r.OnePullRequest, r.ProjectOnePr, r.StatusId, r.HasPr, terminal.Contains(r.StatusId),
-                    r.ProjectId, r.PreApprovalSetBy, r.PrioritySetBy, r.ProjectPriority);
+                    r.ProjectId, r.PreApprovalSetBy, r.PrioritySetBy, r.PrioritySetBySplit, r.ProjectPriority);
 
             wanted = read
                 .Where(r => r.ParentId is { } parent && !loaded.ContainsKey(parent))
@@ -105,7 +105,7 @@ internal sealed class AncestorChains
             loaded.ToDictionary(r => r.Key, r => ((long?)r.Value.ParentId, r.Value.Display, r.Value.Priority, r.Value.PreApproval)),
             loaded.ToDictionary(r => r.Key, r => (r.Value.Type, r.Value.OnePr, r.Value.ProjectOnePr, r.Value.StatusId, r.Value.HasPr, r.Value.Terminal)),
             projects: loaded.ToDictionary(r => r.Key, r => r.Value.ProjectId),
-            setters: loaded.ToDictionary(r => r.Key, r => (r.Value.PreApprovalSetBy, r.Value.PrioritySetBy)),
+            setters: loaded.ToDictionary(r => r.Key, r => (r.Value.PreApprovalSetBy, r.Value.PrioritySetBy, r.Value.PrioritySetBySplit)),
             authority: authority,
             statuses: statuses,
             projectLevels: loaded.ToDictionary(r => r.Key, r => r.Value.ProjectPriority));
@@ -116,5 +116,5 @@ internal sealed class AncestorChains
     private sealed record Row(
         long Id, long? ParentId, int? Priority, int? PreApproval, string Display,
         string Type, bool? OnePr, bool ProjectOnePr, int StatusId, bool HasPr, bool Terminal,
-        int ProjectId, Guid? PreApprovalSetBy, Guid? PrioritySetBy, string ProjectPriority);
+        int ProjectId, Guid? PreApprovalSetBy, Guid? PrioritySetBy, bool PrioritySetBySplit, string ProjectPriority);
 }

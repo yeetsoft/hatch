@@ -2429,7 +2429,10 @@ setter's scope. A deleted person is not live - their membership row lingers
 and counts for nothing. A level with no setter recorded, including every level
 set before setters were recorded, is never honoured across a line. Where the
 test fails the walk passes over the level as if it were not set and carries on
-up. The rule is `SetterAuthority`, which `ProjectAccess` applies to the caller
+up. The one exception is a pause a session made by splitting: the new epic carries
+`PrioritySetBySplit`, and while it holds that pause (a level, never a raise) it crosses
+every project line with no setter, until the priority changes. Any write of the
+priority clears it; undoing a part's lift of the pause brings it back. The rule is `SetterAuthority`, which `ProjectAccess` applies to the caller
 too, so the two cannot disagree; `PriorityTree.ForAsync` reads the members,
 scopes and live people once, past the caller's own scope, so the judgement is
 live - take the setter's role away and every descendant reads the change on
@@ -6925,7 +6928,9 @@ moved, is a `409` and nothing is written, as is a plan with a `refusal`. Then:
 - **The new epic** is filed in the same project, under the same parent, of the same
   type and in the same column, filed from the split ticket, at the bottom of the
   column. It copies the settings the tickets below inherit and the limits on the
-  original, each with who set it, and is set to Paused.
+  original, each with who set it, and is set to Paused. Where a key made the split the
+  pause names no person and carries `PrioritySetBySplit`, so it reaches a moved ticket in
+  another project too, until the priority changes.
 - **A moved ticket** changes only its parent, to the new epic or to the second half
   of a story cut in two. A priority of its own goes back to inherit, so the pause
   reaches it; one already Paused stays. What it waits on is unchanged.

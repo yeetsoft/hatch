@@ -3495,6 +3495,36 @@ public class DispatchTests
         Assert.Equal(nobodyKey, tree.PassedOver(byNobody.Id).Priority!.Value.Key);
     }
 
+    [Fact]
+    public async Task PriorityTree_AKeylessPauseMadeBySplitting_CrossesAProjectLine_AndNoOtherKeylessPauseDoes()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+
+        async Task<(EfHatchIssue Story, string Key)> Paused(bool bySplit, int level = PriorityLevels.Paused)
+        {
+            var epic = await h.FileAsync("epic", "E", h.Todo, projectId: other);
+            await h.SetLevelAsync(epic, null, null, priority: level);
+            epic.PrioritySetBySplit = bySplit;
+            await h.Db.SaveChangesAsync();
+            return (await h.FileAsync("story", "S", h.Todo, parentId: epic.Id), IssueKey.Format("OTH", epic.Number));
+        }
+
+        var (marked, _) = await Paused(true);
+        var (unmarked, unmarkedKey) = await Paused(false);
+        // The mark is for a pause: a keyless raise that carries it by some mistake still stops at the line.
+        var (raised, raisedKey) = await Paused(true, PriorityLevels.Expedited);
+
+        var tree = await h.TreeAsync();
+        Assert.Equal(PriorityLevels.Paused, tree.Effective(marked.Id).Level);
+        Assert.True(tree.IsParked(marked.Id));
+        Assert.Null(tree.PassedOver(marked.Id).Priority);
+        Assert.Equal(PriorityLevels.Normal, tree.Effective(unmarked.Id).Level);
+        Assert.Equal(unmarkedKey, tree.PassedOver(unmarked.Id).Priority!.Value.Key);
+        Assert.Equal(PriorityLevels.Normal, tree.Effective(raised.Id).Level);
+        Assert.Equal(raisedKey, tree.PassedOver(raised.Id).Priority!.Value.Key);
+    }
+
     // ---- PriorityTree.PreApprovalSetter: the row EffectivePreApproval settled on, never a different one (HA-2481) ----
 
     [Fact]
