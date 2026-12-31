@@ -1052,6 +1052,7 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// </param>
 /// <param name="ActivityAt">When anything last happened on the issue; see <see cref="EfHatchIssue.ActivityAt"/>. Trailing and defaulted; null where the builder had no issue row.</param>
 /// <param name="Parked">Why the ticket is parked, or null where it is not. See <see cref="ParkedDto"/>. Trailing and defaulted.</param>
+/// <param name="HumanWorkState">Whether open human work is ready, and what blocks it; null on every other issue. See <see cref="HumanWorkStateDto"/>. Trailing and defaulted.</param>
 /// <param name="Category">
 /// The ticket's own category - <c>"feature"</c>, <c>"bug"</c> or <c>"none"</c>,
 /// see <see cref="Categories"/>. Null only where a board sent none, which is how
@@ -1127,6 +1128,7 @@ public record IssueCardDto(
     long PausedSeconds = 0,
     DateTimeOffset? ActivityAt = null,
     ParkedDto? Parked = null,
+    HumanWorkStateDto? HumanWorkState = null,
     string? Category = null)
 {
     // A default parameter value must be a compile-time constant, so the
@@ -1508,6 +1510,7 @@ public record IssueClaimDto(
 /// <param name="CodingEffort">The effort of the coding pick, or null.</param>
 /// <param name="CodingPickBy">Who last changed the coding pick, or null.</param>
 /// <param name="Parked">Why the ticket is parked, or null where it is not. See <see cref="ParkedDto"/>. Only the single issue read carries it.</param>
+/// <param name="HumanWorkState">Whether open human work is ready, and what blocks it; null on every other issue. See <see cref="HumanWorkStateDto"/>. Only the single issue read carries it.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1627,6 +1630,7 @@ public record IssueDto(
     HumanNoteDto? HumanNote = null,
     IssueClimbLevelDto? ClimbLevel = null,
     ParkedDto? Parked = null,
+    HumanWorkStateDto? HumanWorkState = null,
     string? Category = null)
 {
     // A default parameter value must be a compile-time constant, so the
@@ -4538,6 +4542,18 @@ public record BoardDto(
 /// <param name="Since">When that pause began, and never before the ticket was filed. A ticket filed already paused was parked when it was filed.</param>
 /// <param name="By">Who set that pause, as a name. Null where nobody is recorded, and for an ancestor the reader may not see.</param>
 public record ParkedDto(string Pause, string? From, DateTimeOffset Since, string? By);
+
+/// <summary>
+/// Whether open human work can be started, and every reason it cannot. Open human work is an issue whose
+/// effective <c>humanWork</c> is <c>human</c> and whose column is neither done nor deferred. A pause is a
+/// reason too, and is read off <see cref="ParkedDto"/> beside this.
+/// </summary>
+/// <param name="Ready">True where the issue is not paused, has no start date ahead and waits on nothing.</param>
+/// <param name="StartsAt">The issue's own start date while it is still ahead, else null.</param>
+/// <param name="WaitsOn">The keys of the open issues it waits on - its own, or the nearest ancestor's - that the reader may see.</param>
+/// <param name="WaitsOnFrom">The ancestor whose dependencies these are; null where they are the issue's own, or the ancestor is beyond the reader's scope.</param>
+/// <param name="WaitsOnBeyondScope">True where it also waits on an issue the reader cannot see.</param>
+public record HumanWorkStateDto(bool Ready, string? StartsAt, IReadOnlyList<string> WaitsOn, string? WaitsOnFrom, bool WaitsOnBeyondScope);
 
 /// <summary>The names <see cref="ParkedDto.Pause"/> takes.</summary>
 public static class ParkedPauses

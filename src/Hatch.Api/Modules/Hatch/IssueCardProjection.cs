@@ -13,7 +13,7 @@ internal static class IssueCardProjection
 {
     public static async Task<List<IssueCardDto>> ForAsync(
         HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time,
-        IQueryable<EfHatchIssue> query, CancellationToken ct)
+        IQueryable<EfHatchIssue> query, CancellationToken ct, int offsetMinutes = 0)
     {
         var rows = await query
             .Select(i => new
@@ -75,6 +75,16 @@ internal static class IssueCardProjection
         var parked = await ParkedRead.ForAsync(
             db, actors, priorities, priorities.Statuses,
             rows.Select(r => new ParkedRead.Subject(r.Id, r.StatusId, r.CreatedAt)), ct);
+        // The waits of the open human work, read once and only for a page that holds some.
+        var openHuman = rows
+            .Where(r => priorities.Statuses.FirstOrDefault(s => s.Id == r.StatusId) is { } column
+                && HumanWorkStates.IsOpen(priorities, r.Id, column))
+            .Select(r => r.Id)
+            .ToHashSet();
+        var gate = openHuman.Count == 0
+            ? null
+            : await DependencyGate.ForAsync(db, actors, priorities.Statuses, ct, priorities);
+        var today = Dispatch.DayNumber(now, offsetMinutes);
         var columns = rows.Any(r => r.Type == EfHatchIssue.Todo)
             ? await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct)
             : new Dictionary<int, EfHatchStatus>();
@@ -98,6 +108,10 @@ internal static class IssueCardProjection
             var omittedRunners = priorities.EffectiveOmittedRunners(i.Id);
             var disclosed = priorities.Disclose(i.Id);
             var parkedShown = ParkedRead.Shown(parked.GetValueOrDefault(i.Id), disclosed);
+            var humanWorkState = openHuman.Contains(i.Id)
+                ? HumanWorkStates.Shown(HumanWorkStates.Read(
+                    gate!, i.Id, i.ReadyAt, i.ReadyAtHasTime, parked.ContainsKey(i.Id), today, offsetMinutes), disclosed)
+                : null;
 
             cards.Add(new IssueCardDto(
                 IssueKey.Format(i.ProjectKey, i.Number),
@@ -168,7 +182,8 @@ internal static class IssueCardProjection
                 DesignedAt: i.DesignedAt,
                 DesignDoneAt: i.DesignDoneAt,
                 ActivityAt: i.ActivityAt,
-                Parked: parkedShown));
+                Parked: parkedShown,
+                HumanWorkState: humanWorkState));
         }
 
         return cards;
