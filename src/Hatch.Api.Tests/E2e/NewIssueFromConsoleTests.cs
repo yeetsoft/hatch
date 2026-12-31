@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.Extensions.DependencyInjection;
@@ -99,10 +100,15 @@ public class NewIssueFromConsoleTests(ITestOutputHelper output)
             output.WriteLine("dialog: " + await harness.ScreenshotAsync(deadline, "dialog"));
 
             // The footer's two presses sit side by side on a desk, and stack on a phone: File it above File and open, Cancel last.
+            // The form grows as late data draws, so wait for the three presses to hold still, scroll to them, wait again,
+            // then read the three boxes in one task: two reads a moment apart can straddle a move.
+            await harness.EvaluateAsync<bool>(deadline, "waiting for the footer to hold still", FooterStillScript);
             await harness.EvaluateAsync<bool>(deadline, "scrolling to the footer", "() => { document.querySelector('.hatch-modal__panel .hatch-newissue-actions')?.scrollIntoView({ block: 'end' }); return true; }");
-            var fileIt = (await deadline.BoundAsync("measuring File it", () => page.Locator(FileIt).BoundingBoxAsync()))!;
-            var fileAndOpen = (await deadline.BoundAsync("measuring File and open", () => page.Locator(FileAndOpen).BoundingBoxAsync()))!;
-            var cancel = (await deadline.BoundAsync("measuring Cancel", () => page.Locator(Panel + " .hatch-newissue-actions button:has-text(\"Cancel\")").BoundingBoxAsync()))!;
+            await harness.EvaluateAsync<bool>(deadline, "waiting for the footer to hold still", FooterStillScript);
+            var footer = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the footer", FooterBoxesScript);
+            var fileIt = FooterBox(footer, "fileIt");
+            var fileAndOpen = FooterBox(footer, "fileAndOpen");
+            var cancel = FooterBox(footer, "cancel");
             if (profile is null && width is null)
             {
                 Assert.Equal(fileIt.Y, fileAndOpen.Y, 1);
@@ -198,6 +204,44 @@ public class NewIssueFromConsoleTests(ITestOutputHelper output)
         {
             await harness.DisposeAsync();
         }
+    }
+
+    /// <summary>The File it, File and open and Cancel presses, found the way the selectors above find them.</summary>
+    private const string FooterPresses = """
+        const presses = [...document.querySelectorAll('.hatch-modal__panel .hatch-newissue-actions button')];
+        const find = (match) => presses.find((b) => match(b.textContent.trim()));
+        const three = () => [find((t) => t.toLowerCase().includes('file it')), find((t) => t === 'File and open'), find((t) => t.toLowerCase().includes('cancel'))];
+        """;
+
+    /// <summary>Resolves once the three presses have not moved or changed size for ten animation frames.</summary>
+    private const string FooterStillScript = "async () => {" + FooterPresses + """
+          const read = () => three().map((el) => { const r = el?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height].join() : 'none'; }).join('|');
+          let last = '';
+          let still = 0;
+          while (still < 10) {
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            const now = read();
+            still = now === last && !now.includes('none') ? still + 1 : 0;
+            last = now;
+          }
+          return true;
+        }
+        """;
+
+    /// <summary>The three presses' boxes, read in one task so they share one layout.</summary>
+    private const string FooterBoxesScript = "() => {" + FooterPresses + """
+          const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+          const [fileIt, fileAndOpen, cancel] = three();
+          return { fileIt: box(fileIt), fileAndOpen: box(fileAndOpen), cancel: box(cancel) };
+        }
+        """;
+
+    private record Box(double X, double Y, double Width, double Height);
+
+    private static Box FooterBox(JsonElement footer, string name)
+    {
+        var e = footer.GetProperty(name);
+        return new(e.GetProperty("x").GetDouble(), e.GetProperty("y").GetDouble(), e.GetProperty("width").GetDouble(), e.GetProperty("height").GetDouble());
     }
 
     private static async Task OpenNewIssueAsync(E2eHarness harness, Deadline deadline)

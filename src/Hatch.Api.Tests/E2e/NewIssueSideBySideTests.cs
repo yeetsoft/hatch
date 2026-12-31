@@ -83,8 +83,7 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             await deadline.BoundAsync("typing in the first", () => Title(page, 0).FillAsync("First"));
             await harness.ClickAsync(deadline, Another);
             await deadline.BoundAsync("waiting for the second", () => page.Locator(Panel).Nth(1).WaitForAsync());
-            Assert.Equal("First", await Title(page, 0).InputValueAsync());
-            Assert.Equal("", await Title(page, 1).InputValueAsync());
+            await ValuesAsync(deadline, "reading the first and second Titles", (page, 0, "First"), (page, 1, ""));
             Assert.True(await Title(page, 1).EvaluateAsync<bool>("(el) => document.activeElement === el"), "focus is not in the new dialog's Title");
             var two = await MeasureAsync(harness, deadline);
             Assert.True(two.Panels[1].Left >= two.Panels[0].Right, $"the second is not to the right: {two}");
@@ -94,8 +93,8 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             await harness.ClickAsync(deadline, Another);
             await deadline.BoundAsync("waiting for the third", () => page.Locator(Panel).Nth(2).WaitForAsync());
             await deadline.BoundAsync("typing in the third", () => Title(page, 2).FillAsync("Third"));
-            Assert.Equal(0, await page.Locator(Another).CountAsync());
-            Assert.Equal(["First", "Second", "Third"], new[] { await Title(page, 0).InputValueAsync(), await Title(page, 1).InputValueAsync(), await Title(page, 2).InputValueAsync() });
+            await ButtonCountAsync(deadline, page, 0);
+            await ValuesAsync(deadline, "reading the three Titles", (page, 0, "First"), (page, 1, "Second"), (page, 2, "Third"));
 
             // One scrim; the same width, none over 720, gapped, centred.
             var three = await MeasureAsync(harness, deadline);
@@ -110,9 +109,9 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             // Escape closes the one that holds focus - the third, where it was typed - and no other.
             await deadline.BoundAsync("pressing Escape in the third", () => page.Keyboard.PressAsync("Escape"));
             await PanelCountAsync(page, 2);
-            Assert.Equal(["First", "Second"], new[] { await Title(page, 0).InputValueAsync(), await Title(page, 1).InputValueAsync() });
+            await ValuesAsync(deadline, "reading the first and second Titles", (page, 0, "First"), (page, 1, "Second"));
             Assert.True(await page.EvaluateAsync<bool>("() => !!document.activeElement?.closest('.hatch-modal__panel')"), "focus is not in a dialog that is left");
-            Assert.Equal(1, await page.Locator(Another).CountAsync());
+            await ButtonCountAsync(deadline, page, 1);
 
             // With two open the scrim is a gap, and a click on it closes nothing.
             await deadline.BoundAsync("clicking the scrim", () => page.Locator(".hatch-modal__overlay").ClickAsync(new() { Position = new() { X = 4, Y = 4 } }));
@@ -122,7 +121,7 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             await deadline.BoundAsync("focusing the first", () => Title(page, 0).FocusAsync());
             await deadline.BoundAsync("pressing Escape in the first", () => page.Keyboard.PressAsync("Escape"));
             await PanelCountAsync(page, 1);
-            Assert.Equal("Second", await Title(page, 0).InputValueAsync());
+            await ValuesAsync(deadline, "reading the Title left", (page, 0, "Second"));
 
             // With one open a click on the scrim closes it, and focus returns to where it was before the first opened.
             await deadline.BoundAsync("clicking the scrim", () => page.Locator(".hatch-modal__overlay").ClickAsync(new() { Position = new() { X = 4, Y = 4 } }));
@@ -132,7 +131,7 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             // Closed without filing: the next dialog opened brings the first draft back.
             await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, Panel);
-            Assert.Equal("First", await Title(page, 0).InputValueAsync());
+            await ValuesAsync(deadline, "reading the draft's Title", (page, 0, "First"));
 
             harness.AssertNoPageErrors();
         }
@@ -167,7 +166,7 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             await deadline.BoundAsync("pressing the chord", () => page.Keyboard.PressAsync("Control+Enter"));
             await PanelCountAsync(page, 2);
             await deadline.BoundAsync("waiting for the chicklet", () => page.Locator(".hatch-confirmation").First.WaitForAsync());
-            Assert.Equal(["Alpha", "Charlie"], new[] { await Title(page, 0).InputValueAsync(), await Title(page, 1).InputValueAsync() });
+            await ValuesAsync(deadline, "reading the two Titles left", (page, 0, "Alpha"), (page, 1, "Charlie"));
             Assert.Equal(["Bravo"], await TitlesAsync(harness.Services));
             Assert.True(await page.EvaluateAsync<bool>("() => !!document.activeElement?.closest('.hatch-modal__panel')"), "focus is not in a dialog that is left");
 
@@ -175,7 +174,7 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             await deadline.BoundAsync("blurring", () => page.EvaluateAsync("() => document.activeElement?.blur()"));
             await deadline.BoundAsync("pressing the chord", () => page.Keyboard.PressAsync("Control+Enter"));
             await PanelCountAsync(page, 1);
-            Assert.Equal("Alpha", await Title(page, 0).InputValueAsync());
+            await ValuesAsync(deadline, "reading the Title left", (page, 0, "Alpha"));
             await Until(async () => (await TitlesAsync(harness.Services)).Count == 2);
             Assert.Equal(["Bravo", "Charlie"], await TitlesAsync(harness.Services));
 
@@ -224,15 +223,15 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             // The refusal is the first dialog's alone.
             await deadline.BoundAsync("filing the first", () => page.Locator(Panel).Nth(0).Locator("button:text-is(\"File it\")").ClickAsync());
             await deadline.BoundAsync("waiting for the refusal", () => page.Locator($"{Panel} .text-danger", new() { HasTextString = Refusal }).WaitForAsync());
-            Assert.Equal(1, await page.Locator($"{Panel} .text-danger").CountAsync());
+            await deadline.BoundAsync("reading the one refusal", () => Assertions.Expect(page.Locator($"{Panel} .text-danger")).ToHaveCountAsync(1));
             Assert.Equal(3, await PanelsAsync(page));
-            Assert.Equal(1, await page.Locator(Panel).Nth(0).Locator(".text-danger").CountAsync());
+            await deadline.BoundAsync("reading the refusal in the first", () => Assertions.Expect(page.Locator(Panel).Nth(0).Locator(".text-danger")).ToHaveCountAsync(1));
 
             // File and open in the second: the page changes, the other two stay over it with what was typed.
             await deadline.BoundAsync("pressing File and open in the second", () => page.Locator(Panel).Nth(1).Locator("button:text-is(\"File and open\")").ClickAsync());
             await E2eHarness.WaitForAddressAsync(deadline, page, "**/issues/*");
             await PanelCountAsync(page, 2);
-            Assert.Equal(["Refuse me", "Stay put"], new[] { await Title(page, 0).InputValueAsync(), await Title(page, 1).InputValueAsync() });
+            await ValuesAsync(deadline, "reading the two Titles left", (page, 0, "Refuse me"), (page, 1, "Stay put"));
             output.WriteLine("over the issue: " + await harness.ScreenshotAsync(deadline, "1-over-the-issue"));
 
             harness.AssertNoPageErrors();
@@ -274,7 +273,7 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
                 Assert.True(m.Panels[^1].Right <= width + 1, $"{width}: a dialog leaves the screen: {m}");
                 Assert.Equal(1, m.Overlays);
                 // The button was drawn until the most the width allows, which OpenRowAsync pressed; there it is not.
-                Assert.Equal(0, await page.Locator(Another).CountAsync());
+                await ButtonCountAsync(deadline, page, 0);
                 output.WriteLine($"{width}: " + await harness.ScreenshotAsync(deadline, $"2-{width}-{most}"));
 
                 while (await PanelsAsync(page) > 0)
@@ -291,7 +290,7 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             await deadline.BoundAsync("typing", () => Title(page, 2).FillAsync("Typed on the right"));
             await harness.SetViewportAsync(deadline, 700, 800);
             Assert.Equal(3, await PanelsAsync(page));
-            Assert.Equal("Typed on the right", await Title(page, 2).InputValueAsync());
+            await ValuesAsync(deadline, "reading the Title typed on the right", (page, 2, "Typed on the right"));
             await deadline.BoundAsync("scrolling to the last", () => page.Locator(Panel).Nth(2).EvaluateAsync("(el) => el.scrollIntoView({ inline: 'nearest' })"));
             var narrow = await MeasureAsync(harness, deadline);
             Assert.True(narrow.Panels[2].Right <= 700 + 1 && narrow.Panels[2].Left >= -1, $"the last dialog cannot be reached: {narrow}");
@@ -407,7 +406,7 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             await harness.PressKeyAsync(deadline, "Escape");
             await Until(async () => await PanelsAsync(page) == 1);
             await harness.SetViewportAsync(deadline, 390, 844);
-            Assert.Equal(0, await page.Locator(Another).CountAsync());
+            await ButtonCountAsync(deadline, page, 0);
             var phone = await MeasureAsync(harness, deadline);
             Assert.InRange(phone.Panels[0].Width, 389, 391);
             output.WriteLine("phone: " + await harness.ScreenshotAsync(deadline, "4-phone"));
@@ -424,6 +423,18 @@ public class NewIssueSideBySideTests(ITestOutputHelper output)
             await harness.DisposeAsync();
         }
     }
+
+    /// <summary>Waits for the Another button to be drawn <paramref name="count"/> times: the page redraws after what the case just did, so a read taken at once can see the old row.</summary>
+    private static Task ButtonCountAsync(Deadline deadline, IPage page, int count) =>
+        deadline.BoundAsync("waiting for the button to go", () => Assertions.Expect(page.Locator(Another)).ToHaveCountAsync(count));
+
+    /// <summary>Waits for each dialog's Title to hold the text given, in one bound.</summary>
+    private static Task ValuesAsync(Deadline deadline, string phase, params (IPage Page, int Dialog, string Text)[] titles) =>
+        deadline.BoundAsync(phase, async () =>
+        {
+            foreach (var (page, dialog, text) in titles)
+                await Assertions.Expect(Title(page, dialog)).ToHaveValueAsync(text);
+        });
 
     /// <summary>Waits ten seconds for <paramref name="count"/> dialogs, and fails saying how many there are and which has focus.</summary>
     private async Task PanelCountAsync(IPage page, int count)
