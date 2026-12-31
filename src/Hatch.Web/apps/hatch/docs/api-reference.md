@@ -1550,7 +1550,11 @@ human or local issue - its own or the nearest ancestor's - is refused by
 person does this one, and no runner picks it up", or "human work from
 `HA-12` - ..." when inherited, or for `local` with "worked locally -
 somebody is working this outside the runners, and no runner picks it up",
-or "worked locally from `HA-12` - ..."; moving it by hand (the board, `PATCH`) is
+or "worked locally from `HA-12` - ...". Those are the sentences of ready human work, kind `person`.
+Human work that cannot start yet says what it waits on instead, with "human work, " in front of the
+sentence an agent's row gets: "human work, `HA-12` is not done, and this cannot be implemented until it is"
+with kind `dependency`, or "human work, not workable until ..." with kind `other` for a start date ahead.
+A pause is folded first, as for any ticket. Moving it by hand (the board, `PATCH`) is
 unaffected, since dispatch is the only reader of the override.
 `IssueDto` and `IssueCardDto` also carry `humanWorkState` on open human work: an issue
 whose `humanWork` is `human` (never `local`), in a column that is neither done nor

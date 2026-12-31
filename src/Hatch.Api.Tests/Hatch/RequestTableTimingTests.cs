@@ -24,7 +24,7 @@ public class RequestTableTimingTests
 
         var connectionString = await HatchDatabase.PrepareAsync();
         await using var db = new HatchContext(
-            new ReadCounter().Options(connectionString, StatementCounter.Instance, ConnectionTimer.Instance));
+            new ReadCounter().Options(connectionString, StatementCounter.Instance, new ConnectionTimer()));
 
         var table = RequestTableTests.NewTable();
 
