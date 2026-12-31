@@ -14,7 +14,8 @@ namespace Hatch.Api.Tests.E2e;
 /// HA-4122's acceptance, rendered: the Parking Lot closed and open at 1440 by 900, its cells under
 /// their columns, a card that does not drag, Back and a fresh open, the filter, the console bringing up
 /// a card past the lane's cut, a ticket paused from its peek and moved from it, and a close that lists a
-/// parked child with the lot closed. On a phone the stacked board is as it was.
+/// parked child with the lot closed. On a phone at 390px wide, the stacked board's one more section: closed,
+/// open in groups, "Show all", Back, the filter, the console, and the full board's lot.
 /// </summary>
 public class BoardParkingLotTests(ITestOutputHelper output)
 {
@@ -28,6 +29,10 @@ public class BoardParkingLotTests(ITestOutputHelper output)
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     private const string Strip = ".hatch-lot-head";
+
+    private const string Section = ".hatch-lot-section";
+
+    private const string FiltersToggle = "button.hatch-board-filters-toggle";
 
     private sealed record Seeded(
         string Working, string InToDo, string InBacklog, string Parent, string Child, string LastDraft, int ToDoTrack);
@@ -172,22 +177,107 @@ public class BoardParkingLotTests(ITestOutputHelper output)
         });
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task TheStackedBoard_IsUnchanged_AtThePhoneProfile()
+    public Task TheLot_IsOneMoreSectionOfTheStackedBoard_AtThePhoneProfile()
     {
         Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
 
         return RunAsync("BoardParkingLotPhone", DeviceProfile.IPhone14Pro, async (harness, deadline, _, seeded) =>
         {
             var page = harness.Page!;
-            var card = page.Locator(Card(seeded.InToDo));
-            await deadline.BoundAsync("waiting for the parked card in its column", () =>
-                card.WaitForAsync(new() { State = WaitForSelectorState.Attached }));
-            Assert.Equal(0, await page.Locator(Strip).CountAsync());
-            var asked = await deadline.BoundAsync("reading what was asked", () => page.EvaluateAsync<string[]>(
-                "() => performance.getEntriesByType('resource').map(e => e.name).filter(n => n.includes('/api/board?'))"));
-            Assert.NotEmpty(asked);
-            Assert.DoesNotContain(asked, url => url.Contains("parked="));
-            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone", cssPixels: true)}");
+            await harness.SetViewportAsync(deadline, 390, 844);
+            var section = page.Locator(Section);
+            var shut = page.Locator($"{Section}:not([open])");
+            var opened = page.Locator($"{Section}[open]");
+            var head = page.Locator($"{Section} > summary");
+            var count = head.Locator(".hatch-column-count");
+            var toDo = page.Locator(E2eHarness.Column).Nth(seeded.ToDoTrack);
+
+            // One more section after the last column, closed, with its count and no dot.
+            await deadline.BoundAsync("waiting for the count", () => Said(count, "34 parked"));
+            await deadline.BoundAsync("reading the name", () => Said(head.Locator(".hatch-column-name"), "Parking Lot"));
+            Assert.Equal(0, await head.Locator(".hatch-status-dot").CountAsync());
+            Assert.Equal(1, await shut.CountAsync());
+            Assert.True(await page.EvaluateAsync<bool>(
+                "() => document.querySelector('.hatch-board--stacked').lastElementChild.classList.contains('hatch-lot-section')"));
+            await AtLeast44(deadline, head);
+
+            // A parked card has left its column, and the column's count.
+            await deadline.BoundAsync("waiting for To Do's count", () => Said(toDo.Locator(".hatch-column-count"), "1"));
+            Assert.Equal(0, await page.Locator(Card(seeded.InToDo)).CountAsync());
+            await Shots(harness, deadline, "phone-closed");
+
+            // Open: a group for each column that has any, with its dot, name and count.
+            await deadline.BoundAsync("opening the section", () => head.ClickAsync());
+            await deadline.BoundAsync("reading the groups", () => Assertions.Expect(section.Locator(".hatch-lot-group-name"))
+                .ToHaveTextAsync(new[] { "Draft", "Backlog", "To Do" }, new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading their counts", () => Assertions.Expect(section.Locator(".hatch-lot-group-count"))
+                .ToHaveTextAsync(new[] { "31", "1", "2" }, new() { Timeout = 20_000 }));
+            Assert.Equal(3, await section.Locator(".hatch-lot-group-head .hatch-status-dot").CountAsync());
+            var parked = section.Locator(Card(seeded.InToDo));
+            await deadline.BoundAsync("waiting for the parked card", () => parked.WaitForAsync());
+            Assert.Equal("1", await parked.EvaluateAsync<string>("card => getComputedStyle(card).opacity"));
+            Assert.Equal(0, await toDo.Locator(Card(seeded.InToDo)).CountAsync());
+
+            // A group past the page's cut has the column's own "Show all".
+            var drafts = section.Locator(".hatch-lot-group").First;
+            var showAll = drafts.Locator(".hatch-column-showall");
+            await deadline.BoundAsync("waiting for Draft's cards", () => Count(drafts.Locator(".hatch-card"), 30));
+            await deadline.BoundAsync("reading Show all", () => Said(showAll, $"Show all {ParkedDrafts}"));
+            await AtLeast44(deadline, showAll);
+            await NothingScrollsSideways(deadline, page);
+            // The shots are of the screen, so the section is brought to its top, under the bar.
+            await deadline.BoundAsync("bringing the section up", () =>
+                section.EvaluateAsync("s => { s.scrollIntoView(); window.scrollBy(0, -60); }"));
+            await Shots(harness, deadline, "phone-open");
+            await deadline.BoundAsync("pressing Show all", () => showAll.ClickAsync());
+            await deadline.BoundAsync("waiting for the rest", () => Count(drafts.Locator(".hatch-card"), ParkedDrafts));
+
+            // A tap opens the issue, and Back finds the section open.
+            await deadline.BoundAsync("tapping a parked card", () => parked.ClickAsync());
+            await harness.WaitForAddressAsync(deadline, $"**/issues/{seeded.InToDo}");
+            await deadline.BoundAsync("going Back", () => page.GoBackAsync());
+            await deadline.BoundAsync("waiting for the section, open", () => opened.WaitForAsync());
+
+            // A fresh open starts closed.
+            await harness.GoToAsync(deadline, "/plan");
+            await harness.GoToAsync(deadline, "/");
+            await deadline.BoundAsync("waiting for the section, closed", () => shut.WaitForAsync());
+
+            // The filter and Needs a person narrow the count, as on the desk.
+            await harness.SearchBoardAsync(deadline, "waiting in backlog");
+            await deadline.BoundAsync("waiting for one match", () => Said(count, "1 parked"));
+            await harness.SearchBoardAsync(deadline, "");
+            await deadline.BoundAsync("waiting for the count", () => Said(count, "34 parked"));
+            await harness.ClickAsync(deadline, FiltersToggle);
+            var needsPerson = page.GetByRole(AriaRole.Button, new() { Name = "Needs a person", Exact = true });
+            await deadline.BoundAsync("pressing Needs a person", () => needsPerson.ClickAsync());
+            await deadline.BoundAsync("waiting for no match", () => Said(count, "none match the filter"));
+            await deadline.BoundAsync("releasing Needs a person", () => needsPerson.ClickAsync());
+            await deadline.BoundAsync("waiting for the count", () => Said(count, "34 parked"));
+            await harness.ClickAsync(deadline, FiltersToggle);
+
+            // The console opens the section and rings a card past the cut, clear of the bar.
+            await deadline.BoundAsync("leaving the search box", () => page.EvaluateAsync("() => document.activeElement.blur()"));
+            await harness.PressKeyAsync(deadline, "/");
+            await harness.FillAsync(deadline, ".hatch-omni-input", seeded.LastDraft);
+            await harness.PressKeyAsync(deadline, "Enter");
+            await deadline.BoundAsync("waiting for the section to open", () => opened.WaitForAsync());
+            var found = section.Locator($"{Card(seeded.LastDraft)}.found");
+            await deadline.BoundAsync("waiting for the ring", () => found.WaitForAsync());
+            await deadline.BoundAsync("waiting for the peek", () => page.Locator(".hatch-peek").WaitForAsync());
+            var box = await Box(deadline, found);
+            Assert.True(box.Y >= 48 && box.Y + box.Height <= 844, $"the found card is at {box.Y}px, {box.Height}px tall");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone-found", cssPixels: true)}");
+            await harness.PressKeyAsync(deadline, "Escape");
+
+            // The full board on a phone draws the lot as the desk does.
+            await harness.ClickAsync(deadline, FiltersToggle);
+            await harness.ClickAsync(deadline, "button.hatch-board-view-toggle");
+            var strip = page.Locator(Strip);
+            await deadline.BoundAsync("waiting for the strip", () => Attribute(strip, "aria-expanded", "true"));
+            await deadline.BoundAsync("waiting for the cells", () => Count(page.Locator(".hatch-lot-cell"), 6));
+            Assert.Equal(0, await section.CountAsync());
+            await deadline.BoundAsync("reading where", () => Said(strip.Locator(".hatch-lot-where"), "Draft 31 · Backlog 1 · To Do 2"));
         });
     }
 
@@ -227,10 +317,13 @@ public class BoardParkingLotTests(ITestOutputHelper output)
         return RunAsync("BoardParkingLotWhyPhone", DeviceProfile.IPhone14Pro, async (harness, deadline, _, seeded) =>
         {
             var page = harness.Page!;
-            var mark = page.Locator($"{Card(seeded.InToDo)} .hatch-card-parked");
-            await deadline.BoundAsync("waiting for the mark", () => mark.WaitForAsync(new() { State = WaitForSelectorState.Attached }));
+            await deadline.BoundAsync("opening the section", () => page.Locator($"{Section} > summary").ClickAsync());
+            var mark = page.Locator($"{Section} {Card(seeded.InToDo)} .hatch-card-parked");
+            await deadline.BoundAsync("waiting for the mark", () => mark.WaitForAsync());
             await deadline.BoundAsync("reading its words", () => Assertions.Expect(mark).ToHaveTextAsync(MarkWords, new() { Timeout = 20_000 }));
             await deadline.BoundAsync("reading its sentence", () => Assertions.Expect(mark).ToHaveAttributeAsync("title", ParkedSentence, new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("bringing the mark into view", () =>
+                mark.EvaluateAsync("m => m.scrollIntoView({ block: 'center' })"));
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone-mark", cssPixels: true)}");
 
             await harness.GoToAsync(deadline, $"/issues/{seeded.InToDo}");
@@ -291,6 +384,19 @@ public class BoardParkingLotTests(ITestOutputHelper output)
         var box = await deadline.BoundAsync("measuring", () => locator.BoundingBoxAsync());
         Assert.NotNull(box);
         return box!;
+    }
+
+    private static async Task AtLeast44(Deadline deadline, ILocator locator)
+    {
+        var box = await Box(deadline, locator);
+        Assert.True(box.Height >= 44, $"{box.Height}px tall");
+    }
+
+    private static async Task NothingScrollsSideways(Deadline deadline, IPage page)
+    {
+        var over = await deadline.BoundAsync("measuring across", () => page.EvaluateAsync<double>(
+            "() => Math.max(...['html', '.hatch-board--stacked'].map(s => document.querySelector(s)).map(e => e.scrollWidth - e.clientWidth))"));
+        Assert.True(over <= 0, $"scrolls sideways by {over}px");
     }
 
     private static Task Said(ILocator locator, string text) =>

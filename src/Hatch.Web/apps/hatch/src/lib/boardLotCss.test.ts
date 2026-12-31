@@ -69,6 +69,17 @@ describe('the Parking Lot rows', () => {
     }
   });
 
+  it('keeps full ink in the stacked section too', () => {
+    for (const faded of ['.hatch-card', '.hatch-card.paused', '.hatch-card.waiting']) {
+      expect(declarationsOf(`.hatch-lot-section ${faded}`).opacity).toBe('1');
+    }
+  });
+
+  it('gives the stacked head a thumb’s height, and the section its own', () => {
+    expect(declarationsOf('.hatch-lot-section > .hatch-column-head')['min-height']).toBe('44px');
+    expect(declarationsOf('.hatch-lot-section').flex).toBe('none');
+  });
+
   it('gives each cell its own scroll, and no box to the wrapper', () => {
     expect(declarationsOf('.hatch-lot-cell')['overflow-y']).toBe('auto');
     expect(declarationsOf('.hatch-lot-cells').display).toBe('contents');

@@ -79,9 +79,9 @@ public class BoardCardMarksTests(ITestOutputHelper output)
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForFirstColumnAsync(deadline);
             var page = harness.Page!;
-            // Side by side, the paused task waits in the Parking Lot: opened, so every level is drawn.
-            if (profile is null)
-                await deadline.BoundAsync("opening the Parking Lot", () => page.Locator(".hatch-lot-head").ClickAsync());
+            // The paused task waits in the Parking Lot, side by side or stacked: opened, so every level is drawn.
+            var lot = profile is null ? ".hatch-lot-head" : ".hatch-lot-section > summary";
+            await deadline.BoundAsync("opening the Parking Lot", () => page.Locator(lot).ClickAsync());
             await deadline.BoundAsync("waiting for the cards", () =>
                 page.Locator(".hatch-card", new() { HasText = Cards[^1] }).First.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
 
@@ -113,6 +113,7 @@ public class BoardCardMarksTests(ITestOutputHelper output)
                 {
                     await harness.GoToAsync(deadline, "/");
                     await harness.WaitForFirstColumnAsync(deadline);
+                    await deadline.BoundAsync("opening the Parking Lot again", () => page.Locator(lot).ClickAsync());
                     await deadline.BoundAsync("waiting for the cards", () =>
                         page.Locator(".hatch-card", new() { HasText = Cards[^1] }).First.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
                 }
@@ -332,7 +333,10 @@ public class BoardCardMarksTests(ITestOutputHelper output)
     internal static async Task<Func<Task>> PickUpAsync(E2eHarness harness, Deadline deadline, Drag drag)
     {
         var page = harness.Page!;
-        var from = Centre((await page.Locator(".hatch-card", new() { HasText = Cards[0] }).First.BoundingBoxAsync())!);
+        var card = page.Locator(".hatch-card", new() { HasText = Cards[0] }).First;
+        // The stacked board scrolls the document, so whatever was measured last may have left this card off screen.
+        await deadline.BoundAsync("bringing the card into view", () => card.EvaluateAsync("card => card.scrollIntoView({ block: 'center' })"));
+        var from = Centre((await card.BoundingBoxAsync())!);
         Func<Task> putDown;
 
         if (drag == Drag.Mouse)
