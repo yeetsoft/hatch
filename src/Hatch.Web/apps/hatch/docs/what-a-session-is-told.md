@@ -650,10 +650,12 @@ after an answer of `passes`: it writes what is recorded. It never asks whether
 to wait for a person when the work can carry on without what they would add:
 it carries on and says what was left out, unless the work would be wrong
 without it. Outside a check it never asks whether to wait for another ticket,
-since `hatch depends` says that, and where part of the work needs a key, site
-or device the runner cannot reach, it lands the rest and files that part as its
-own task, unless that part is the point of the ticket. A check files and orders
-nothing, so it is not told those two.
+since `hatch depends` says that, and where part of the work needs a key, site,
+file or device the runner cannot reach, it lands the rest and files that part as
+its own task, unless that part is the point of the ticket. The task is human
+work where only a person can do it, and it is filed even where the
+Specification says to ask. A check files and orders nothing, so it is not told
+those two.
 
 Some things are not the session's to choose, and it is told not to
 guess. It asks with `hatch ask`, naming the choices: `--recommend` for the one

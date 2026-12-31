@@ -190,6 +190,12 @@ public sealed class PromptTests
         Assert.Contains("give the decision and why in one line", text, StringComparison.Ordinal);
         Assert.Equal(ordersAndFiles, text.Contains("use `hatch depends`", StringComparison.Ordinal));
         Assert.Equal(ordersAndFiles, text.Contains("file that part as a task", StringComparison.Ordinal));
+
+        // The text is wrapped for the terminal, so read it as the words it says.
+        var words = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(ordersAndFiles, words.Contains(
+            "needs a key, site, file or device this runner lacks, land the rest and file that part as a task, human work if only a person can do it, even where the Specification says to ask, unless it is the point.",
+            StringComparison.Ordinal));
     }
 
     [Theory]
