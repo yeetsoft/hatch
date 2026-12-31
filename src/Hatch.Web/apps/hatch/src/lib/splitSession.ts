@@ -107,6 +107,9 @@ interface State {
   followed: ReadonlyMap<string, string>;
   why: ReadonlyMap<string, string>;
   words: string;
+  /** Whether the words are the person's or the caller's own, rather than one
+      found by a tick's own read: those alone are never replaced. */
+  own: boolean;
   question: SplitQuestion | null;
   title: string | null;
   notWaiting: ReadonlySet<string>;
@@ -129,6 +132,7 @@ const closed: State = {
   followed: new Map(),
   why: new Map(),
   words: '',
+  own: false,
   question: null,
   title: null,
   notWaiting: new Set(),
@@ -153,6 +157,9 @@ export function createSplitSession({
   let handlers: SplitHandlers = { reload, onSplit };
   let state: State = closed;
   let snapshot: SplitView | null = null;
+  /** Moving tickets already asked with no open question, so a tick does not
+      ask every one of them again on every read. Cleared by `ask`. */
+  let noQuestion = new Set<string>();
 
   const set = (next: Partial<State>) => {
     state = { ...state, ...next };
@@ -200,9 +207,11 @@ export function createSplitSession({
    */
   const findQuestion = async (plan: SplitPlan): Promise<SplitQuestion | null> => {
     for (const ticket of plan.moves) {
+      if (noQuestion.has(ticket.key)) continue;
       try {
         const found = oldestOpenQuestion(await reads.getIssueQuestions(ticket.key));
         if (found) return { id: found.id, issueKey: found.issueKey, body: found.body };
+        noQuestion.add(ticket.key);
       } catch {
         // A question that cannot be read is one to type.
       }
@@ -222,6 +231,11 @@ export function createSplitSession({
       }
 
       const epic = plan.key;
+      // Named at once, so the heading is never about the ticket it was opened
+      // on: the lists still wait on `plan`, which stays null until the read
+      // below lands.
+      set({ epic });
+
       let stuck = plan.stuck;
       let ticks: Ticks;
       if (epic !== ask.key) {
@@ -251,6 +265,7 @@ export function createSplitSession({
         why: new Map(stuck.map((s) => [s.key, s.why])),
         question,
         words: question?.body ?? '',
+        own: ask.question !== undefined,
       });
     } catch (err) {
       if (ledger.isCurrent(ticket)) set({ opening: false, error: message(err) });
@@ -269,20 +284,36 @@ export function createSplitSession({
     const asked = state.ticks;
     set({ reading: true, error: null, notice: keepNotice ? state.notice : null });
 
-    const apply = (plan: SplitPlan, ticks: Ticks, notice: string | null) =>
-      set({
+    /* Both paths below go through here, so plan and words land together: the
+       press stays off for `reading` until this returns, even where it has to
+       look for a question first. */
+    const apply = async (plan: SplitPlan, ticks: Ticks, notice: string | null) => {
+      const base = {
         plan,
         ticks,
         readFor: ticksSignature(ticks),
         reading: false,
         notice,
         notWaiting: stillListed(state.notWaiting, plan),
-      });
+      };
+
+      const held = state.question;
+      const stale = held === null || (held.issueKey !== plan.key && !plan.moves.some((t) => t.key === held.issueKey));
+      if (!state.own && !plan.refusal && stale) {
+        const found = await findQuestion(plan);
+        if (!ledger.isCurrent(ticket)) return;
+        if (found && !state.own) {
+          set({ ...base, question: found, words: found.body });
+          return;
+        }
+      }
+      set(base);
+    };
 
     try {
       const plan = await reads.getSplitPlan(epic, readParams(asked));
       if (!ledger.isCurrent(ticket)) return;
-      apply(plan, asked, keepNotice ? state.notice : null);
+      await apply(plan, asked, keepNotice ? state.notice : null);
     } catch (err) {
       if (!ledger.isCurrent(ticket)) return;
       if (!(err instanceof HttpError) || err.status !== 400) {
@@ -302,7 +333,7 @@ export function createSplitSession({
         const plan = await reads.getSplitPlan(epic, readParams(ticks));
         if (!ledger.isCurrent(ticket)) return;
         set({ why: new Map(fresh.stuck.map((s) => [s.key, s.why])) });
-        apply(plan, ticks, why);
+        await apply(plan, ticks, why);
       } catch (again) {
         if (ledger.isCurrent(ticket)) set({ reading: false, error: message(again) });
       }
@@ -313,6 +344,7 @@ export function createSplitSession({
     view,
 
     ask: (ask) => {
+      noQuestion = new Set();
       const ticket = ledger.begin();
       if (!ask) {
         state = closed;
@@ -333,7 +365,7 @@ export function createSplitSession({
       void read();
     },
 
-    setWords: (words) => set({ words }),
+    setWords: (words) => set({ words, own: true }),
     setTitle: (title) => set({ title }),
 
     toggleNotWaiting: (key) => {
@@ -362,17 +394,23 @@ export function createSplitSession({
       void (async () => {
         try {
           const result = await reads.postSplit(epic, request);
-          if (!ledger.isCurrent(ticket)) return;
+          // The split is made: the page catches up and the corner is raised
+          // whether or not the dialog is still the one open, as leaving it
+          // during the press sends nothing but does not stop the request.
           try {
             await handlers.reload();
           } catch {
             // The split is made; the page reports its own failure to read.
           }
           handlers.onSplit?.(result);
-          ledger.invalidate();
-          state = closed;
-          snapshot = null;
-          onChange();
+          // Close only a dialog that is still this one: left, or opened again
+          // meanwhile, is not touched.
+          if (ledger.isCurrent(ticket)) {
+            ledger.invalidate();
+            state = closed;
+            snapshot = null;
+            onChange();
+          }
         } catch (err) {
           if (!ledger.isCurrent(ticket)) return;
           if (err instanceof HttpError && err.status === 409) {

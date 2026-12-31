@@ -357,9 +357,18 @@ function BoardContent() {
 
   // The dialog Split raises from a card's peek. Nothing is written until its
   // press; the board reads again and the corner says what was made.
+  const [splits, setSplits] = useState(0);
   const splitting = useSplit(
     reload,
-    useCallback((result) => raiseSplit(splitConfirmation(result)), [raiseSplit]),
+    useCallback(
+      (result) => {
+        raiseSplit(splitConfirmation(result));
+        // The peek under the dialog, if any, reads its card again: a split
+        // made from its own Split button leaves a note the first read missed.
+        setSplits((n) => n + 1);
+      },
+      [raiseSplit],
+    ),
   );
   const { ask: askSplit } = splitting;
 
@@ -1383,6 +1392,7 @@ function BoardContent() {
         onSplit={(key) => askSplit({ key })}
         onDelete={remove}
         onClose={closePeek}
+        reread={splits}
       />
 
       <CloseSubtreeDialog

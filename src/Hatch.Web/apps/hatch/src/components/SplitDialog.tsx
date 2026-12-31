@@ -30,7 +30,7 @@ export function SplitDialog({ split, deferred }: { split: Split; deferred: Reado
   if (!state.open) return <Modal open={false} onClose={split.close} title="" />;
 
   const plan = state.plan;
-  const heading = splitHeading(state.epic ?? state.opened ?? '');
+  const heading = splitHeading(state.epic);
   const why = pressOffSentence(state.off);
   const title = state.title ?? plan?.title ?? '';
 

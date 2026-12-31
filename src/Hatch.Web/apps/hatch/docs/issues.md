@@ -1271,8 +1271,10 @@ everything that will happen is on screen first:
 
 1. **What is it waiting for?** is the question the new epic carries. Where a
    ticket that moves has an open question, its words fill the field and that
-   question is the one used. Change the words and a new question is asked
-   instead.
+   question is the one used - including a ticket that only starts moving on a
+   later tick, not only the ones ticked when the dialog opened. Change the
+   words and a new question is asked instead; typed words, and a question the
+   caller opened the dialog with, are never replaced by one found later.
 2. Two lists. **Moves to a new epic, parked** shows each ticket with why it
    moves: the board's reason where it is stuck itself, or `waits on` the
    ticket whose move takes it along. **Stays, and finishes** shows each with
@@ -1294,7 +1296,10 @@ everything that will happen is on screen first:
 
 **Split and park** makes the split. The page reads again, and a note in the
 corner reads `AER-12 split. AER-40 is parked`, with a link to the new epic.
-**Leave it as it is**, Escape and the cross send nothing.
+**Leave it as it is**, Escape and the cross send nothing, while nothing has
+been pressed. Once **Split and park** is pressed, though, leaving only closes
+the dialog: the split still goes through, the page still reads again and the
+corner still says what was made.
 
 If the board changed since the plan was read, the server refuses the press.
 The dialog says so, reads the plan again in place and keeps what you typed.
