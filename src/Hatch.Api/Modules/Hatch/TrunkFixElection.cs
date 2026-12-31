@@ -13,7 +13,7 @@ public sealed record TrunkFixElected(EfHatchIssue Issue, bool InReview);
 /// else: naming the issue, the comment and the event are the caller's.
 /// </summary>
 /// <remarks>
-/// A candidate is a pre-approved story, bug or task in the winner project that
+/// A candidate is a pre-approved story, bug or task, or a work ticket with no children, in the winner project that
 /// a runner will work anyway: in the review column where the review judge says
 /// a session is coming (a conflict or a failed build), or in a code column,
 /// where its own pull request is the fix once it merges. Review rows come
@@ -40,7 +40,7 @@ public static class TrunkFixElection
         var candidates = await db.Issues.AsNoTracking()
             .Where(i => i.ProjectId == projectId
                 && lanes.Contains(i.StatusId)
-                && (i.Type == "story" || i.Type == "bug" || i.Type == "task")
+                && (i.Type == "story" || i.Type == "bug" || i.Type == "task" || i.Type == "work")
                 && !i.Held
                 && i.AssigneePersonId == null)
             .Include(i => i.Project).ThenInclude(p => p!.Repositories)
@@ -82,5 +82,7 @@ public static class TrunkFixElection
         && tree.EffectiveDangerous(issue.Id).Reason is null
         && tree.EffectiveQuestion(issue.Id) is null
         // A task on its story's one pull request lands on the story's, not its own.
-        && !(issue.Type == "task" && tree.EffectiveOnePr(issue.Id).OnePr);
+        && !(issue.Type == "task" && tree.EffectiveOnePr(issue.Id).OnePr)
+        // A work ticket carries the fix as a story does, only while it has no children.
+        && !(issue.Type == "work" && tree.HasChildren(issue.Id));
 }

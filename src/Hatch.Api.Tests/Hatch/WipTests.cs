@@ -999,6 +999,27 @@ public class WipTests
     }
 
     [Fact]
+    public async Task AnEpicOverAWorkTicketWhoseChildrenAreHumanWorkAndDeferred_IsParked()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        await h.WriteLimitAsync(2, EfHatchWipLimit.Epics);
+        var shelved = new EfHatchStatus { Name = "shelved", SortOrder = 70, IsDeferred = true };
+        h.Db.Statuses.Add(shelved);
+        await h.Db.SaveChangesAsync();
+        var epic = await h.IssueAsync("epic", h.InProgress);
+        var work = await h.IssueAsync("work", h.Backlog, epic);
+        var human = await h.IssueAsync("story", h.Backlog, work);
+        await h.IssueAsync("story", shelved.Id, work);
+        await h.MutateAsync(human, i => i.HumanWork = true);
+
+        var slice = EpicsOf(await h.LoadAsync());
+
+        Assert.Equal(0, slice.Load);
+        Assert.Equal([(epic, Wip.WhyChildren)], slice.ParkedIssues);
+    }
+
+    [Fact]
     public async Task AnEpicWithOneChildThatCanMove_IsNotParked()
     {
         var h = await NewAsync();

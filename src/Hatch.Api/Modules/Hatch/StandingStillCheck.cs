@@ -136,7 +136,8 @@ public sealed class StandingStillCheck(HatchContext db, ReadyWork work, IOptions
         // The claim itself, not the row's kind: an earlier fold can say something else first.
         if (scan.Claims.Claims is { } claims && claims.IsLive(ClaimSnapshot.Of(row.Issue), scan.Claims.Now)) return true;
 
-        return row.BlockedKind == BlockedKinds.Person || row.WaitsOnApprover;
+        // Human work by its flag: a blocked one answers the kind of what it waits on, and is still a person's.
+        return row.BlockedKind == BlockedKinds.Person || row.HumanWork || row.WaitsOnApprover;
     }
 
     protected override async Task<(string Sentence, IReadOnlyList<GooseFindingEvidence> Evidence)> DescribeAsync(

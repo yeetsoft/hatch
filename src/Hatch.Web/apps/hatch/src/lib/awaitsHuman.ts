@@ -10,11 +10,15 @@
  */
 import { isSettled } from './columns';
 import { isHumanWork } from './humanWork';
+import { isReadyHumanWork } from './humanWorkState';
 import type { IssueCard, Status } from '../types';
 
 /**
- * The key of every card that is open, is not itself human work, and has an
- * open human-work card anywhere beneath it.
+ * The key of every card that is open, is not itself human work, and has a
+ * ready human-work card anywhere beneath it.
+ *
+ * Ready is the server's reading (`humanWorkState`): blocked human work waits on
+ * other work and not on a person, so it rings nothing above it.
  *
  * "Open" is the board's own word for it: not in a terminal column and not in a
  * deferred one (`isSettled`). "Human" is the card's effective value, which the
@@ -23,10 +27,10 @@ import type { IssueCard, Status } from '../types';
  * runners are waiting on, so it neither marks its ancestors nor is spared the
  * border itself.
  *
- * A parked human-work card waits on nobody, so it marks nothing and is never
- * returned below. It is still walked through, as a settled card is.
+ * A parked human-work card is never ready, so it marks nothing. It is still
+ * walked through, as a settled card is.
  *
- * The walk goes up from each open human card rather than down from each card,
+ * The walk goes up from each ready human card rather than down from each card,
  * so one pass over the list answers for every card on the board. It climbs
  * *through* a settled or a human ancestor without marking it: an epic above a
  * Done story is still waiting on the human work two levels down.
@@ -46,7 +50,7 @@ export function awaitingHuman(cards: IssueCard[], statuses: Status[]): Set<strin
 
   const awaiting = new Set<string>();
   for (const card of cards) {
-    if (!isHumanWork(card.humanWork) || !open(card) || card.parked) continue;
+    if (!isReadyHumanWork(card)) continue;
 
     // Per climb, and seeded with the card itself: parenting refuses a loop,
     // but one that got in some other way must make this return a wrong answer
@@ -128,8 +132,9 @@ export function humanWorkBeneath(cards: IssueCard[], statuses: Status[], key: st
  * an open human task, and a human story above another human task, still lead
  * somewhere a person has to go, so both are returned here.
  *
- * Open, human and local mean what they mean in `awaitingHuman`: `local` work is
- * never the human work beneath anything. The climb is the same too, up from
+ * Open, human and local mean what they mean in `awaitingHuman`, but ready or
+ * blocked is not asked: any open human work counts. `local` work is never the
+ * human work beneath anything. The climb is the same too, up from
  * each open human card with a per-climb `seen` set, so a parent cycle ends and
  * a parent the board does not hold ends the climb. For any key, membership
  * agrees with `humanWorkBeneath(cards, statuses, key).length > 0`.

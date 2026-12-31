@@ -6668,7 +6668,8 @@ button.hatch-chip {
 .hatch-status-bar .hatch-priority-band,
 .hatch-status-bar .hatch-preapproval-band,
 .hatch-status-bar .hatch-localmodel-band,
-.hatch-status-bar .hatch-titlelevel-band {
+.hatch-status-bar .hatch-titlelevel-band,
+.hatch-status-bar .hatch-category-band {
   order: 1;
 }
 
@@ -15850,6 +15851,15 @@ button.hatch-steer-bar__item[aria-current='true'] {
   color: var(--primary);
 }
 
+/* Blocked human work: hollow and grey, so purple is left to what a person can do
+   now. The line height gives back the border, so the pill is no taller. */
+.hatch-card-humanwork.blocked {
+  background: none;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  line-height: calc(1.6em - 2px);
+}
+
 /* Design, beside Human work and drawn the same way, in --success so the two
    marks do not read as one fact. Present only on a card marked for design. */
 .hatch-card-design {
@@ -16814,6 +16824,176 @@ button.hatch-steer-bar__item[aria-current='true'] {
   }
 
   .hatch-titlelevel-step {
+    max-width: none;
+    width: 100%;
+  }
+}
+
+/* The category pill, on the issue page and in the New issue dialog:
+   `.hatch-titlelevel-pill` in the same shape, with a light for each category -
+   feature green, bug red, none grey - from the success, danger and muted
+   tokens, which hold in both colour schemes. Each category draws a glyph of
+   its own and its word, so the pills tell apart without colour. */
+.hatch-category-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1-5) var(--sp-3);
+  border: 1px solid var(--light, var(--line-strong));
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--light, var(--ink)) 16%, var(--card));
+  color: var(--light-ink, var(--ink));
+  font: inherit;
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hatch-category-pill:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.hatch-category-pill.feature,
+.hatch-category-band.feature,
+.hatch-category-step.feature {
+  --light: var(--success);
+  --light-ink: var(--success-ink);
+}
+
+.hatch-category-pill.none,
+.hatch-category-band.none,
+.hatch-category-step.none {
+  --light: var(--muted);
+  --light-ink: var(--ink);
+}
+
+.hatch-category-pill.bug,
+.hatch-category-band.bug,
+.hatch-category-step.bug {
+  --light: var(--danger);
+  --light-ink: var(--danger-ink);
+}
+
+/* The pill's button chrome and caret - `.hatch-localmodel-pill-press`/`-caret`, renamed. */
+.hatch-category-pill-press {
+  transition:
+    box-shadow var(--transition),
+    opacity var(--transition);
+}
+
+.hatch-category-pill-press:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.hatch-category-pill-press[aria-busy='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.hatch-category-pill-caret {
+  transition: transform var(--transition);
+}
+
+.hatch-category-pill-press[aria-expanded='true'] .hatch-category-pill-caret {
+  transform: rotate(180deg);
+}
+
+/* `.hatch-localmodel-pill-lg`, renamed. */
+.hatch-category-pill-lg {
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--t-section);
+}
+
+.hatch-category-pill-lg .hatch-category-pill-caret {
+  width: 16px;
+  height: 16px;
+}
+
+/* The band under the pill, tinted by the held level's own light. */
+.hatch-category-band {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: color-mix(in srgb, var(--light, var(--line-strong)) 10%, var(--card));
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--light, var(--line-strong));
+  border-radius: var(--r);
+  animation: hatch-peek-status-in var(--transition) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hatch-category-band {
+    animation: none;
+  }
+}
+
+/* One button per level. Each carries its word and a sentence, so a step is
+   wider than a pill: they wrap, and stack to a column at phone width. */
+.hatch-category-steps {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.hatch-category-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-0-5, 2px);
+  max-width: 22rem;
+  padding: var(--sp-1-5) var(--sp-3);
+  border: 1px solid var(--light, var(--line-strong));
+  border-radius: var(--r);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-label);
+  text-align: left;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.hatch-category-step:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--light, var(--line-strong)) 14%, transparent);
+}
+
+.hatch-category-step-word {
+  font-weight: 700;
+  color: var(--light-ink, var(--ink));
+}
+
+.hatch-category-step-says {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* The level this issue already holds. Disabled rather than merely marked -
+   pressing it would write an event saying the level moved from tidy to tidy. */
+.hatch-category-step.here {
+  background: color-mix(in srgb, var(--light, var(--line-strong)) 12%, var(--card));
+  border-width: 2px;
+  cursor: default;
+  opacity: 1;
+}
+
+.hatch-category-step.here .hatch-category-step-says {
+  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .hatch-category-steps {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .hatch-category-step {
     max-width: none;
     width: 100%;
   }
@@ -22495,14 +22675,14 @@ button.hatch-option-picture:hover {
   overflow: hidden;
 }
 
-/* Open human work somewhere beneath this card (lib/awaitsHuman.ts): a strong ring
+/* Ready human work somewhere beneath this card (lib/awaitsHuman.ts): a strong ring
    in the human-work colour, so an epic held up by a person reads so from across the
    board. An outline and not a border, because .asking and :hover own border-colour
    and .expedited an inset box-shadow, and the ring composes with all three. It is
    after the resting transparent ring above, and four classes deep, so it beats it;
    it steps aside for .found and for the browser's own keyboard ring, which both
    have to stay visible. The drag preview and the carried card wear it too: same
-   element, same class. A human card never carries the class - it keeps its wash. */
+   element, same class. A human card never carries the class - ready, it has its wash. */
 .hatch-card.awaits-human:not(.found):not(:focus-visible) {
   outline: 3px solid var(--flow-person);
   outline-offset: 0;
@@ -22656,7 +22836,8 @@ button.hatch-option-picture:hover {
 
 /* A card of a word and what it allows: the text size only, as it keeps its own
    shape and its own width. */
-.hatch-newissue-form .hatch-titlelevel-step {
+.hatch-newissue-form .hatch-titlelevel-step,
+.hatch-newissue-form .hatch-category-step {
   font-size: var(--t-section);
 }
 
@@ -22686,7 +22867,8 @@ button.hatch-option-picture:hover {
   .hatch-newissue-form .hatch-priority-step,
   .hatch-newissue-form .hatch-preapproval-step,
   .hatch-newissue-form .hatch-type-pill-step,
-  .hatch-newissue-form .hatch-titlelevel-step {
+  .hatch-newissue-form .hatch-titlelevel-step,
+  .hatch-newissue-form .hatch-category-step {
     min-height: 44px;
   }
 }

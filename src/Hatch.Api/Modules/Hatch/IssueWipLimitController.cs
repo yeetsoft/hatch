@@ -49,7 +49,7 @@ public class IssueWipLimitController(
         var issue = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
-        if (!IssueTypeKinds.RunsChildren(issue.Type))
+        if (!IssueTypeKinds.RunsChildren(issue.Type, hasChildren: false))
             return BadRequest($"only an epic, a reflection or an ambition takes a limit on its children at once - {key} is a {issue.Type}");
 
         if (request.Limit is null)

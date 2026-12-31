@@ -2324,6 +2324,49 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task AWorkTicketWithOpenChildren_NamesTheCountInItsOwnWords()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var work = await h.FileAsync("work", "the work", h.InProgress);
+        await h.FileAsync("story", "shelved", h.Shelved, parentId: work.Id);
+        await h.FileAsync("story", "not started one", h.Todo, parentId: work.Id);
+        await h.FileAsync("story", "not started two", h.Todo, parentId: work.Id);
+        await h.FileAsync("story", "shipped", h.Done, parentId: work.Id);
+
+        const string sentence = "2 of its 3 children are not done - a work ticket is verified once its children are";
+        Assert.Equal(sentence, Value(await h.Work.GetWork(Key(work), null, default)).Blocked);
+
+        var row = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(work));
+        Assert.Equal(sentence, row.Blocked);
+        Assert.Equal(BlockedKinds.Family, row.BlockedKind);
+    }
+
+    [Fact]
+    public async Task AWorkTicketWithOneOpenChildOnly_ReadsItsOnlyChild()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var work = await h.FileAsync("work", "the work", h.InProgress);
+        await h.FileAsync("story", "not started", h.Todo, parentId: work.Id);
+
+        Assert.Equal(
+            "its only child is not done - a work ticket is verified once its children are",
+            Value(await h.Work.GetWork(Key(work), null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task AWorkTicketWithOnlyADeferredChild_IsClear()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var work = await h.FileAsync("work", "the work", h.InProgress);
+        await h.FileAsync("story", "shelved, not closed", h.Shelved, parentId: work.Id);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(work), null, default)).Blocked);
+    }
+
+    [Fact]
     public async Task AnEpicWithNoChildren_IsFolded()
     {
         var h = await NewAsync();
@@ -7313,6 +7356,112 @@ public class WorkControllerTests
         Assert.Equal("human work - a person does this one, and no runner picks it up", entry.Blocked);
         Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
         Assert.False(entry.Hop);
+    }
+
+    // ---- HA-4185: human work that cannot start says what it waits on ----
+
+    [Fact]
+    public async Task ABlockedHumanIssue_SaysWhatItWaitsOn_AndIsStillNeverOffered()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review, rank: 512);
+        var human = await h.FileAsync("story", "a person does this one", h.Todo, rank: 1024);
+        var next = await h.FileAsync("story", "unrelated", h.Todo, rank: 2048);
+        await h.HumanWorkAsync(human, true);
+        await h.DependsAsync(human, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(human));
+        Assert.Equal($"human work, {Key(blocker)} is not done, and this cannot be implemented until it is", entry.Blocked);
+        Assert.Equal(BlockedKinds.Dependency, entry.BlockedKind);
+
+        // The blocker is clear on its own account, and the pass never offers the human one.
+        Assert.Equal(Key(next), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task ABlockedHumanIssue_InAnyColumn_SaysWhatItWaitsOn()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review);
+        var human = await h.FileAsync("story", "already started", h.InProgress);
+        await h.HumanWorkAsync(human, true);
+        await h.DependsAsync(human, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(human));
+        Assert.Equal($"human work, {Key(blocker)} is not done, and this cannot be implemented until it is", entry.Blocked);
+        Assert.Equal(BlockedKinds.Dependency, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task AHumanIssueWithADateAhead_SaysWhenItIsWorkable_AndTheDateBeatsADependency()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review);
+        var human = await h.FileAsync("story", "not yet", h.Todo, readyAt: Now.AddDays(3));
+        await h.HumanWorkAsync(human, true);
+        await h.DependsAsync(human, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(human));
+        Assert.Equal($"human work, not workable until {IssueMoment.Format(human.ReadyAt, human.ReadyAtHasTime)}", entry.Blocked);
+        Assert.Equal(BlockedKinds.Other, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task APausedHumanIssue_IsFoldedByThePause_AheadOfWhatItWaitsOn()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review);
+        var human = await h.FileAsync("story", "set aside", h.Todo);
+        await h.HumanWorkAsync(human, true);
+        await h.DependsAsync(human, blocker);
+        await h.PauseAsync(human);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(human));
+        Assert.Equal("paused - a person set it aside, and nothing picks it up until they set it back", entry.Blocked);
+    }
+
+    [Fact]
+    public async Task AHumanIssue_WhoseBlockerIsDone_IsReadyAndKeepsItsKind()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "shipped", h.Done);
+        var human = await h.FileAsync("story", "a person does this one", h.Todo);
+        await h.HumanWorkAsync(human, true);
+        await h.DependsAsync(human, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(human));
+        Assert.Equal("human work - a person does this one, and no runner picks it up", entry.Blocked);
+        Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task ALocalIssue_WithAnUnmetDependency_KeepsTheLocalSentence()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review);
+        var local = await h.FileAsync("story", "worked on a laptop", h.Todo);
+        await h.HumanWorkAsync(local, true, local: true);
+        await h.DependsAsync(local, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(local));
+        Assert.Equal("worked locally - somebody is working this outside the runners, and no runner picks it up", entry.Blocked);
+        Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task AStoryUnderAHumanEpic_WaitingOnATicket_NamesWhatItWaitsOn()
+    {
+        var h = await NewAsync();
+        var blocker = await h.FileAsync("story", "the blocker", h.Review);
+        var epic = await h.FileAsync("epic", "a person works this epic", h.Todo);
+        await h.HumanWorkAsync(epic, true);
+        var story = await h.FileAsync("story", "inherits the override", h.InProgress, parentId: epic.Id);
+        await h.DependsAsync(epic, blocker);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(story));
+        Assert.StartsWith("human work, ", entry.Blocked);
+        Assert.Contains(Key(blocker), entry.Blocked);
+        Assert.Equal(BlockedKinds.Dependency, entry.BlockedKind);
     }
 
     private const string LocalSentence = "worked locally - somebody is working this outside the runners, and no runner picks it up";
@@ -22766,6 +22915,32 @@ public class WorkControllerTests
         Assert.Equal(issue.Id, (await ElectAsync())!.Issue.Id);
 
         await h.SetProjectLevelAsync(ProjectPriorities.Paused);
+        Assert.Null(await ElectAsync());
+    }
+
+    [Fact]
+    public async Task ChildlessWorkTicket_IsElectedOnlyWhileItHasNoChildren_TheTrunkFixElection()
+    {
+        var h = await NewAsync();
+        var work = await h.FileAsync("work", "a work ticket", h.InProgress);
+        await h.PreApprovedAsync(work);
+
+        Task<TrunkFixElected?> ElectAsync() =>
+            TrunkFixElection.ElectAsync(h.Db, h.Actors, h.ProjectId, h.Time.GetUtcNow(), default);
+
+        Assert.Equal(work.Id, (await ElectAsync())!.Issue.Id);
+
+        // In review it is elected under the story's judge rule: a conflict means a session is coming.
+        work.StatusId = h.Review;
+        await h.VerdictAsync(work, MergeVerdicts.Conflicted);
+        var inReview = await ElectAsync();
+        Assert.Equal(work.Id, inReview!.Issue.Id);
+        Assert.True(inReview.InReview);
+
+        // A child outside the code and review columns, since it inherits the pre-approval.
+        work.StatusId = h.InProgress;
+        await h.Db.SaveChangesAsync();
+        await h.FileAsync("task", "a child", h.Todo, parentId: work.Id);
         Assert.Null(await ElectAsync());
     }
 

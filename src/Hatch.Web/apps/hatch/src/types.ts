@@ -477,6 +477,10 @@ export type LocalModel = 'none' | 'prefer' | 'require';
 /** How far a session may change an issue's title - see TitleLevels. Never inherited. */
 export type TitleLevel = 'rewrite' | 'tidy' | 'locked';
 
+/** What a ticket is, whatever its type: a new feature, a bug fix, or neither
+    said - see Categories in Dtos.cs. Its own, never inherited. */
+export type Category = 'feature' | 'bug' | 'none';
+
 /** Who works an issue: `human` is a person's own, `local` is somebody working
     it outside the runners, `agent` is the loop's, and `inherit` takes the
     nearest ancestor's own value, or `agent` with nothing set. Human and local
@@ -499,6 +503,8 @@ export interface IssueCard {
   /** Questions on this issue nobody has answered. Non-zero means it is waiting
       on a person, and the board says so - see IssueCardDto.OpenQuestions. */
   openQuestions: number;
+  /** The ticket's own category - see IssueCardDto.Category. Absent reads as none. */
+  category?: Category;
   /** When it entered the column it is in now, or absent. The server reads it off
       the issue's own events. */
   enteredColumnAt?: string;
@@ -1183,6 +1189,9 @@ export interface Issue {
       Its own, never inherited. Absent from a board that sends none, which reads
       as tidy. */
   titleLevel?: TitleLevel;
+  /** The ticket's own category - see IssueDto.Category. Absent from a board
+      that sends none, which reads as none. */
+  category?: Category;
   /** True while the title is one the board composed itself and nobody has
       retitled since, so a session may still replace it - see
       IssueDto.TitleStandIn. */
@@ -1873,6 +1882,7 @@ export type IssueEventKind =
   | 'design_changed'
   | 'local_model_changed'
   | 'title_level_changed'
+  | 'category_changed'
   | 'texts_split'
   | 'texts_put_back'
   | 'question_level_changed'
@@ -2509,6 +2519,9 @@ export interface IssueCreateRequest {
   /** Left out for Tidy, the dialog's starting level - the server refuses the
       field's raw presence from a key even as `tidy` (see CreateLevelRefusal). */
   titleLevel?: TitleLevel | null;
+  /** Left out until the category is pressed, so the server's own rule decides:
+      Bug for a bug, else the parent's, else None. */
+  category?: Category | null;
   /** The column the issue starts in. Left out for the leftmost, the dialog's
       starting step, which is where the server files an issue that names none. */
   statusId?: number | null;
@@ -2542,6 +2555,9 @@ export interface IssuePatchRequest {
   pullRequestUrl?: string | null;
   projectId?: number | null;
   moveDescendants?: boolean | null;
+  /** `feature`, `bug` or `none`; anything else is refused. Setting the one it
+      holds writes nothing. A key may send it. */
+  category?: Category | null;
   /** `true` to move into a full WIP section anyway - a person's call, and a
       key sending it is refused with `403`, whatever the load. */
   wipOverride?: boolean;
@@ -3060,6 +3076,8 @@ export interface IssueBulkEditRequest {
   priority?: PriorityOwn | null;
   preApproval?: PreApprovalOwn | null;
   humanWork?: HumanWork | null;
+  /** `feature`, `bug` or `none`. A key may send it. */
+  category?: Category | null;
 }
 
 export interface IssueBulkFailure {
