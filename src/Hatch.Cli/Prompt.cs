@@ -1715,8 +1715,9 @@ public static class Prompt
         ..(isCheck ? Array.Empty<string>() : new[]
         {
             "Never ask whether to wait for another ticket: use `hatch depends`. Where part",
-            "of the work needs a key, site or device this runner lacks, land the rest and",
-            "file that part as a task, unless it is the point.",
+            "of the work needs a key, site, file or device this runner lacks, land the rest",
+            "and file that part as a task, human work if only a person can do it, even where",
+            "the Specification says to ask, unless it is the point.",
         }),
         "",
     ];
