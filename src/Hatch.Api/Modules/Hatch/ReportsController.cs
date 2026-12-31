@@ -199,6 +199,7 @@ public class ReportsController(
                     Category: Categories.Name(i.Category),
                     ParentBeyondScope: disclosed.ParentBeyondScope,
                     ChildBeyondScope: disclosed.ChildBeyondScope,
+                    HasChildren: priorities.HasChildren(i.Id),
                     FromBeyondScope: disclosed.FromBeyondScope);
             }
         }
@@ -1298,6 +1299,7 @@ public class ReportsController(
                 Category: Categories.Name(i.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
+                HasChildren: priorities.HasChildren(i.Id),
                 FromBeyondScope: disclosed.FromBeyondScope);
         }
 

@@ -317,6 +317,9 @@ The first pass sets `HATCH_TEST_TRACE=off`, so it records no trace. Up to three 
 that fail are run once more, with a trace. One that then passes leaves the check green
 and a warning on the run, "Passed on the second try". Its first line is the case; the rest is the error of its
 first try. That case has a fault of timing, and is worth a bug.
+`make test-times` rebuilds `src/Hatch.Api.Tests/test-times.json`, each test class's
+time and case count, from the newest green push run of CI, or from `RUN=<id>`.
+Nobody edits that file by hand.
 `make browsers` is for a developer's machine only.
 
 ## When the test host stalls

@@ -55,6 +55,36 @@ public class WipTests
         Assert.Equal(1, epics.Load);
     }
 
+    [Theory]
+    [InlineData(true, 0, 1)]
+    [InlineData(false, 1, 0)]
+    public async Task AWorkTicketInTheSection_CountsByItsShape(bool hasChildren, int stories, int epics)
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        await h.WriteLimitAsync(2, EfHatchWipLimit.Epics);
+        var work = await h.IssueAsync("work", h.InProgress);
+        if (hasChildren) await h.IssueAsync("task", h.ToDo, work);
+
+        var wip = (await h.BoardAsync()).Wip;
+
+        Assert.Equal(stories, wip!.Slices.Single(s => s.Types.SequenceEqual(new[] { "story", "bug" })).Load);
+        Assert.Equal(epics, wip.Slices.Single(s => s.Types.SequenceEqual(new[] { "epic" })).Load);
+    }
+
+    [Fact]
+    public async Task TheBoardsCard_SaysWhetherATicketHasChildren()
+    {
+        var h = await NewAsync();
+        var parent = await h.IssueAsync("work", h.InProgress);
+        await h.IssueAsync("work", h.ToDo, parent);
+
+        var cards = (await h.BoardAsync()).Issues;
+
+        Assert.True(cards.Single(c => c.StatusId == h.InProgress).HasChildren);
+        Assert.False(cards.Single(c => c.StatusId == h.ToDo).HasChildren);
+    }
+
     [Fact]
     public async Task APausedStoryInTheSection_FreesItsSlot()
     {
@@ -179,7 +209,7 @@ public class WipTests
         var taskInSection = await h.IssueAsync("task", h.InReview);
 
         var section = await h.LoadAsync();
-        var slice = section!.SliceFor("story")!;
+        var slice = section!.SliceFor(0, "story")!;
 
         Assert.True(slice.Counted(await h.EntityAsync(inSection)));
         Assert.True(slice.Counted(await h.EntityAsync(claimedInToDo)));
@@ -198,7 +228,35 @@ public class WipTests
 
         var section = await h.LoadAsync();
 
-        Assert.Equal(1, section!.SliceFor("story")!.Load);
+        Assert.Equal(1, section!.SliceFor(0, "story")!.Load);
+    }
+
+    [Fact]
+    public async Task AStoryAndItsChildlessWorkTicketBothInTheSection_CountAsOneLine()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var story = await h.IssueAsync("story", h.InProgress);
+        await h.IssueAsync("work", h.InReview, story);
+
+        var section = await h.LoadAsync();
+
+        Assert.Equal(1, section!.SliceFor(0, "story")!.Load);
+    }
+
+    [Fact]
+    public async Task AWorkTicketAndItsWorkChildBothWithChildren_CostTheEpicSliceOneSlot()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var parent = await h.IssueAsync("work", h.InProgress);
+        var child = await h.IssueAsync("work", h.InReview, parent);
+        await h.IssueAsync("task", h.ToDo, child);
+
+        var section = await h.LoadAsync();
+
+        Assert.Equal(1, section!.SliceFor(0, "epic")!.Load);
+        Assert.Equal(0, section.SliceFor(0, "story")!.Load);
     }
 
     [Fact]
@@ -212,7 +270,7 @@ public class WipTests
 
         var section = await h.LoadAsync();
 
-        Assert.Equal(1, section!.SliceFor("story")!.Load);
+        Assert.Equal(1, section!.SliceFor(0, "story")!.Load);
     }
 
     [Fact]
@@ -225,7 +283,7 @@ public class WipTests
 
         var section = await h.LoadAsync();
 
-        Assert.Equal(2, section!.SliceFor("story")!.Load);
+        Assert.Equal(2, section!.SliceFor(0, "story")!.Load);
     }
 
     [Fact]
@@ -237,7 +295,7 @@ public class WipTests
         var bug = await h.BugAsync(h.ToDo, story);
 
         var section = await h.LoadAsync();
-        var slice = section!.SliceFor("bug")!;
+        var slice = section!.SliceFor(0, "bug")!;
 
         Assert.True(slice.Counted(await h.EntityAsync(bug)));
     }
@@ -253,7 +311,7 @@ public class WipTests
 
         var section = await h.LoadAsync();
 
-        Assert.Equal(0, section!.SliceFor("story")!.ClaimedInbound);
+        Assert.Equal(0, section!.SliceFor(0, "story")!.ClaimedInbound);
     }
 
     [Fact]
@@ -268,7 +326,7 @@ public class WipTests
 
         var section = await h.LoadAsync();
 
-        Assert.Equal(1, section!.SliceFor("story")!.ClaimedInbound);
+        Assert.Equal(1, section!.SliceFor(0, "story")!.ClaimedInbound);
     }
 
     [Fact]
@@ -279,7 +337,23 @@ public class WipTests
 
         var section = await h.LoadAsync();
 
-        Assert.Null(section!.SliceFor("task"));
+        Assert.Null(section!.SliceFor(0, "task"));
+    }
+
+    [Fact]
+    public async Task SliceForAWorkTicket_IsChosenByItsShape()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var parent = await h.IssueAsync("work", h.ToDo);
+        var child = await h.IssueAsync("work", h.ToDo, parent);
+
+        var section = await h.LoadAsync();
+
+        Assert.Equal(["epic"], section!.SliceFor(parent, "work")!.Types);
+        Assert.Equal(["story", "bug"], section.SliceFor(child, "work")!.Types);
+        // A ticket being filed is in no tree yet, so it has no children.
+        Assert.Equal(["story", "bug"], section.SliceFor(0, "work")!.Types);
     }
 
     [Fact]

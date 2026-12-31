@@ -4,7 +4,9 @@
 
 import type { IssueType, Wip, WipSlice } from '../../types';
 import { keepsRunnersOff } from '../../lib/humanWork';
+import { runsAs } from '../../lib/wip';
 import { wipSection } from '../sample/project';
+import { hasChildren } from './cards';
 import type { DemoState } from './state';
 
 const HUMAN_WORK = 'it is human work';
@@ -12,7 +14,7 @@ const HUMAN_WORK = 'it is human work';
 export function wipOf(state: DemoState): Wip {
   const inWipColumn = new Set(state.statuses.filter((status) => status.isWip).map((status) => status.id));
   const slice = (types: IssueType[]): WipSlice => {
-    const of = state.issues.filter((issue) => types.includes(issue.type));
+    const of = state.issues.filter((issue) => types.includes(runsAs(issue.type, hasChildren(state, issue))));
     const parkedIssues = of
       .filter((issue) => keepsRunnersOff(issue.humanWork))
       .map((issue) => ({ key: issue.key, title: issue.title, why: HUMAN_WORK }));
