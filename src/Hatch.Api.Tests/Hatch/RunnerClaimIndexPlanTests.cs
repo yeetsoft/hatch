@@ -18,7 +18,7 @@ public class RunnerClaimIndexPlanTests
     private static Runners NewRunners() => new(
         Options.Create(new HatchOptions()), Options.Create(new global::Hatch.Api.Services.Auth.AuthOptions { Enabled = false }), new StubHatchRevision());
 
-    /// <summary>Thousands of unclaimed issues and a few claims, then <c>VACUUM (ANALYZE)</c>.</summary>
+    /// <summary>Thousands of unclaimed issues and a few claims, then settles the database's statistics.</summary>
     private static async Task<string> SeedAsync()
     {
         var connectionString = await HatchDatabase.PrepareAsync();
@@ -45,10 +45,7 @@ public class RunnerClaimIndexPlanTests
         }));
         await db.SaveChangesAsync();
 
-        await db.Database.OpenConnectionAsync();
-        await using var vacuum = db.Database.GetDbConnection().CreateCommand();
-        vacuum.CommandText = "VACUUM (ANALYZE)";
-        await vacuum.ExecuteNonQueryAsync();
+        await SettledStatistics.SettleAsync(db);
 
         return connectionString;
     }

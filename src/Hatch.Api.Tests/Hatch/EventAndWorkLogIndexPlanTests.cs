@@ -23,7 +23,7 @@ public class EventAndWorkLogIndexPlanTests
 
     /// <summary>
     /// A board with thousands of rows that match none of the reads and a few
-    /// that match each, then <c>VACUUM (ANALYZE)</c>, so the planner has the
+    /// that match each, then settles its statistics, so the planner has the
     /// statistics it would have on a real one.
     /// </summary>
     private static async Task<Seeded> SeedAsync()
@@ -82,10 +82,7 @@ public class EventAndWorkLogIndexPlanTests
 
         await db.SaveChangesAsync();
 
-        await db.Database.OpenConnectionAsync();
-        await using var vacuum = db.Database.GetDbConnection().CreateCommand();
-        vacuum.CommandText = "VACUUM (ANALYZE)";
-        await vacuum.ExecuteNonQueryAsync();
+        await SettledStatistics.SettleAsync(db);
 
         return new Seeded(connectionString, doing, issues[0].Id);
     }

@@ -19,6 +19,22 @@ public class GooseActionsTests
     private static readonly DateTimeOffset Now = new(2026, 12, 16, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task AQuestionSetAside_IsListedOnceWhereItIsAskedNow()
+    {
+        var h = Open();
+        var project = await h.ProjectAsync("AER");
+        var from = await h.IssueAsync(project, 7, "Stuck ticket");
+        var to = await h.IssueAsync(project, 8, "The parked half");
+        var asked = h.Question(from, Now.AddHours(-1), "- runner-a: no tool");
+        await h.Db.SaveChangesAsync();
+        await QuestionSetAsideTests.SetAsideAsync(h.Db, asked.Id, to.Id);
+
+        var action = Assert.Single(await h.ListAsync());
+
+        Assert.Equal(("AER-8", "open"), (action.IssueKey, action.State));
+    }
+
+    [Fact]
     public async Task AStandingPause_AnEndedOne_AndAnOpenQuestion_AreAllAnswered_WithTheirShape()
     {
         var h = Open();

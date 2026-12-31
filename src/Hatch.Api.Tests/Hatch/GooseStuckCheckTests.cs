@@ -109,6 +109,21 @@ public class GooseStuckCheckTests
     }
 
     [Fact]
+    public async Task AQuestionSetAside_IsOfferedOnNoTicketsMessage()
+    {
+        var h = new Harness();
+        var (issue, question) = await h.SeedStuckQuestionAsync();
+        question.Options = Questions.WriteOptions([new("a"), new("b")]);
+        await h.Db.SaveChangesAsync();
+        var closed = await h.SeedAsync("task", h.Done);
+        Assert.Contains(issue.Id, (await h.NewTicketMessages(h.NewReadyWork()).ReadAsync(default)).Questions.Keys);
+
+        await QuestionSetAsideTests.SetAsideAsync(h.Db, question.Id, closed.Id);
+
+        Assert.DoesNotContain(issue.Id, (await h.NewTicketMessages(h.NewReadyWork()).ReadAsync(default)).Questions.Keys);
+    }
+
+    [Fact]
     public async Task AReasonChange_KeepsTheClock()
     {
         var h = new Harness(stallResumeMinutes: 0);
@@ -426,7 +441,9 @@ public class GooseStuckCheckTests
                 Db, new Waiting(Db, actors, Time, dispatch, attention, new StuckList(Db, work, Time), caller, keys), Links);
         }
 
-        public StuckList NewStuckList() => new(Db, new ReadyWork(dispatch, Db, runners, claims, Time), Time);
+        public StuckList NewStuckList() => new(Db, NewReadyWork(), Time);
+
+        public ReadyWork NewReadyWork() => new(dispatch, Db, runners, claims, Time);
 
         /// <summary>The stuck list over another context on the same store, as a room's flow report reads it in a scope of its own.</summary>
         public StuckList NewStuckList(HatchContext db) => new(db, new ReadyWork(new Dispatch(db, actors, claims, Time), db, runners, claims, Time), Time);

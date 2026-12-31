@@ -1360,6 +1360,15 @@ export interface Comment {
       the board wrote in its own voice, and on one written before the column
       existed. */
   authorKind: AssigneeKind | null;
+  /** On a question set aside and asked again elsewhere: where it is asked now.
+      Null on everything else. Mirrors AskedAgainDto. */
+  askedAgain?: AskedAgain | null;
+}
+
+/** Where a question that was set aside is asked now. `key` is null where the
+    reader may not see that ticket. */
+export interface AskedAgain {
+  key: string | null;
 }
 
 /** How far work may go on an issue before one of its questions is answered:
@@ -1367,8 +1376,8 @@ export interface Comment {
     merges. Strictest first. */
 export type QuestionLevel = "hold" | "build" | "merge";
 
-/** A question with whatever has been said back to it. Empty `answers` is what
-    "open" means - there is no second flag saying so. See QuestionDto. */
+/** A question with whatever has been said back to it. It is open where
+    `answers` is empty and it was not asked again elsewhere. See QuestionDto. */
 export interface Question {
   id: number;
   issueKey: string;
@@ -1404,6 +1413,8 @@ export interface Question {
   /** How long the question's issue was paused since it was asked, which a wait
       leaves out. Sent by the Ballot alone; absent elsewhere. */
   parkedSeconds?: number;
+  /** Set only on a question that was set aside: where it is asked now. */
+  askedAgain?: AskedAgain | null;
 }
 
 /** The forecast of a question's clock. Mirrors QuestionSettleDto. */

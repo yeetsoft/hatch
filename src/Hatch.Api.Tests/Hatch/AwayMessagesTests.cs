@@ -111,6 +111,20 @@ public class AwayMessagesTests
     }
 
     [Fact]
+    public async Task AQuestionSetAside_IsSentToNobody()
+    {
+        var w = await World.NewAsync();
+        var (_, question) = await w.AskAsync(Recommended);
+        // Asked again on a closed ticket, so the copy waits on nobody either.
+        var closed = await w.H.SeedAsync("task", w.H.Done);
+        await QuestionSetAsideTests.SetAsideAsync(w.H.Db, question.Id, closed.Id);
+
+        await w.JobAsync();
+
+        Assert.Empty(await w.DirectAsync());
+    }
+
+    [Fact]
     public async Task AQuestionMovedToAnotherLevel_HasItsMessageEdited()
     {
         var w = await World.NewAsync();

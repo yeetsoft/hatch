@@ -105,6 +105,42 @@ public class AwayReturnMessagesTests
     }
 
     [Fact]
+    public async Task ADecisionSetAsideWhileAway_IsNotListed()
+    {
+        var w = await World.NewAsync();
+        var (issue, decided) = await w.SeedDecidedAsync();
+        var waits = await w.SeedStillWaitingAsync();
+        await QuestionSetAsideTests.SetAsideAsync(w.H.Db, decided.Id, waits.Id);
+
+        await w.JobAsync();
+
+        var content = ChatMessageContent.Read(Assert.Single(await w.DirectAsync()).Content)!;
+        Assert.DoesNotContain("Decided without you", string.Concat(content.Rich!.SelectMany(l => l).Select(s => s.Text)));
+        Assert.Empty(content.Actions ?? []);
+    }
+
+    [Fact]
+    public async Task ADecisionSetAsideBeforeKeepAll_IsNotKept()
+    {
+        var w = await World.NewAsync();
+        var (_, decided) = await w.SeedDecidedAsync();
+        var waits = await w.SeedStillWaitingAsync();
+        await w.JobAsync();
+        await QuestionSetAsideTests.SetAsideAsync(w.H.Db, decided.Id, waits.Id);
+
+        var row = await w.H.Db.ChatMessages.SingleAsync(m => m.Kind == Direct);
+        row.ExternalId = "1700000000.000302";
+        row.SentRevision = row.Revision;
+        await w.H.Db.SaveChangesAsync();
+        var content = ChatMessageContent.Read(row.Content)!;
+
+        await w.PressAsync(new ChatPress("U1", "D-U1", row.ExternalId, content.Actions![0].Id, null, "https://hooks.example/reply"));
+
+        Assert.False(await w.H.Db.Comments.AnyAsync(c => c.Kind == EfHatchComment.Answer));
+        Assert.Null((await w.H.Db.AwayReturnDecisions.AsNoTracking().SingleAsync()).KeptAt);
+    }
+
+    [Fact]
     public async Task NothingHappenedWhileAway_NoMessage_AndReturnToldAtIsStamped()
     {
         var w = await World.NewAsync();

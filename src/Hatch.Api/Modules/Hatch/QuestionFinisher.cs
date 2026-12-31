@@ -42,7 +42,8 @@ public sealed class QuestionFinisher(
 
         // Not a look back: those have an answer already, and the work went ahead on them.
         var asked = await (await Questions.WaitingAsync(db, ct, issueIds: [id]))
-            .Where(c => c.Options != null && !db.Comments.Any(a => a.AnswersId == c.Id))
+            .Where(c => c.Options != null)
+            .StillOpen(db.Comments)
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
             .Select(c => new { c.Id, c.Body, c.Options })
             .ToListAsync(ct);
@@ -104,6 +105,9 @@ public sealed class QuestionFinisher(
             case PressCase.AlreadyAnswered:
                 return new WaitingFinish.Cleared(
                     $"Already answered on {key}. {QuestionChatContent.AnswerLine(outcome.AnsweredBy, outcome.AnswerBody ?? "", outcome.LookBack)}");
+
+            case PressCase.AskedAgain:
+                return new WaitingFinish.Cleared($"{QuestionAskedAgain.Sentence(outcome.AskedAgainKey)}.");
 
             case PressCase.WorkWentAhead:
                 return new WaitingFinish.Cleared($"The work already went ahead on {key}. Open the Ballot to keep that decision or overturn it.");

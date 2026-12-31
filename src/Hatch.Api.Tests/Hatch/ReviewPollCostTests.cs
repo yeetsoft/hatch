@@ -455,7 +455,7 @@ public class ReviewPollCostTests
         await db.SaveChangesAsync();
 
         // Statistics for the planner, so the plan is the same every run.
-        await db.Database.ExecuteSqlRawAsync("VACUUM (ANALYZE)");
+        await SettledStatistics.SettleAsync(db);
 
         return connectionString;
 
