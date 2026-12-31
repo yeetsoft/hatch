@@ -27,4 +27,36 @@ public class ConnectionTimerTests
         Assert.Equal(0, one.Waiting);
         Assert.Equal(0, other.Waiting);
     }
+
+    [Fact]
+    public void AnOpenInsideATally_IsCountedForThatRoute_AndAnOpenOutsideOneInWaitingAlone()
+    {
+        var timer = new ConnectionTimer();
+        var end = new ConnectionEndEventData(
+            null!, null!, null!, null, Guid.NewGuid(), false, DateTimeOffset.UtcNow, TimeSpan.Zero);
+
+        using (ScanTally.Begin("api/x"))
+        {
+            timer.ConnectionOpening(null!, null!, default);
+
+            Assert.Equal(1, timer.Waiting);
+            Assert.Equal(1, timer.WaitingFor("api/x"));
+            Assert.Equal(0, timer.WaitingFor("api/y"));
+
+            timer.ConnectionOpened(null!, end);
+
+            Assert.Equal(0, timer.Waiting);
+            Assert.Equal(0, timer.WaitingFor("api/x"));
+        }
+
+        timer.ConnectionOpening(null!, null!, default);
+
+        Assert.Equal(1, timer.Waiting);
+        Assert.Equal(0, timer.WaitingFor("api/x"));
+        Assert.Equal(0, timer.WaitingFor("api/y"));
+
+        timer.ConnectionOpened(null!, end);
+
+        Assert.Equal(0, timer.Waiting);
+    }
 }
