@@ -67,6 +67,7 @@ import { ClearClaimDialog } from '../components/ClearClaimDialog';
 import { Choice } from '../components/Choice';
 import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
+import { SplitDialog } from '../components/SplitDialog';
 import { PullInDialog } from '../components/PullInDialog';
 import { linkWords, peckTodoHref } from '../lib/linkedTodos';
 import { pitchPath } from '../lib/pitches';
@@ -170,6 +171,9 @@ import { newestFirst } from '../lib/thread';
 import { moneyPhrase } from '../lib/workLog';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useRemand } from '../lib/useRemand';
+import { useSplit } from '../lib/useSplit';
+import { deferredNames, splitConfirmation } from '../lib/split';
+import { useIssueConfirmations } from '../lib/useIssueConfirmations';
 import { remandOffer } from '../lib/remand';
 import { usePullIn } from '../lib/usePullIn';
 import { usePeck } from '../lib/usePeck';
@@ -776,7 +780,7 @@ export function IssuePage() {
           queued.current = false;
           const withAmbition = refreshAmbition.current;
           refreshAmbition.current = false;
-          const [loadedComments, loadedEvents, loadedHeld, loadedDreams, loadedRemanded, loadedSubtree, loadedRollup, loadedNext, loadedLog, loadedAnswered, loadedRow, loadedForecast] =
+          const [loadedComments, loadedEvents, loadedHeld, loadedDreams, loadedRemanded, loadedSubtree, loadedRollup, loadedNext, loadedLog, loadedAnswered, loadedRow, loadedForecast, loadedStuck] =
             await Promise.allSettled([
               getComments(key),
               eventsAskedFor.current === key ? getEvents(key) : Promise.reject(new Error('not read')),
@@ -790,8 +794,13 @@ export function IssuePage() {
               getIssueQuestions(key, false),
               withAmbition ? getAmbitionRow(key) : Promise.reject(new Error('not read')),
               withAmbition ? getAmbitionProgress(key) : Promise.reject(new Error('not read')),
+              getIssue(key),
             ]);
           if (liveKey.current !== key) return;
+          if (loadedStuck.status === 'fulfilled') {
+            const stuck = loadedStuck.value.stuck ?? null;
+            setIssue((held) => (held?.key === key && held.stuck !== stuck ? { ...held, stuck } : held));
+          }
           if (loadedComments.status === 'fulfilled') setComments(loadedComments.value);
           if (loadedEvents.status === 'fulfilled') applyEventsPage(loadedEvents.value);
           if (heldHere && loadedHeld.status === 'fulfilled') setHeldEvents(loadedHeld.value);
@@ -836,7 +845,9 @@ export function IssuePage() {
      good save also ends an old refusal, which `load` does the same way. */
   const drawSaved = useCallback(
     (saved: Issue) => {
-      setIssue(saved);
+      /* A write's answer carries no `stuck`, which only the single read says:
+         keep the one held for this issue, and `refreshAround` reads it again. */
+      setIssue((held) => (saved.stuck === undefined && held?.key === saved.key ? { ...saved, stuck: held.stuck } : saved));
       setError(null);
       /* An issue retyped into an ambition has not had the reads one draws from. */
       if (saved.type === 'ambition' && ambitionReadFor.current !== key) void readAmbition(key);
@@ -1392,6 +1403,14 @@ export function IssuePage() {
   // so the page shows where the dream went; there is no chicklet to raise here.
   const remanding = useRemand(load);
 
+  // The dialog Split raises, on an epic or a ticket the board calls stuck under
+  // one. The page reads again once it is made, and the corner says so.
+  const { split: raiseSplit } = useIssueConfirmations();
+  const splitting = useSplit(
+    load,
+    useCallback((result) => raiseSplit(splitConfirmation(result)), [raiseSplit]),
+  );
+
   // The dialog "Pull in" raises, making a todo from this issue. Declared
   // with the other hooks for the same reason remanding is.
   const pullIn = usePullIn();
@@ -1705,6 +1724,7 @@ export function IssuePage() {
         onRemand={(statusId) => {
           if (subtree !== null) remanding.ask(remandOffer(subtreeBoard(cardFromIssue(issue, 0), subtree, statuses), key, statusId));
         }}
+        onSplit={() => splitting.ask({ key })}
         blocked={(status) =>
           subtree !== null ? moveBlocked(status, project, issue) : 'What is under this issue is still loading.'
         }
@@ -2158,6 +2178,8 @@ export function IssuePage() {
         onConfirm={remanding.confirm}
         onClose={remanding.close}
       />
+
+      <SplitDialog split={splitting} deferred={deferredNames(statuses)} />
 
       <PullInDialog issueKey={issue.key} pullIn={pullIn} />
 

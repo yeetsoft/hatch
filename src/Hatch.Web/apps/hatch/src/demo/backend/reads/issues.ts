@@ -4,6 +4,7 @@ import type { Capability, Dream, Issue, IssueEvent, ServedCapability, WorkLog, W
 import { cardsOf, openQuestionsOf, parkedOf } from '../cards';
 import { countOf, holds, isUnder, numbersOf } from '../filters';
 import { humanWorkStateOf } from '../humanWorkState';
+import { stuckOf } from './split';
 import { badRequest, get, json, notFound, type Route, type RouteContext } from '../router';
 
 /** The server's own defaults and limits - `IssueThreadController`'s. */
@@ -152,6 +153,7 @@ export const routes: Route[] = [
     ...issue,
     parked: parkedOf(ctx.state, issue),
     humanWorkState: humanWorkStateOf(ctx.state, issue),
+    stuck: stuckOf(ctx.state, issue),
   }))),
   get('/api/issues/:key/questions', forIssue((issue, ctx) =>
     ctx.query.get('open') === 'false'

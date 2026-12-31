@@ -1083,6 +1083,71 @@
   gap: var(--sp-1);
 }
 
+/* ---- The split dialog ----
+
+   Two sides, what moves and what stays. On a phone they stack, what moves
+   first; the presses are in the modal's footer, so they stay in view. */
+
+.hatch-split-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-4);
+  /* The last plan stays drawn while the next is read, so the lists do not flash. */
+  transition: opacity 0.15s;
+}
+
+.hatch-split-sides[aria-busy='true'] {
+  opacity: 0.7;
+}
+
+@media (max-width: 40rem) {
+  .hatch-split-sides {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hatch-split-sides h4 {
+  margin: 0;
+  font-size: var(--t-label);
+}
+
+.hatch-split-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--t-label);
+}
+
+.hatch-split-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.hatch-split-ticket {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-split-under {
+  padding-left: var(--sp-4);
+}
+
+.hatch-split-cut {
+  font-weight: 600;
+}
+
+.hatch-split-notice {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--line);
+}
+
 .hatch-column-head {
   display: flex;
   align-items: center;

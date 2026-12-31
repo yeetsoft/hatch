@@ -19,6 +19,7 @@ import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hat
 import { BoardFilters } from '../components/BoardFilters';
 import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
+import { SplitDialog } from '../components/SplitDialog';
 import { ColumnHead } from '../components/ColumnHead';
 import { FlowArrows } from '../components/FlowArrows';
 import { ParkingLot, PhoneParkingLot } from '../components/ParkingLot';
@@ -91,6 +92,8 @@ import { useConsoleHost, useConsoleMoves } from '../lib/useConsole';
 import type { MoveResult } from '../lib/useConsole';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useRemand } from '../lib/useRemand';
+import { useSplit } from '../lib/useSplit';
+import { deferredNames, splitConfirmation } from '../lib/split';
 import { dreamHref, remandOffer, remandedSentence, showCloud } from '../lib/remand';
 import type { RemandOffer } from '../lib/remand';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
@@ -315,7 +318,7 @@ function BoardContent() {
 
   // The corner's chicklets: a drop raises one, and its Undo moves the card
   // back from wherever the operator is by then.
-  const { moved, parked, remanded, cascaded, undoNewest, onUndone } = useIssueConfirmations();
+  const { moved, parked, remanded, split: raiseSplit, cascaded, undoNewest, onUndone } = useIssueConfirmations();
 
   /* Where each descendant of a card offered a close stood before the drop,
      held by the card's key until the operator answers. By then the board has
@@ -351,6 +354,14 @@ function BoardContent() {
     ),
   );
   const { ask: askRemand } = remanding;
+
+  // The dialog Split raises from a card's peek. Nothing is written until its
+  // press; the board reads again and the corner says what was made.
+  const splitting = useSplit(
+    reload,
+    useCallback((result) => raiseSplit(splitConfirmation(result)), [raiseSplit]),
+  );
+  const { ask: askSplit } = splitting;
 
   // The dialog a drop into a full WIP section raises. `reload` is its
   // `onLeave`: Leave it, or dismissing it, catches the board up with the card
@@ -1369,6 +1380,7 @@ function BoardContent() {
           await send(key, statusId);
         }}
         onRemand={offerRemand}
+        onSplit={(key) => askSplit({ key })}
         onDelete={remove}
         onClose={closePeek}
       />
@@ -1390,6 +1402,9 @@ function BoardContent() {
         onConfirm={remanding.confirm}
         onClose={remanding.close}
       />
+
+      {/* After the peek, so Escape closes this first and leaves the peek under it. */}
+      <SplitDialog split={splitting} deferred={deferredNames(board.statuses)} />
 
       <WipOverrideDialog
         asking={wip.asking}

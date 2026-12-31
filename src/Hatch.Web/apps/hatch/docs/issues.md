@@ -1258,6 +1258,54 @@ If the board changed since you looked, or two people split the same epic at
 once, the second is refused and asks you to read the plan again. When nothing
 would stay, the epic itself is paused instead and nothing new is made.
 
+### Splitting an epic at its blocker
+
+A person splits an epic from three places. **Split** is beside the status on
+the epic's own page, and on an open ticket under it that the board calls
+stuck. It is in the peek on the board too. It is not offered on a ticket that
+is done or parked.
+
+The dialog is about the epic, wherever it was opened. Its heading reads
+`Split AER-12 at its blocker`. Nothing is written until its one press, so
+everything that will happen is on screen first:
+
+1. **What is it waiting for?** is the question the new epic carries. Where a
+   ticket that moves has an open question, its words fill the field and that
+   question is the one used. Change the words and a new question is asked
+   instead.
+2. Two lists. **Moves to a new epic, parked** shows each ticket with why it
+   moves: the board's reason where it is stuck itself, or `waits on` the
+   ticket whose move takes it along. **Stays, and finishes** shows each with
+   its column, and a count of what is done. A story with done work and stuck
+   work is cut in two, so it heads a few tickets on each side.
+3. Opened on a blocked ticket, that ticket is ticked. Opened on the epic, the
+   tickets the board calls stuck are ticked. Every open ticket on either side
+   has a tick, so an epic with nothing stuck can still be split. A ticket in a
+   parked column has none.
+4. Every tick and untick asks the server again, and the lists stay as they
+   were while it answers. Where a cut is refused, for instance a ticket
+   unticked that waits on one that moves, the server's sentence shows above
+   the lists and the press is off.
+5. **New epic** holds the suggested title. Type over it to change it.
+6. Under the lists: when the epic can close, each ticket elsewhere that waits
+   on something that moves, and each ticket that waits on the epic itself with
+   a tick, `waits for both halves`. Untick one and it will not wait on the
+   new epic.
+
+**Split and park** makes the split. The page reads again, and a note in the
+corner reads `AER-12 split. AER-40 is parked`, with a link to the new epic.
+**Leave it as it is**, Escape and the cross send nothing.
+
+If the board changed since the plan was read, the server refuses the press.
+The dialog says so, reads the plan again in place and keeps what you typed.
+Where nothing is done and nothing would stay, which is also a ticket with no
+children, the dialog says so instead of listing, the question is optional, and
+the press is **Park it whole**. On a phone the two lists stack, what moves
+first, and the presses stay in view.
+
+The public demo answers the read from its sample and refuses the press, as it
+does for every change.
+
 ## Import and bulk edit
 
 **Manage → Import** reads a directory of `.md` files, previews what each one

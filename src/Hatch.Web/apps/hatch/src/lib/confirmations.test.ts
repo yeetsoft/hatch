@@ -14,6 +14,7 @@ import {
   raiseMove,
   raisePark,
   raiseRemand,
+  raiseSplit,
   settle,
   undoneNote,
   withCascade,
@@ -575,6 +576,32 @@ describe('a remanded chicklet', () => {
 
     expect(settle(stack, 2, 'undone', 'x')).toEqual(stack);
     expect(age(stack, 4_000)[0].left).toBe(11_000);
+    expect(age(stack, LIFE)).toEqual([]);
+  });
+});
+
+describe('a split chicklet', () => {
+  const split = { issueKey: 'AER-40', title: 'Saved cards, part 2', note: 'AER-12 split. AER-40 is parked.' };
+
+  it('goes on the front with its own life, about the epic the work moved to', () => {
+    const [c, older] = raiseSplit([filed(1, 'AER-11')], split, 2, LIFE);
+
+    expect(c).toEqual({ ...split, id: 2, kind: 'split', lifetime: LIFE, left: LIFE });
+    expect(older.id).toBe(1);
+  });
+
+  it('cannot be undone, and the keyboard passes over it for the move beneath', () => {
+    const [c] = raiseSplit([], split, 2, LIFE);
+    expect(canUndo(c)).toBe(false);
+
+    expect(newestUndoable(raiseSplit(stacked('moved'), split, 9, LIFE))?.id).toBe(1);
+    expect(newestUndoable(raiseSplit([], split, 9, LIFE))).toBeNull();
+  });
+
+  it('is left alone by settle and expires by age like any other', () => {
+    const stack = raiseSplit([], split, 2, LIFE);
+
+    expect(settle(stack, 2, 'undone', 'x')).toEqual(stack);
     expect(age(stack, LIFE)).toEqual([]);
   });
 });

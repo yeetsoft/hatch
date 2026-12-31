@@ -86,6 +86,10 @@ import type {
   IssueMoveRequest,
   DreamRemandRequest,
   DreamRemandResult,
+  SplitPlan,
+  SplitPlanParams,
+  SplitRequest,
+  SplitResult,
   IssuePatchRequest,
   IssuePicksRequest,
   IssuePlaybookRequest,
@@ -962,6 +966,19 @@ export const deleteIssue = (key: string) =>
 export const moveIssue = (key: string, request: IssueMoveRequest) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/move`, { method: 'POST', ...asJson(request) });
 /** Shelve an issue and the work under it into a deferred column, and post a dream from it. */
+/** How a ticket would be split at its blocker. Writes nothing. Each name is a
+    repeated parameter, as the server reads them. */
+export const getSplitPlan = (key: string, { blocked, stays }: SplitPlanParams) => {
+  const params = new URLSearchParams();
+  for (const k of blocked) params.append('blocked', k);
+  for (const k of stays) params.append('stays', k);
+  const query = params.toString();
+  return fetchJson<SplitPlan>(`/api/issues/${seg(key)}/split${query ? `?${query}` : ''}`);
+};
+/** Makes the split the plan described. A `409` is a plan gone stale or refused. */
+export const postSplit = (key: string, request: SplitRequest) =>
+  fetchJson<SplitResult>(`/api/issues/${seg(key)}/split`, { method: 'POST', ...asJson(request) });
+
 export const remandIssue = (key: string, request: DreamRemandRequest) =>
   fetchJson<DreamRemandResult>(`/api/issues/${seg(key)}/remand`, { method: 'POST', ...asJson(request) });
 

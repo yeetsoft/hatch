@@ -21,6 +21,7 @@ const CONFIRMATIONS: IssueConfirmations = {
   moved: () => undefined,
   parked: () => undefined,
   remanded: () => undefined,
+  split: () => undefined,
   cascaded: () => undefined,
   undo: () => undefined,
   undoNewest: () => false,

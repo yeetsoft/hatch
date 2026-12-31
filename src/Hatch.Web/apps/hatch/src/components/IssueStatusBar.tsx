@@ -1,4 +1,6 @@
+import { Button } from '@hatch/ui';
 import { statusVars } from '../lib/color';
+import { canSplit } from '../lib/split';
 import { inheritedSentences } from '../lib/inherited';
 import { TrunkFixControl } from './TrunkFixControl';
 import { DesignControl } from './DesignControl';
@@ -43,6 +45,7 @@ export function IssueStatusBar({
   categoryBusy,
   onMove,
   onRemand,
+  onSplit,
   blocked,
   onPriority,
   onPreApproval,
@@ -71,6 +74,8 @@ export function IssueStatusBar({
   onMove: (statusId: number) => void;
   /** Remand this issue to a dream in a deferred column. */
   onRemand?: (statusId: number) => void;
+  /** Split this epic at its blocker. Offered on an epic, and on an open ticket the board calls stuck. */
+  onSplit?: () => void;
   /** Why a move into this column is refused, or null where it is allowed. */
   blocked: (status: Status) => string | null;
   onPriority: (priority: PriorityOwn) => void;
@@ -103,6 +108,9 @@ export function IssueStatusBar({
         />
       ) : (
         <span className="text-muted">unknown</span>
+      )}
+      {onSplit && canSplit(issue.type, current, issue.stuck) && (
+        <Button onClick={onSplit}>Split</Button>
       )}
 
       <span className="hatch-status-bar-label" id="priority">
