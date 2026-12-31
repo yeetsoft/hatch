@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.Playwright;
@@ -133,6 +134,9 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
             var untinted = await ToggleBackgroundAsync(harness, deadline);
             await harness.SearchBoardAsync(deadline, "Alpha");
             await harness.WaitForVisibleAsync(deadline, ".hatch-filter-count");
+            // The Alpha cards of a paused project match only once the parked cards are read.
+            await deadline.BoundAsync("waiting for the parked matches", () => Assertions.Expect(page.Locator(".hatch-filter-count"))
+                .ToHaveTextAsync(new Regex("^3 of "), new() { Timeout = 20_000 }));
             // The tint is a transition, so the first frame after the count appears is still the old colour.
             await harness.WaitForFunctionAsync(deadline, "waiting for Filters' tint to settle",
                 "(was) => getComputedStyle(document.querySelector('button.hatch-board-filters-toggle')).backgroundColor !== was",
