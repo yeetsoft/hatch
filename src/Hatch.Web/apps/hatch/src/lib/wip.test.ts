@@ -393,6 +393,17 @@ describe('preview', () => {
     expect(preview(w, card({ type: 'epic', statusId: TODO.id }))).toEqual([3, 2]);
   });
 
+  it('adds one to the epic slice for a work ticket with children', () => {
+    const w = wip({ statusIds: [DOING.id], slices: [wipSlice({ load: 3 }), wipSlice({ types: ['epic'], limit: 2, load: 1 })] });
+    expect(preview(w, card({ type: 'work', statusId: TODO.id, hasChildren: true }))).toEqual([3, 2]);
+  });
+
+  it('adds one to the story-and-bug slice for a work ticket with none', () => {
+    const w = wip({ statusIds: [DOING.id], slices: [wipSlice({ load: 3 }), wipSlice({ types: ['epic'], limit: 2, load: 1 })] });
+    expect(preview(w, card({ type: 'work', statusId: TODO.id, hasChildren: false }))).toEqual([4, 1]);
+    expect(preview(w, card({ type: 'work', statusId: TODO.id }))).toEqual([4, 1]);
+  });
+
   it('changes nothing for a task', () => {
     const w = wip({ statusIds: [DOING.id], slices: [wipSlice({ load: 3 }), wipSlice({ types: ['epic'], limit: 2, load: 1 })] });
     expect(preview(w, card({ type: 'task', statusId: TODO.id }))).toEqual([3, 1]);

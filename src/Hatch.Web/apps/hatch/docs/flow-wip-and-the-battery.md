@@ -23,6 +23,11 @@ always in this order:
 - `story,bug` — a story or a bug counts here.
 - `epic` — an epic counts here.
 
+A `work` ticket counts by its shape. One with children counts with the epics, and
+one with none counts with the stories and bugs, so what this page says of a story
+holds for it too. A ticket in the section that gains its first child moves to the
+epic slice, even where that takes the slice over its limit. Nothing is moved back.
+
 A task counts toward neither, so tasks are never held by a WIP limit. Each
 slice has its own limit, and a slice with none still exists and still reports
 its load; it just has nothing to hold anyone back with.

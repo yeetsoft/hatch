@@ -2315,6 +2315,7 @@ public class WorkController(
                 Category: Categories.Name(c.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
+                HasChildren: reader.HasChildren(c.Id),
                 FromBeyondScope: disclosed.FromBeyondScope,
                 Parked: parkedShown,
                 HumanWorkState: humanWorkState));

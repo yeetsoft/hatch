@@ -9,7 +9,9 @@
    runner's own claims, so the count is the same at every step. */
 
 import type { WipReport, WipReportSlice, WipReportSliceStep, WipReportStep } from '../../../types';
+import { runsAs } from '../../../lib/wip';
 import { wipSection } from '../../sample/project';
+import { hasChildren } from '../cards';
 import { get, json, type Route } from '../router';
 import type { DemoState } from '../state';
 import { holds, staysOf } from './stays';
@@ -76,7 +78,7 @@ function wipReportOf(state: DemoState, query: URLSearchParams): WipReport {
 
   const slices: WipReportSlice[] = wipSection.slices.map((setting): WipReportSlice => {
     const issues = state.issues
-      .filter((issue) => setting.types.includes(issue.type))
+      .filter((issue) => setting.types.includes(runsAs(issue.type, hasChildren(state, issue))))
       .map((issue) => ({ humanWork: issue.humanWork, stays: staysOf(state, issue) }));
 
     const isEpicSlice = setting.types.includes('epic');

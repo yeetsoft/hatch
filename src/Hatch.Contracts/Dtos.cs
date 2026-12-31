@@ -1011,6 +1011,7 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// </param>
 /// <param name="ParentBeyondScope">This issue has a parent in a project the reader's scope does not hold. The parent's key is null and nothing else of it is told.</param>
 /// <param name="ChildBeyondScope">Some child of this issue is in a project the reader's scope does not hold. No key and no count of it is told.</param>
+/// <param name="HasChildren">This issue has a child, in any project. What a <c>work</c> ticket is counted by in the WIP section: see <see cref="IssueTypeKinds.RunsAs"/>. Trailing and defaulted.</param>
 /// <param name="FromBeyondScope">
 /// The values whose from-key was blanked because the ancestor it names is in a
 /// project the reader's scope does not hold: any of <c>priority</c>,
@@ -1112,6 +1113,7 @@ public record IssueCardDto(
     string? PriorityPassedOverLevel = null,
     bool ParentBeyondScope = false,
     bool ChildBeyondScope = false,
+    bool HasChildren = false,
     IReadOnlyList<string> FromBeyondScope = null!,
     string? PullRequestRecordedBy = null,
     string? PullRequestRecordedByKind = null,

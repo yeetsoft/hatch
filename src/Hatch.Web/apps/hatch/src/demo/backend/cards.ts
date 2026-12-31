@@ -50,6 +50,11 @@ export function parkedOf(state: DemoState, issue: Issue): Parked | null {
   };
 }
 
+/** Whether any issue of the sample names `issue` as its parent. */
+export function hasChildren(state: DemoState, issue: Issue): boolean {
+  return state.issues.some((other) => other.parentKey === issue.key);
+}
+
 /** One issue as the board shows it. Every field is set by name, so nothing the
     card does not carry - the description, the specification, the child keys -
     can follow it onto the wire by being spread in. */
@@ -87,6 +92,7 @@ export function cardOf(state: DemoState, issue: Issue): IssueCard {
     pullPassedOver: issue.pullPassedOver,
     parentBeyondScope: issue.parentBeyondScope,
     childBeyondScope: issue.childBeyondScope,
+    hasChildren: hasChildren(state, issue),
     fromBeyondScope: issue.fromBeyondScope,
     localModel: issue.localModel,
     localModelOwn: issue.localModelOwn,
