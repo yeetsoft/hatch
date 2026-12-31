@@ -48,11 +48,31 @@ the ticket._` where the text would be. Where a move has a size limit, a section
 says the next increment reads a brief of at most that many characters, and that
 the board sends a longer brief back for another analysis session.
 
+### What was split off
+
+Only where work left this ticket in a [split](issues#splitting-an-epic): the
+`splitOff` of `GET /api/issues/{key}/work`. It stands straight after the brief,
+which may still ask for what left.
+
+It says the work is not missing: a criterion met only by a moved ticket does not
+count as missing, the work is not filed again, and the verdict names it as moved
+to the new epic. Then each split, oldest first, gives its date, the new epic,
+what the work waits for and the tickets that moved. A moved ticket in a project
+the caller cannot see is only counted, and one that has moved back under this
+ticket is left out. On a story whose tasks share its branch, it names the moved
+tasks that had begun there: any commits pushed there stay and ship with this
+story's pull request.
+
+Every session on the ticket is told this, a breakdown sent back included. The
+new epic's and a second story's sessions are not, and neither is a ticket that
+was never split.
+
 ### Principles
 
 Only when the dispatch has an ambition above it, at any depth, and that
-ambition has at least one principle. It comes straight after the description,
-ahead of every other section. It opens by naming the ambition by its key and
+ambition has at least one principle. It comes straight after the
+description, or after [what was split off](#what-was-split-off) where there is
+some, ahead of every other section. It opens by naming the ambition by its key and
 title and saying every session working under it holds to these principles, and
 then lists one bullet per principle, as the ambition's own description wrote
 them under its `## Principles` heading.

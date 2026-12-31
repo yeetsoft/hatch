@@ -5946,7 +5946,7 @@ none for a set already there), `remanded` (`POST /issues/{key}/remand` shelved
 this issue into a [dream](#dream) - payload `{ dreamId, to, toId, root }`, the
 column named and numbered as `status_changed` does, `root` true on the issue
 the remand was made from; written on the root and on every descendant that
-moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut` and `second`, `from` and `to` the keys the work left and reached; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
+moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut` and `second`, `from` and `to` the keys the work left and reached, and on `original` and `cut` also `question`, `epic`, `moved` and `shared`; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
 had already gone quiet past its terms and is taking it over — payload
 `{ from, heardAt }`, the previous holder and when it was last heard from,
 written immediately before the `claim_taken` for the runner taking over),
@@ -6927,7 +6927,17 @@ moved, is a `409` and nothing is written, as is a plan with a `refusal`. Then:
   epic, every moved ticket and each story cut and its second half. The payload is
   `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut` and
   `second`, and `from` and `to` the keys of the ticket the work left and the one it
-  reached. (`split` is a to-do cut in two, and is another thing.)
+  reached. (`split` is a to-do cut in two, and is another thing.) On a ticket work
+  left, `original` and `cut`, it also carries `question`, `epic` (the new epic's
+  key), `moved` (the keys that left this ticket) and `shared` (those that had begun
+  on its branch).
+- **What a session is told.** `GET /api/issues/{key}/work` reads those events as
+  `splitOff`, one entry a split, oldest first:
+  `{ on, question, newKey, moved, shared, hidden }`. A ticket that is its child
+  again is left out, one the caller cannot see is counted in `hidden`, and the
+  field is null on a ticket nothing left and on a hop. The prompt carries it as
+  `## What was split off`, so the ticket is not judged as missing that work. A
+  split made before the event carried `moved` has none.
 
 With `whole: true`, allowed only where the plan says `whole`, nothing is made: the
 split ticket itself is paused and points at the question.
