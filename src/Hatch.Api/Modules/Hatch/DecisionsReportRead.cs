@@ -15,6 +15,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// trail the same way: the issues, the status changes - one read serves both the
 /// stretches and the approvals - the pre-approval changes, the pull request record
 /// changes, and the questions as the flow report reads them.</para>
+/// <para>The priority changes that say when an issue was paused are read only when
+/// something may have waited (<see cref="BoardHealthReport.WaitNeeds"/>), with the
+/// chains that reach those issues (<see cref="PriorityTree.ForChainsAsync"/>).</para>
 /// <para><paramref name="scope"/> is the chosen projects' keys, null for all.</para>
 /// </remarks>
 internal static class DecisionsReportRead
@@ -34,6 +37,11 @@ internal static class DecisionsReportRead
         foreach (var a in await actors.LiveAsync(ct))
             kinds.TryAdd(a.Name, a.Kind == ActorKind.Key ? DecisionsReport.KeyKind : DecisionsReport.PersonKind);
 
-        return DecisionsReport.Fold(rows, projects, moves, levels, records, questions, statuses, kinds, start, end);
+        var needs = BoardHealthReport.WaitNeeds(rows, moves, records, questions, statuses, start, end, scope);
+        var pauses = needs.Count == 0
+            ? null
+            : await PauseTrail.ForNeedsAsync(db, await PriorityTree.ForChainsAsync(db, actors, statuses, ct), needs, ct);
+
+        return DecisionsReport.Fold(rows, projects, moves, levels, records, questions, statuses, kinds, start, end, pauses);
     }
 }

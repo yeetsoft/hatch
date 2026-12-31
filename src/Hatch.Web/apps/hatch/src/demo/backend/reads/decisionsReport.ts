@@ -6,7 +6,8 @@
    pre-approvals, so none is left out of the count - which is not the server's
    answer, only the one the sample can honestly give. The limit is the project's
    setting, which the sample has none of unless a project carries one, and then
-   it is null. */
+   it is null. A paused issue's question or pull request does not wait while it
+   is paused, and no wait counts that time. */
 
 import type {
   DecisionActor,
@@ -21,6 +22,7 @@ import type {
 import { numbersOf } from '../filters';
 import { get, json, type Route } from '../router';
 import type { DemoState } from '../state';
+import { chainOf, pausedAt, pausedBetween } from './boardHealth';
 import { reviewColumns } from './columns';
 import { movesOf, numberOf, staysOf } from './stays';
 
@@ -77,6 +79,13 @@ function approvals(state: DemoState, issue: Issue): { at: number; by: string }[]
     .map((move) => ({ at: Date.parse(move.at), by: move.actor }));
 }
 
+/** How many milliseconds of `from` to `to` the issue a question was asked on was paused. */
+function parkedOf(state: DemoState, issues: Issue[], question: Question, from: number, to: number): number {
+  const issue = issues.find((candidate) => candidate.key === question.issueKey);
+
+  return issue === undefined ? 0 : pausedBetween(state, chainOf(state, issue), from, to);
+}
+
 function stepsOf(state: DemoState, issues: Issue[], questions: Question[], window: Window): DecisionsOwedStep[] {
   const length = window.to - window.from;
   const width = length > 48 * HOUR ? DAY : HOUR;
@@ -86,27 +95,33 @@ function stepsOf(state: DemoState, issues: Issue[], questions: Question[], windo
   for (let start = window.from; start < window.to; start += width) {
     const end = Math.min(start + width, window.to);
 
+    const pausedNow = new Set(issues.filter((issue) => pausedAt(state, chainOf(state, issue), end)).map((issue) => issue.key));
+
+    // Each wait is how long it has lasted at the step's end, less the time its issue was paused.
     const open = questions
-      .map((question) => ({ since: Date.parse(question.askedAt), answered: firstAnswer(question) }))
-      .filter(({ since, answered }) => since <= end && (answered === null || Date.parse(answered.createdAt) > end))
-      .map(({ since }) => since);
+      .map((question) => ({ question, since: Date.parse(question.askedAt), answered: firstAnswer(question) }))
+      .filter(
+        ({ question, since, answered }) =>
+          since <= end && (answered === null || Date.parse(answered.createdAt) > end) && !pausedNow.has(question.issueKey),
+      )
+      .map(({ question, since }) => end - since - parkedOf(state, issues, question, since, end));
 
     const inReview = issues
-      .filter((issue) => issue.pullRequestUrl !== null && issue.pullRequestUrl !== undefined)
+      .filter((issue) => issue.pullRequestUrl !== null && issue.pullRequestUrl !== undefined && !pausedNow.has(issue.key))
       .flatMap((issue) =>
         staysOf(state, issue)
           .filter((stay) => review.has(stay.statusId) && stay.from <= end && (stay.to === null || stay.to > end))
-          .map((stay) => stay.from),
+          .map((stay) => end - stay.from - pausedBetween(state, chainOf(state, issue), stay.from, end)),
       );
 
-    const oldest = [...open, ...inReview].reduce<number | null>((best, since) => (best === null || since < best ? since : best), null);
+    const waits = [...open, ...inReview];
 
     steps.push({
       start: iso(start),
       end: iso(end),
       questions: open.length,
       pullRequests: inReview.length,
-      oldestWaitSeconds: oldest === null ? null : Math.max(0, Math.round((end - oldest) / 1000)),
+      oldestWaitSeconds: waits.length === 0 ? null : Math.max(0, Math.round(Math.max(...waits) / 1000)),
     });
   }
 
@@ -122,7 +137,12 @@ function windowOf(state: DemoState, issues: Issue[], questions: Question[], wind
     .filter(({ answer }) => answer !== null && within(Date.parse(answer.createdAt)));
 
   const waits = answered
-    .map(({ question, answer }) => Math.round((Date.parse(answer!.createdAt) - Date.parse(question.askedAt)) / 1000))
+    .map(({ question, answer }) => {
+      const askedAt = Date.parse(question.askedAt);
+      const answeredAt = Date.parse(answer!.createdAt);
+
+      return Math.round((answeredAt - askedAt - parkedOf(state, issues, question, askedAt, answeredAt)) / 1000);
+    })
     .sort((a, b) => a - b);
 
   const settled = questions.filter((question) => question.settledAt != null && within(Date.parse(question.settledAt)));

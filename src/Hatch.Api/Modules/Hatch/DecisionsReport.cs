@@ -19,6 +19,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// agree. The end of the window takes that same past-bar rule and not the live
 /// attention count, so a pull request held by a conflict or a failed build counts
 /// here at the end of a window and not on the live tile.</para>
+/// <para>Paused time is left out, by the pause as it stood at each instant:
+/// nothing waits at a step its issue was paused at, and no step's oldest or
+/// answer's wait counts the time it was. The asked, answered and lapsed counts
+/// take no notice of it.</para>
 /// <para>Question counts are <see cref="FlowReport"/>'s: asked, answered and lapsed
 /// by the instant of each, inside <c>[start, end)</c>. Settled counts the same way.
 /// Overturned is read over the settled ones and has no window of its own: an
@@ -84,13 +88,15 @@ public static class DecisionsReport
     /// <param name="rows">Every issue, scoped or not: a parent outside the scope still carries a pre-approval down.</param>
     /// <param name="moves">Status changes, with the newest before <paramref name="start"/> for each issue, as <see cref="BoardHealthReport.Fold"/> is given them.</param>
     /// <param name="actorKinds">The kind, <c>person</c> or <c>key</c>, of each name the directory knows; a name not in it counts as unknown.</param>
+    /// <param name="pauses">When each issue was paused; null is never.</param>
     public static Result Fold(
         IReadOnlyList<BoardHealthReport.Issue> rows, IReadOnlyList<Project> projects,
         IReadOnlyList<BoardHealthReport.Move> moves, IReadOnlyList<BoardHealthReport.PreApprovalChange> levels,
         IReadOnlyList<BoardHealthReport.PullRequestChange> prRecords, IReadOnlyList<FlowReport.Question> questions,
         IReadOnlyList<EfHatchStatus> statuses, IReadOnlyDictionary<string, string> actorKinds,
-        DateTimeOffset start, DateTimeOffset end)
+        DateTimeOffset start, DateTimeOffset end, BoardHealthReport.Pauses? pauses = null)
     {
+        var paused = pauses ?? BoardHealthReport.Pauses.None;
         var ordered = statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList();
         var board = Columns.Board(ordered);
         var review = Columns.AwaitingReview(ordered);
@@ -123,12 +129,12 @@ public static class DecisionsReport
 
             foreach (var w in BoardHealthReport.WaitersOf(
                          issue, stretches, questionsByIssue[row.Id], recordsByIssue[row.Id], levelsByIssue,
-                         everyone, review, board, slot, reads))
+                         everyone, review, board, slot, reads, paused))
             {
                 if (w.IsQuestion) tally.Questions[w.Read]++;
                 else tally.PullRequests[w.Read]++;
 
-                var seconds = (long)Math.Round((reads[w.Read] - w.Since).TotalSeconds);
+                var seconds = w.SecondsAt(reads[w.Read]);
                 if (tally.Oldest[w.Read] is not { } current || seconds > current) tally.Oldest[w.Read] = seconds;
             }
 
@@ -139,7 +145,8 @@ public static class DecisionsReport
                 if (q.AnsweredAt is { } answeredAt && answeredAt >= start && answeredAt < end)
                 {
                     tally.Answered++;
-                    tally.Waits.Add(Math.Max(0, (long)Math.Round((answeredAt - q.AskedAt).TotalSeconds)));
+                    var waited = answeredAt - q.AskedAt - paused.Between(row.Id, q.AskedAt, answeredAt);
+                    tally.Waits.Add(Math.Max(0, (long)Math.Round(waited.TotalSeconds)));
                     tally.AnsweredBy.Add(AnswererOf(q));
                 }
 

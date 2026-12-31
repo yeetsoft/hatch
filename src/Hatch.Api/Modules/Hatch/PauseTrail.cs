@@ -124,6 +124,16 @@ internal static class PauseTrail
     }
 
     /// <summary>
+    /// <see cref="ForAsync"/> over the issues in <paramref name="needs"/>, from the earliest instant any of them
+    /// may be asked about. <see cref="BoardHealthReport.Pauses.None"/>, with nothing read, when it is empty.
+    /// </summary>
+    public static async Task<BoardHealthReport.Pauses> ForNeedsAsync(
+        HatchContext db, PriorityTree tree, IReadOnlyDictionary<long, DateTimeOffset> needs, CancellationToken ct) =>
+        needs.Count == 0
+            ? BoardHealthReport.Pauses.None
+            : await ForAsync(db, tree, needs.Keys.ToList(), ct, needs.Values.Min());
+
+    /// <summary>
     /// How long each of these issues was paused between two instants, as
     /// <see cref="FlowReport.Fold"/> asks it. <paramref name="needs"/> is
     /// <see cref="FlowReport.PauseNeeds"/>'s answer: an issue not in it reads as
@@ -131,10 +141,6 @@ internal static class PauseTrail
     /// is read when there is nothing to ask.
     /// </summary>
     public static async Task<Func<long, DateTimeOffset, DateTimeOffset, TimeSpan>> BetweenAsync(
-        HatchContext db, PriorityTree tree, IReadOnlyDictionary<long, DateTimeOffset> needs, CancellationToken ct)
-    {
-        if (needs.Count == 0) return (_, _, _) => TimeSpan.Zero;
-
-        return (await ForAsync(db, tree, needs.Keys.ToList(), ct, needs.Values.Min())).Between;
-    }
+        HatchContext db, PriorityTree tree, IReadOnlyDictionary<long, DateTimeOffset> needs, CancellationToken ct) =>
+        (await ForNeedsAsync(db, tree, needs, ct)).Between;
 }

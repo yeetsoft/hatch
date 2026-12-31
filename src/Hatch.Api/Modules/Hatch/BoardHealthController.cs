@@ -121,22 +121,27 @@ public class BoardHealthController(
 
         var attention = await WaitingOnYouAsync(statuses, tree, scope, moves, issues, now, ct);
 
+        // Paused time is left out of every age and wait, so the level changes are read once, for the
+        // issues in flight at some bar and those with something that may have waited in the window,
+        // their ancestors and their projects. None of either, nothing read.
+        var needs = new Dictionary<long, DateTimeOffset>(
+            BoardHealthReport.PauseNeeds(issues, moves, statuses, hours, now, scope, leaves));
+        foreach (var (id, since) in BoardHealthReport.WaitNeeds(
+                     issues, moves, records, questions, statuses, axis.From, now, scope))
+        {
+            if (!needs.TryGetValue(id, out var earliest) || since < earliest) needs[id] = since;
+        }
+
+        var pauses = await PauseTrail.ForNeedsAsync(db, tree, needs, ct);
+
         // When anything last waited: this window's own answer, and the kept thirty days behind it.
         var windowWaited = BoardHealthReport.LastWaited(
-            issues, moves, records, levels, questions, statuses, axis.From, now, scope);
-        var keptWaited = await waits.ForAsync(db, statuses, scope, now, ct, issues);
+            issues, moves, records, levels, questions, statuses, axis.From, now, scope, pauses);
+        var keptWaited = await waits.ForAsync(db, tree, statuses, scope, now, ct, issues);
         var scopedIssues = scope is null ? issues : issues.Where(i => scope.Contains(i.Row.ProjectKey)).ToList();
         var (waitedAt, waitedIsFloor) = BoardHealthReport.Settle(
             windowWaited, keptWaited, attention.PullRequests + attention.Questions,
             scopedIssues.Count == 0 ? null : scopedIssues.Min(i => i.Row.CreatedAt), now);
-
-        // Paused time is left out of every age, so the level changes are read for the issues in
-        // flight at some bar, their ancestors and their projects, from the earliest entry any bar
-        // reads. Nothing in flight, nothing read.
-        var needs = BoardHealthReport.PauseNeeds(issues, moves, statuses, hours, now, scope, leaves);
-        var pauses = needs.Count == 0
-            ? BoardHealthReport.Pauses.None
-            : await PauseTrail.ForAsync(db, tree, needs.Keys.ToList(), ct, needs.Values.Min());
 
         var result = BoardHealthReport.Fold(
             issues, moves, claims, levels, records, questions, statuses,

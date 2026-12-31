@@ -38,6 +38,17 @@ internal static class PauseHistory
     }
 
     /// <summary>
+    /// Every instant the answer of <see cref="PausedAt"/> can turn at: each change on the chain and each end of
+    /// each span, in no order. A span's end can be <see cref="DateTimeOffset.MinValue"/> or
+    /// <see cref="DateTimeOffset.MaxValue"/>.
+    /// </summary>
+    public static IEnumerable<DateTimeOffset> Edges(
+        IReadOnlyList<(long Id, int? Priority)> chain, ILookup<long, Change> changes, IReadOnlyList<Span>? spans = null) =>
+        chain.SelectMany(link => changes[link.Id])
+            .Select(c => c.At)
+            .Concat((spans ?? []).SelectMany(s => new[] { s.From, s.To }));
+
+    /// <summary>
     /// How much of the time from <paramref name="from"/> to <paramref name="to"/>
     /// the issue was paused. An instant paused twice over - by itself, by an
     /// ancestor, by its project - counts once.
@@ -50,10 +61,7 @@ internal static class PauseHistory
 
         // The level in force only moves at a change, so the range cut at every
         // change inside it holds one answer a piece.
-        var cuts = chain
-            .SelectMany(link => changes[link.Id])
-            .Select(c => c.At)
-            .Concat((spans ?? []).SelectMany(s => new[] { s.From, s.To }))
+        var cuts = Edges(chain, changes, spans)
             .Where(at => at > from && at < to)
             .Append(from)
             .Append(to)

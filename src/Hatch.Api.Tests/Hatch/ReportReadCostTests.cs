@@ -164,9 +164,12 @@ public class ReportReadCostTests
         // it, so it does not grow with history: the rows are the same at both sizes. Comments reads
         // less at the large size for the planner's reason given on the flow report above, not the read's.
         // The figures are from a Postgres run (make test-api-db).
+        // Six statements more (HA-4129), 15 to 21, since the seed has something waiting: the chains a pause
+        // reaches an issue through, with who may set a level across a project line, then the priority changes
+        // of those issues and of their projects. None is one a question.
         ["GET /api/reports/decisions"] = (
-            new(15, 4, 2151, 1335, "Comments=568;IssueEvents=1204;Issues=1837;Projects=22;Statuses=6"),
-            new(15, 4, 2151, 1335, "Comments=245;IssueEvents=1204;Issues=1837;Projects=22;Statuses=6")),
+            new(21, 5, 2357, 1337, "Comments=568;IssueEvents=1204;Issues=2041;Projects=26;Statuses=6"),
+            new(21, 5, 2357, 1337, "Comments=245;IssueEvents=1204;Issues=2041;Projects=26;Statuses=6")),
         // Three statements, none of them a scan of history: the first issue's creation, for the clamp, the
         // issues closed in the range off the (status, close) index, and which of those are anyone's parent.
         // Rows returned are the closed issues and their parents, the same at both sizes.
@@ -271,14 +274,17 @@ public class ReportReadCostTests
         // each and no longer one for each runner (three here, so four to one each), and the claims read's probes
         // are one statement and not one a kind. The rows are the same. The loop's cost grew with the fleet; this
         // seed's three runners understate it by about two statements a runner.
+        // Two statements more (HA-4129), 57 to 59 and 61 to 63: the kept wait history reads the priority
+        // changes and the projects' for what may have waited in its thirty days. The bars' own read of them
+        // now covers the waits too and is still one. Two more rows of Projects.
         ["GET /api/board/health"] = (
-            new(57, 11, 5152, 2652, "Comments=2319;IssueEvents=2759;Issues=6308;LegacyRunners=3;Projects=66;RunnerStates=27;Statuses=44"),
-            new(57, 11, 5152, 2652, "Comments=2790;IssueEvents=2647;Issues=6308;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
+            new(59, 11, 5154, 2654, "Comments=2319;IssueEvents=2759;Issues=6308;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
+            new(59, 11, 5154, 2654, "Comments=2790;IssueEvents=2647;Issues=6308;LegacyRunners=3;Projects=216;RunnerStates=3;Statuses=44")),
         // Issues reads 5,696 and not 6,920 (HA-4092): the new IX_Issues_ProjectId_ActivityAt_Id gives a project's issues
         // a narrower index to read, so Postgres reads fewer of them. Every other count is the same.
         ["GET /api/board/health?project"] = (
-            new(61, 12, 5116, 2601, "Comments=2319;IssueEvents=2803;Issues=5696;LegacyRunners=3;Projects=72;RunnerStates=27;Statuses=44"),
-            new(61, 12, 5116, 2601, "Comments=2790;IssueEvents=2691;Issues=5696;LegacyRunners=3;Projects=218;RunnerStates=3;Statuses=44")),
+            new(63, 12, 5117, 2602, "Comments=2319;IssueEvents=2803;Issues=5696;LegacyRunners=3;Projects=74;RunnerStates=27;Statuses=44"),
+            new(63, 12, 5117, 2602, "Comments=2790;IssueEvents=2691;Issues=5696;LegacyRunners=3;Projects=220;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too
