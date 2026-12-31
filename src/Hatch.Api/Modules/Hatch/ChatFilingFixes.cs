@@ -178,7 +178,7 @@ public sealed partial class ChatFilingFixes(
         var guess = row.TitleIsGuess && changed.TitleStandIn;
         var reply = ChatFiledReply.Build(
             links, workspace.TypeEmoji, newKey, changed.Title, changed.Type, project, guess, row.ThreadUnread, bound,
-            byCommand ? row.Id : 0);
+            byCommand ? row.Id : 0, changed.Category);
         if (byCommand)
             reply = reply with { Actions = [.. reply.Actions!, new ChatAction(ChatShareAction.Write(changed.Id), "Post in channel")] };
 
@@ -224,7 +224,7 @@ public sealed partial class ChatFilingFixes(
         if (await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == row.Id, ct) is { } kept)
         {
             if (updated.Outcome == ChatSendOutcome.Sent && !byCommand)
-                kept.Shown = ChatFiledReply.Signature(newKey, changed.Type, changed.Title, guess);
+                kept.Shown = ChatFiledReply.Signature(newKey, changed.Type, changed.Title, guess, changed.Category);
             if (swapped is not null)
             {
                 kept.ReactedType = swapped.Type;

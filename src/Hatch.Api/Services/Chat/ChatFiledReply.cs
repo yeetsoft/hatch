@@ -21,19 +21,25 @@ public static class ChatFiledReply
 
     /// <summary>
     /// What a reply shows that can go stale: the ticket's key, type and title, and whether it says the
-    /// title will be tidied. Two equal signatures mean there is nothing to edit.
+    /// title will be tidied, and the category where there is one. Two equal signatures mean there is
+    /// nothing to edit. A ticket with no category signs as it always did, so no stored one goes stale.
     /// </summary>
-    public static string Signature(string key, string type, string title, bool titleIsGuess) =>
-        JsonSerializer.Serialize(new object[] { key, type, title, titleIsGuess });
+    public static string Signature(string key, string type, string title, bool titleIsGuess, int category = 0) =>
+        JsonSerializer.Serialize(category == Categories.None
+            ? new object[] { key, type, title, titleIsGuess }
+            : [key, type, title, titleIsGuess, Categories.Name(category)]);
 
     /// <summary>The reply to a filed ticket.</summary>
     /// <param name="others">The workspace's other bound projects, by key; the first <see cref="MaxProjectButtons"/> get a button.</param>
     /// <param name="rowId">Above 0, the stored row of a command's private answer, which each button carries: that answer has no message id to find it by.</param>
+    /// <param name="category">The ticket's category, which the project line names where it has one.</param>
     public static ChatMessageContent Build(
         ChatLinks links, string? typeEmoji, string key, string title, string type, ChatProject project,
-        bool titleIsGuess, bool threadUnread, IReadOnlyList<ChatProject> others, long rowId = 0)
+        bool titleIsGuess, bool threadUnread, IReadOnlyList<ChatProject> others, long rowId = 0, int category = 0)
     {
-        List<string> lines = [$"Project: {project.Name} ({project.Key}) · Type: {type}"];
+        var said = $"Project: {project.Name} ({project.Key}) · Type: {type}";
+        if (category != Categories.None) said += $" · Category: {Categories.Name(category)}";
+        List<string> lines = [said];
         if (titleIsGuess) lines.Add(TitleGuessed);
 
         List<ChatAction> actions = [.. ChatFixAction.Types.Select(t => new ChatAction(ChatFixAction.WriteType(t, rowId), t, Primary: t == type))];
