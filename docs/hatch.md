@@ -2657,10 +2657,25 @@ loop-only one.** An issue whose `EffectiveHumanWork` reads `human` is
 refused by `work/next`, `work/queue`, `work/{key}` and a hop alike, with
 kind `BlockedKinds.Person`: *"human work - a person does this one, and
 no runner picks it up"*, or *"human work from `HA-12` - ..."* when the
-value is inherited from an ancestor. A local issue is refused the same way,
+value is inherited from an ancestor. That is **ready** human work. Human work
+that cannot be started yet is still refused, and says what it waits on, in the
+words an agent's row gets for the same hold with *"human work, "* in front: a
+start date ahead reads *"human work, not workable until ..."* with kind
+`other`, and a ticket it waits on that is not done reads *"human work, `HA-12`
+is not done, and this cannot be implemented until it is"* with kind
+`dependency` and the blocker ids, in any column. The date is judged first, then
+the dependencies; a pause is folded before either, as for any ticket. The test
+is `HumanWorkStates.Read`, the one the card's `humanWorkState` reads, so the
+queue row and the card cannot disagree. A named dispatch takes no loop and
+judges no start date, as for any row. Only ready human work is kind `person`,
+so only it wears **Needs you** in the flow view. A scan row carries
+`HumanWork`, set whatever kind the fold answered, and a reader that means
+"human work" asks it and not the kind: the goose's standing-still check and the
+train read do. A local issue is refused the same way,
 in the same place and with the same kind, with its own words: *"worked
 locally - somebody is working this outside the runners, and no runner picks
-it up"*, or *"worked locally from `HA-12` - ..."* when inherited. Not conditional on a hop the way the
+it up"*, or *"worked locally from `HA-12` - ..."* when inherited, and says
+nothing of what it waits on. Not conditional on a hop the way the
 economy and low-priority folds are: a hop is exactly a move with no
 session, and a human issue gets none. Moving it by hand - the board, or
 `hatch move` - is unaffected; dispatch is the only reader of the override,
@@ -6692,7 +6707,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |
 | `/issues/{key}/priority` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ priority }` — `"paused"`, `"economy"`, `"low"`, `"normal"`, `"expedited"` or `"emergency"`. Every level but paused floats on the board and is taken first by the dispatcher, most severe first; paused sinks to the bottom and is folded by every dispatch with its own sentence. Setting what it already holds writes nothing; an unknown name is `400` |
-| `/issues/{key}/trunk-fix` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ on }` — `true` names the issue as the fix for every failing trunk of its project, taking the name from any other issue; `false` lets go of every trunk it fixes. `409` with a sentence for an epic, an ambition, an issue in a finished or deferred column, and a project with no failing trunk. Setting what already holds writes nothing |
+| `/issues/{key}/trunk-fix` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ on }` — `true` names the issue as the fix for every failing trunk of its project, taking the name from any other issue; `false` lets go of every trunk it fixes. `409` with a sentence for an epic, an ambition, a work ticket with a child, an issue in a finished or deferred column, and a project with no failing trunk. Setting what already holds writes nothing |
 | `/issues/{key}/expedite` | PUT | **Person only** — plain `[RequireRole(User)]`. Legacy two-level alias for `/priority` above. `{ expedited }` — `true` sets expedited, `false` sets normal. Setting what it already holds writes nothing |
 | `/issues/{key}/pre-approval` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action so it holds with the wall off. `{ level }` — `"none"`, `"express"` or `"preapproved"` — see [Express](#pre-approval). Express needs the same permission a move into the column that feeds implementation needs; preapproved needs an approver. Setting what it already holds writes nothing; an unknown name is `400` |
 | `/issues/{key}/one-pr` | PUT | **Open to a key** — `[RequireRole(User, AcceptKey = true)]`. `{ value }` — `"on"`, `"off"` or `"inherit"` (the project's default) — see [One pull request](#one-pull-request). A story only: anything else is `400` naming its type; an unknown value is `400`. `409` once work under the story has started. Setting what it already holds writes nothing |
@@ -7337,7 +7352,8 @@ this.
 
 An issue is a candidate when all of these hold:
 
-- It is in the project the bug would be filed in, and is a story, a bug or a task.
+- It is in the project the bug would be filed in, and is a story, a bug, a task, or a work ticket with no children (one with a child,
+  visible to the caller or not, is never a candidate).
 - It stands in the review column, or in a code column — board order from where
   code is written up to, not including, review.
 - It is not held, has no person assigned (a key assigned is a runner and does
@@ -13192,7 +13208,10 @@ sentence saying which one it failed is what `work/queue` reports:
     the value is inherited, kind `person`; where the value found is `local`,
     with *worked locally - somebody is working this outside the runners, and
     no runner picks it up*, or *worked locally from `HA-12` - ...* when
-    inherited, kind `person` as well; asked beside the paused fold,
+    inherited, kind `person` as well. Human work that cannot start yet says what
+    it waits on, behind *human work, *, with kind `other` for a start date ahead
+    and `dependency` for a ticket not done (see [Human work](#human-work));
+    only ready human work is kind `person`. Asked beside the paused fold,
     ahead of every loop-only one, and not conditional on a hop — a hop is a
     move with no session, and a human issue gets none. Unlike the paused
     fold, an explicit `agent` on a nearer row stops the walk the same as an

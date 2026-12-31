@@ -1446,6 +1446,34 @@ public class TrainsTests
         Assert.Null(review.Why);
     }
 
+    /// <summary>HA-4185: a blocked human row answers a dependency kind, and its mover is still a person.</summary>
+    [Fact]
+    public async Task AHumanRowInReview_WaitingOnATicket_NamesAPersonAsTheMover()
+    {
+        var rig = await NewAsync();
+        await rig.LoopRunnerAsync(RunnerName());
+        await rig.ProjectAsync("AAA");
+        var blocker = await rig.IssueAsync("AAA", 1, rig.ReviewId, rank: 1);
+        var human = await rig.IssueAsync("AAA", 2, rig.ReviewId, rank: 2, edit: i => i.HumanWork = true);
+        await rig.MergeCheckAsync(human, MergeVerdicts.Clean);
+        await rig.BuildCheckAsync(human, BuildVerdicts.None);
+        await rig.WriteAsync(async db =>
+        {
+            db.Dependencies.Add(new EfHatchIssueDependency
+            {
+                IssueId = human.Id, DependsOnId = blocker.Id, CreatedBy = "test", CreatedAt = Now,
+            });
+            await Task.CompletedTask;
+        });
+
+        var train = Assert.Single((await rig.ReadAsync()).Trains);
+        var row = Assert.Single(train.Review, r => r.Key == "AAA-2");
+
+        Assert.StartsWith("human work, AAA-1 is not done", row.Sentence);
+        Assert.Equal(TrainStates.Blocked, row.State);
+        Assert.Equal(TrainMovers.Person, Assert.Single(row.Next).Kind);
+    }
+
     [Fact]
     public async Task Parked_ARowBesideTheLine_TakesNoPlaceInIt()
     {

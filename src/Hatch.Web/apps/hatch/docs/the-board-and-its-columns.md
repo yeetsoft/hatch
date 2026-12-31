@@ -365,8 +365,10 @@ which keeps that row alone (on a touch screen it is always shown). **All** and
 **None** sit at its foot: **None** leaves the board blank on purpose, with the
 count reading *0 of N*, and **×** brings every type back. The choice, None
 included, is remembered in this browser; a choice saved as every type but `work`, or but `work` and `shaping`, or but `work`, `shaping` and `screening`, and so on back through `brainstorm` and `ambition`, reads as all ten. **Needs a person** (tooltip: "Cards only a person can move")
-shows only the cards a person has to move: human work (a card set to **Human**,
-not **Local**), a card holding a question nobody has answered, and a card whose
+shows only the cards a person has to move: ready human work (a card set to
+**Human**, not **Local**, that is not paused, has no start date ahead and waits
+on nothing open; blocked human work wears a hollow grey ◇ whose tooltip says
+why, and is left out), a card holding a question nobody has answered, and a card whose
 row in the work queue no pass and no live runner will move - a deadlock, a step
 with no playbook, a stall, a ready step no live runner can take, or a step
 waiting on a person. It does not show a card waiting on a dependency, a full

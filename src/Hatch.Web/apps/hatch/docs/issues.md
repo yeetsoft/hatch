@@ -752,7 +752,10 @@ WIP section and holds the trunk-fix election the same way. A child under a
 A `human` ticket — its own value or the nearest ancestor's — is refused by
 `work/next`, `work/queue`, `work/{key}` and a hop with a kind sentence: "human
 work - a person does this one, and no runner picks it up", or "human work
-from `HA-12` - ..." when the value is inherited. A `local` ticket gets
+from `HA-12` - ..." when the value is inherited. That is the sentence of ready human work. One
+that cannot start yet says what it waits on, with "human work, " in front: "human work, `HA-12` is
+not done, and this cannot be implemented until it is", or "human work, not workable until ..." for a
+start date ahead. In the flow view only ready human work wears Needs you. A `local` ticket gets
 "worked locally - somebody is working this outside the runners, and no runner
 picks it up", or "worked locally from `HA-12` - ...". Moving it by hand, on the
 board or with `hatch move`, is unaffected — the override is dispatch's own
@@ -779,12 +782,13 @@ value, its own value and the ticket it was inherited from, beside Local
 model; the status bar and the facts say **Local** for a local ticket, naming the
 ancestor when inherited. A board card marked human wears a ◆ mark, and one marked
 local a ⌂ mark in the primary colour, each with a tooltip carrying the same source. A card
-marked human, own or inherited, also has a faint purple background, so it stands out from across the
-board; local keeps the plain one.
+that is ready human work, own or inherited, also has a faint purple background, so it stands out from across the
+board; local keeps the plain one. Blocked human work, which is paused, has a start date ahead or waits on
+an open ticket, keeps the plain background too: its mark is a hollow grey ◇ and its tooltip says why.
 
-A card with open human work anywhere beneath it, at any depth, wears a strong purple border, so an epic
-held up by a person reads so from across the board. The border goes once that work is done or deferred.
-A human card keeps only its background; a local card may wear the border.
+A card with ready human work anywhere beneath it, at any depth, wears a strong purple border, so an epic
+held up by a person reads so from across the board. The border goes once that work is done, deferred or blocked.
+A human card never wears it; a local card may.
 
 On an issue's page, the Progress section (Epics, on an ambition) and each row in it show which way to
 drill while ready human work waits beneath: work a person can start now. They wear the same purple,
@@ -878,7 +882,7 @@ naming the repository first where more than one trunk is named. Ticking and
 unticking change the page with no reload, and the attention row for the failing
 trunk links to the issue while it is ticked and offers *File a bug* again once it
 is not. An unticked box is disabled, and its hover title says why, on an epic or
-an ambition, on an issue in a finished or deferred column, and where no trunk of
+an ambition, on a work ticket with a child, on an issue in a finished or deferred column, and where no trunk of
 the project is failing. A ticked box is never disabled for those reasons, so a
 finished issue can be let go. A key holder sees the state as words with no box,
 since the route is a person's.

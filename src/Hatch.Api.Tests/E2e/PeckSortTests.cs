@@ -208,6 +208,7 @@ public class PeckSortTests(ITestOutputHelper output)
 
             // Undo takes the drop back and shows the same todo again.
             await deadline.BoundAsync("reading the undo bar", () => Assertions.Expect(page.Locator(".peck-undo-text")).ToHaveTextAsync($"Dropped: {Titles[4]}"));
+            // One read, with no wait before it: the undo bar and the card change in one draw, so a card still showing the todo just dropped is a bug in Sort.
             var afterDrop = await ReadCard();
             Assert.Equal(Titles[0], afterDrop.GetProperty("title").GetString());
             Assert.Equal("5 of 5", afterDrop.GetProperty("progress").GetString());

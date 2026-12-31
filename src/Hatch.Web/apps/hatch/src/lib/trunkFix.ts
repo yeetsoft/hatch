@@ -38,12 +38,15 @@ export function trunkFixSaid(fixes: TrunkFix[] | null | undefined): string {
     server's order, so a refusal the page would have drawn is the one the title
     gives. A ticked box is never blocked, so a finished issue can be let go. */
 export function trunkFixBlocked(
-  issue: Pick<Issue, 'key' | 'type' | 'projectKey' | 'trunkFix' | 'failingTrunks'>,
+  issue: Pick<Issue, 'key' | 'type' | 'projectKey' | 'trunkFix' | 'failingTrunks' | 'childKeys' | 'childBeyondScope'>,
   status: Pick<Status, 'isTerminal' | 'isDeferred'> | undefined,
 ): string | null {
   if (hasTrunkFix(issue.trunkFix)) return null;
   if (issue.type === 'epic' || issue.type === 'ambition') {
     return `${issue.key} is ${issue.type === 'epic' ? 'an epic' : 'an ambition'}, and no session writes code on one`;
+  }
+  if (issue.type === 'work' && (issue.childKeys.length > 0 || issue.childBeyondScope)) {
+    return `${issue.key} has children, and no session writes code on it`;
   }
   if (status?.isTerminal || status?.isDeferred) {
     return `${issue.key} stands in a finished or deferred column, so it cannot fix the trunk`;

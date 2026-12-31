@@ -63,7 +63,7 @@ builder.Services.AddSingleton<ISecrets>(new EnvSecrets(builder.Configuration));
 // which throws "A second operation was started on this context..." under
 // concurrent load. Scoped AppDbContext is still available (resolved from the
 // same pool) for services that only ever touch the DB sequentially.
-builder.Services.AddPooledDbContextFactory<AppDbContext>(o =>
+builder.Services.AddPooledDbContextFactory<AppDbContext>((sp, o) =>
 {
     // The history table pinned into public, so neither the migrate step nor the
     // readiness check leaves it to the role's search path (Ef/CoreMigrations.cs).
@@ -71,7 +71,7 @@ builder.Services.AddPooledDbContextFactory<AppDbContext>(o =>
 
     // Counts and times commands and connection opens for the request table and
     // its log line, and changes none of them.
-    o.AddInterceptors(StatementCounter.Instance, ConnectionTimer.Instance);
+    o.AddInterceptors(StatementCounter.Instance, sp.GetRequiredService<ConnectionTimer>());
 
     // Moves the board version when a person is written, which decides whose priority is honoured.
     o.AddInterceptors(BoardVersion.Instance.Interceptors);
