@@ -98,8 +98,14 @@ trace is unchanged.
 `cssPixels`), not the device-scaled 1179x2556 a plain screenshot would take at `iPhone 14 Pro`'s
 scale of 3, since a full-page capture at that scale has already crashed a WebKit page twice
 (above); the case's phone screenshots are now 393 pixels wide (HA-4113). `E2eHarness.OpenAsync`
-also logs "the page crashed" when WebKit's own `Crash` event fires, so a `TargetClosedException`
-after that line is a crash and one with no such line is some other close. Measured in
+also logs "the page crashed" when WebKit's own `Crash` event fires. A `TargetClosedException`
+carries no log, so that line alone could not say what closed a page; since HA-4138 `ActAsync`
+catches it and rethrows with the cause (`the page crashed`, `the page closed with no crash
+event` or `the browser disconnected`), the phase and the host's log so far. The phone case's
+first composer press stalled waiting for the textarea to be "stable" (an animation frame)
+before the page closed, in four runs in a week, so that press is now `E2eHarness.FocusAsync`,
+which waits for the element and not for a settled box; the desktop branch is unchanged. The
+cause of those four closes was never named, since the harness could not then. Measured in
 Playwright's own image (`mcr.microsoft.com/playwright/dotnet:v1.63.0-noble`), the phone case
 alone passed 30 of 30 both before and after this change - it needs the wide Chromium lane
 CI now runs beside it to reproduce the crash at all, which a local measurement did not

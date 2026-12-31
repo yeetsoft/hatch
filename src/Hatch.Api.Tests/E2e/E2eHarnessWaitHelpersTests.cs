@@ -13,6 +13,7 @@ public class E2eHarnessWaitHelpersTests
     private const string Page = """
         <!doctype html><title>start</title>
         <button id="save" onclick="fetch('/api/save', { method: 'PUT' })">Save</button>
+        <input id="field">
         <button id="off" disabled>Off</button>
         <button id="hidden" style="display:none">Hidden</button>
         <button id="covered" style="position:fixed;bottom:0;right:0;width:100px;height:40px">Covered</button>
@@ -28,6 +29,23 @@ public class E2eHarnessWaitHelpersTests
     [InlineData("**/peck/time?month=*", "/peck/timeXmonth=1", false)]
     public void AGlob_BecomesAnAnchoredExpression(string glob, string address, bool matches) =>
         Assert.Equal(matches, E2eHarness.GlobToRegex(glob).IsMatch(address));
+
+    [Theory]
+    [InlineData(true, true, true, "the page crashed")]
+    [InlineData(false, true, true, "the page closed with no crash event")]
+    [InlineData(false, false, true, "context closed with no crash or close event")]
+    [InlineData(false, true, false, "the browser disconnected")]
+    [InlineData(true, true, false, "the browser disconnected")]
+    public void ACloseIsNamedByItsCause(bool crashed, bool closed, bool connected, string expected) =>
+        Assert.Contains(expected, E2eHarness.NameTheClose(crashed, closed, connected));
+
+    [SkippableFact(Timeout = 120_000)]
+    public Task AFocusedInput_IsTheActiveElement() => RunAsync(nameof(AFocusedInput_IsTheActiveElement), async (harness, deadline) =>
+    {
+        await harness.FocusAsync(deadline, "#field");
+
+        Assert.Equal("field", await harness.EvaluateAsync<string>(deadline, "reading the focus", "() => document.activeElement.id"));
+    });
 
     [SkippableFact(Timeout = 120_000)]
     public Task AnAddressMadeJustBeforeTheWait_IsSeenAtOnce() => RunAsync(nameof(AnAddressMadeJustBeforeTheWait_IsSeenAtOnce), async (harness, deadline) =>

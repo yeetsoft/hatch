@@ -211,6 +211,8 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     private IBrowserContext? context;
     private IPage? page;
     private bool failed;
+    private volatile bool pageCrashed;
+    private volatile bool pageClosed;
     private DeviceProfile? profile;
     private WebKitGate.Lease? webKitLease;
 
@@ -339,8 +341,13 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
             page.SetDefaultTimeout(0);
             page.SetDefaultNavigationTimeout(0);
             page.PageError += (_, message) => { lock (pageErrors) pageErrors.Add(message); };
-            // No crash means a close, not a crash: the next TargetClosedException then says which it was.
-            page.Crash += (_, _) => logs.CreateLogger("E2eHarness").LogWarning("the page crashed");
+            // The flags, not only the log line, are what ActAsync reads to say why a press found the page closed (HA-4138).
+            page.Crash += (_, _) =>
+            {
+                pageCrashed = true;
+                logs.CreateLogger("E2eHarness").LogWarning("the page crashed");
+            };
+            page.Close += (_, _) => pageClosed = true;
 
             await page.GotoAsync(path);
         });
@@ -363,6 +370,13 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// <summary>Clicks the first element matching <paramref name="selector"/>, once it is visible and enabled.</summary>
     public Task ClickAsync(Deadline deadline, string selector) =>
         ActAsync(deadline, $"clicking {selector}", "pressing", selector, (locator, timeout) => locator.ClickAsync(new() { Timeout = timeout }));
+
+    /// <summary>
+    /// Focuses the first element matching <paramref name="selector"/> once it is there. Unlike <see cref="ClickAsync"/> it
+    /// does not wait for the element's box to stop moving, so it needs no animation frame to have fired.
+    /// </summary>
+    public Task FocusAsync(Deadline deadline, string selector) =>
+        ActAsync(deadline, $"focusing {selector}", "focusing", selector, (locator, timeout) => locator.FocusAsync(new() { Timeout = timeout }));
 
     /// <summary>Replaces what the first input matching <paramref name="selector"/> holds with <paramref name="text"/>, firing the events a person typing it would.</summary>
     public Task FillAsync(Deadline deadline, string selector, string text) =>
@@ -387,9 +401,48 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
             }
             catch (System.TimeoutException)
             {
-                throw new System.TimeoutException($"{verb} {selector} gave up after {limit.TotalSeconds:0.#}s: {await WhyStuckAsync(selector)}");
+                string why;
+                try
+                {
+                    why = await WhyStuckAsync(selector);
+                }
+                catch (PlaywrightException e) when (IsClosed(e))
+                {
+                    // The press stalled to its limit and the page was gone when it was asked why.
+                    throw Closed(phase, $"{verb} {selector} gave up after {limit.TotalSeconds:0.#}s and then", e);
+                }
+
+                throw new System.TimeoutException($"{verb} {selector} gave up after {limit.TotalSeconds:0.#}s: {why}");
+            }
+            catch (PlaywrightException e) when (IsClosed(e))
+            {
+                throw Closed(phase, $"{verb} {selector}:", e);
             }
         });
+
+    private static bool IsClosed(PlaywrightException e) =>
+        e.Message.StartsWith("Target page, context or browser has been closed", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A <c>TargetClosedException</c> carries no log, so a crash cannot be told from another close by reading it.
+    /// This one says which it was, in which phase, and what the host had logged by then (HA-4138).
+    /// </summary>
+    private PlaywrightException Closed(string phase, string doing, PlaywrightException e)
+    {
+        var cause = NameTheClose(pageCrashed, pageClosed, browser?.IsConnected ?? false);
+        return new PlaywrightException($"{doing} {cause} (during {phase}). {e.Message}{Environment.NewLine}Host log so far:{Environment.NewLine}{LogsSoFar()}", e);
+    }
+
+    /// <summary>
+    /// Names what closed a page, from the flags the page's <c>Crash</c> and <c>Close</c> events set and whether the
+    /// browser is still connected. A disconnected browser is named first, since it takes its pages with it.
+    /// </summary>
+    internal static string NameTheClose(bool crashed, bool closed, bool browserConnected)
+    {
+        if (!browserConnected) return "the browser disconnected";
+        if (crashed) return "the page crashed";
+        return closed ? "the page closed with no crash event" : "the page's context closed with no crash or close event";
+    }
 
     private static TimeSpan Smaller(TimeSpan limit, TimeSpan remaining)
     {
