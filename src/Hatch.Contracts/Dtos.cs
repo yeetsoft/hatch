@@ -1052,6 +1052,12 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// </param>
 /// <param name="ActivityAt">When anything last happened on the issue; see <see cref="EfHatchIssue.ActivityAt"/>. Trailing and defaulted; null where the builder had no issue row.</param>
 /// <param name="Parked">Why the ticket is parked, or null where it is not. See <see cref="ParkedDto"/>. Trailing and defaulted.</param>
+/// <param name="HumanWorkState">Whether open human work is ready, and what blocks it; null on every other issue. See <see cref="HumanWorkStateDto"/>. Trailing and defaulted.</param>
+/// <param name="Category">
+/// The ticket's own category - <c>"feature"</c>, <c>"bug"</c> or <c>"none"</c>,
+/// see <see cref="Categories"/>. Null only where a board sent none, which is how
+/// a runner newer than its board tells. Trailing and defaulted.
+/// </param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -1121,7 +1127,9 @@ public record IssueCardDto(
     IReadOnlyList<TrunkFixDto>? TrunkFix = null,
     long PausedSeconds = 0,
     DateTimeOffset? ActivityAt = null,
-    ParkedDto? Parked = null)
+    ParkedDto? Parked = null,
+    HumanWorkStateDto? HumanWorkState = null,
+    string? Category = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1452,6 +1460,11 @@ public record IssueClaimDto(
 /// own, never inherited. Null only where a board sent none, which is how a
 /// runner newer than its board tells; this board always sends it.
 /// </param>
+/// <param name="Category">
+/// The issue's own category - <c>"feature"</c>, <c>"bug"</c> or <c>"none"</c>,
+/// see <see cref="Categories"/>. Null only where a board sent none, which is how
+/// a runner newer than its board tells; this board always sends it.
+/// </param>
 /// <param name="TitleStandIn">
 /// True while the issue's title is one the board composed itself and nobody has
 /// retitled since, so a session may still replace it. False on every other
@@ -1497,6 +1510,7 @@ public record IssueClaimDto(
 /// <param name="CodingEffort">The effort of the coding pick, or null.</param>
 /// <param name="CodingPickBy">Who last changed the coding pick, or null.</param>
 /// <param name="Parked">Why the ticket is parked, or null where it is not. See <see cref="ParkedDto"/>. Only the single issue read carries it.</param>
+/// <param name="HumanWorkState">Whether open human work is ready, and what blocks it; null on every other issue. See <see cref="HumanWorkStateDto"/>. Only the single issue read carries it.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1615,7 +1629,9 @@ public record IssueDto(
     string? CodingPickBy = null,
     HumanNoteDto? HumanNote = null,
     IssueClimbLevelDto? ClimbLevel = null,
-    ParkedDto? Parked = null)
+    ParkedDto? Parked = null,
+    HumanWorkStateDto? HumanWorkState = null,
+    string? Category = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -2317,6 +2333,59 @@ public static class TitleLevels
 }
 
 /// <summary>
+/// A ticket's category, whatever its type: a new feature, a bug fix, or none
+/// said - see <see cref="EfHatchIssue.Category"/>. None is zero, so a column
+/// that was never written reads none, and it is a name like the other two, so
+/// that a child can be filed with none under a parent that has one.
+/// </summary>
+public static class Categories
+{
+    public const int None = 0;
+    public const int Feature = 1;
+    public const int Bug = 2;
+
+    public const string NoneName = "none";
+    public const string FeatureName = "feature";
+    public const string BugName = "bug";
+
+    /// <summary>The category's name, for the wire - see <see cref="TryParse"/> for the reverse. An unknown number reads none.</summary>
+    public static string Name(int category) => category switch
+    {
+        Feature => FeatureName,
+        Bug => BugName,
+        _ => NoneName,
+    };
+
+    /// <summary>The name's category, or <see langword="false"/> for anything that is not exactly one of the three.</summary>
+    public static bool TryParse(string? name, out int category)
+    {
+        (category, var ok) = name switch
+        {
+            FeatureName => (Feature, true),
+            BugName => (Bug, true),
+            NoneName => (None, true),
+            _ => (None, false),
+        };
+        return ok;
+    }
+
+    /// <summary>What a name outside the three is refused with.</summary>
+    public static string Unknown(string name) => $"\"{name}\" is not a category - {FeatureName}, {BugName} or {NoneName}";
+
+    /// <summary>
+    /// The category a ticket is filed with: the one named, else
+    /// <see cref="Bug"/> for a bug-type ticket, else its parent's, else
+    /// <see cref="None"/>. Asked at filing only: a later retype or reparent
+    /// changes nothing.
+    /// </summary>
+    /// <param name="named">The category the filing named, or null where it named none.</param>
+    /// <param name="type">The type the ticket is filed as.</param>
+    /// <param name="parents">The parent's category, or null where there is no parent.</param>
+    public static int AtFiling(int? named, string type, int? parents) =>
+        named ?? (type == "bug" ? Bug : parents ?? None);
+}
+
+/// <summary>
 /// The four reasons the board can give for leaving an issue's description whole,
 /// see <see cref="EfHatchIssue.LeftWholeReason"/>. Words only: nothing else is
 /// stored, and the sentences that say them live where they are shown.
@@ -2848,6 +2917,13 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// limits of <c>PUT .../human-note</c>, a 400 where it is out of them, and born in the one save with no
 /// <c>human_note_changed</c> event, as <paramref name="HumanWork"/> is.
 /// </param>
+/// <param name="Category">
+/// The category the ticket is born with - <c>feature</c>, <c>bug</c> or
+/// <c>none</c>, see <see cref="Categories"/>. Absent (or null) is <c>bug</c> for
+/// a <c>bug</c> type, else the parent's, else <c>none</c>; a named one wins,
+/// <c>none</c> included. A person or a key may name it. Any other name, <c>""</c>
+/// included, is a 400. Born in the one save with no <c>category_changed</c> event.
+/// </param>
 public record IssueCreateRequest(
     int ProjectId,
     string Type,
@@ -2870,7 +2946,8 @@ public record IssueCreateRequest(
     string? PlanningEffort = null,
     string? CodingModel = null,
     string? CodingEffort = null,
-    HumanNoteDto? HumanNote = null);
+    HumanNoteDto? HumanNote = null,
+    string? Category = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which
@@ -2938,6 +3015,12 @@ public record IssueCreateRequest(
 /// Whether a todo is left out of the client's report. Null leaves it alone; true or false sets it.
 /// Refused for an issue that is not a todo.
 /// </param>
+/// <param name="Category">
+/// The ticket's category - <c>feature</c>, <c>bug</c> or <c>none</c>, see
+/// <see cref="Categories"/>. Null leaves it alone; any other name, <c>""</c>
+/// included, is refused. A person or a key may set it. A change writes one
+/// <c>category_changed</c> event. Refused for a todo.
+/// </param>
 public record IssuePatchRequest(
     string? Title,
     string? Description,
@@ -2956,7 +3039,8 @@ public record IssuePatchRequest(
     AskedByRequest? AskedBy = null,
     SourceRequest? Source = null,
     bool? NeedsTicket = null,
-    bool? LeftOutOfReport = null);
+    bool? LeftOutOfReport = null,
+    string? Category = null);
 
 /// <summary>
 /// A drop on the board: which column, and which cards it landed between. The
@@ -3073,6 +3157,11 @@ public record RunnerSessionRefusalDto(string Error, DateTimeOffset LastSeenAt, i
 /// The human-work setting, by the name <c>PUT /issues/{key}/human-work</c> takes:
 /// <c>inherit</c>, <c>human</c>, <c>local</c> or <c>agent</c>. A person's call - a key naming it is refused.
 /// </param>
+/// <param name="Category">
+/// The category to set on each ticket - <c>feature</c>, <c>bug</c> or
+/// <c>none</c>, as <see cref="IssuePatchRequest"/> takes it. A key may send it.
+/// A todo named in the request is reported as a failure.
+/// </param>
 public record IssueBulkEditRequest(
     IReadOnlyList<string> Keys,
     string? Type = null,
@@ -3085,7 +3174,8 @@ public record IssueBulkEditRequest(
     string? FiledFromKey = null,
     string? Priority = null,
     string? PreApproval = null,
-    string? HumanWork = null);
+    string? HumanWork = null,
+    string? Category = null);
 
 // ---- Comments and events ----
 
@@ -4440,6 +4530,18 @@ public record BoardDto(
 /// <param name="Since">When that pause began, and never before the ticket was filed. A ticket filed already paused was parked when it was filed.</param>
 /// <param name="By">Who set that pause, as a name. Null where nobody is recorded, and for an ancestor the reader may not see.</param>
 public record ParkedDto(string Pause, string? From, DateTimeOffset Since, string? By);
+
+/// <summary>
+/// Whether open human work can be started, and every reason it cannot. Open human work is an issue whose
+/// effective <c>humanWork</c> is <c>human</c> and whose column is neither done nor deferred. A pause is a
+/// reason too, and is read off <see cref="ParkedDto"/> beside this.
+/// </summary>
+/// <param name="Ready">True where the issue is not paused, has no start date ahead and waits on nothing.</param>
+/// <param name="StartsAt">The issue's own start date while it is still ahead, else null.</param>
+/// <param name="WaitsOn">The keys of the open issues it waits on - its own, or the nearest ancestor's - that the reader may see.</param>
+/// <param name="WaitsOnFrom">The ancestor whose dependencies these are; null where they are the issue's own, or the ancestor is beyond the reader's scope.</param>
+/// <param name="WaitsOnBeyondScope">True where it also waits on an issue the reader cannot see.</param>
+public record HumanWorkStateDto(bool Ready, string? StartsAt, IReadOnlyList<string> WaitsOn, string? WaitsOnFrom, bool WaitsOnBeyondScope);
 
 /// <summary>The names <see cref="ParkedDto.Pause"/> takes.</summary>
 public static class ParkedPauses

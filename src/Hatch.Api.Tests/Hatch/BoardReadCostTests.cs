@@ -53,7 +53,7 @@ public class BoardReadCostTests(ITestOutputHelper output)
     /// cards that are not on the board change nothing the board says. A deliberate change to what
     /// the board answers re-records it, from the figure the failure prints.
     /// </summary>
-    private const string Digest = "5BDBC189D4C62817BA3D207FD98A8E3BA44E533A6D8646DFF47FB3E02D42CB34";
+    private const string Digest = "A5F539CDEBD753F8C3846B129FB4C8916E51BEA5DCBB8DFD39410A7D66367346";
 
     [SkippableFact]
     public async Task TheBoardRead_CostsWhatTheBoardHolds_AndNotWhatTheHistoryHolds()
@@ -310,6 +310,46 @@ public class BoardReadCostTests(ITestOutputHelper output)
         }
 
         if (failures.Count > 0) Assert.Fail(string.Join(Environment.NewLine, failures));
+    }
+
+    /// <summary>
+    /// Human work (HA-4182): a board holding open human cards costs one statement more than the pinned board
+    /// with none - the unmet dependency edges, read once however many cards ask. The seed marks no human work,
+    /// so this one marks some.
+    /// </summary>
+    [SkippableFact]
+    public async Task TheBoardRead_WithOpenHumanWork_CostsOneStatementMore()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the counts come from a real Postgres. Run `make test-api-db`, " +
+            "or point the variable at a scratch database that may be dropped.");
+
+        var (connectionString, _) = await ReadCostSeed.SeedAsync(
+            ReadCostSeed.Small, Now, SeedIssues, async (db, board, issues) =>
+            {
+                await ExtendAsync(db, board, issues, 0);
+
+                var human = issues.Where(i => i.StatusId != board.Done && i.StatusId != board.Later).Take(40).Select(i => i.Id).ToList();
+                await db.Issues.Where(i => human.Contains(i.Id)).ExecuteUpdateAsync(s => s.SetProperty(i => i.HumanWork, true));
+            });
+
+        var normals = new ColumnNormals();
+        await using (var warm = Open(connectionString))
+            Assert.NotNull((await Build(warm, normals).GetBoard(default)).Value);
+
+        BoardDto? answer = null;
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            answer = (await Build(db, normals).GetBoard(default)).Value
+                ?? throw new InvalidOperationException("the read was refused");
+        });
+
+        var open = answer!.Issues.Count(i => i.HumanWorkState is not null);
+        output.WriteLine($"{measured.Cost.Statements} statements, {open} open human cards, read: {measured.Cost.Read}");
+
+        Assert.True(open > 1, $"the seed marked human work and the board holds {open} cards with a state");
+        Assert.Equal(Pinned[0].Statements + 1, measured.Cost.Statements);
     }
 
     /// <summary>

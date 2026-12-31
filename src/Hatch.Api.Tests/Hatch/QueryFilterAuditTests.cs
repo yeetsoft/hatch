@@ -168,15 +168,19 @@ public class QueryFilterAuditTests
             + "Dispatch.ForCallerAsync, by the same test the query filter opens with, so what a fold sees of a playbook "
             + "is what the filtered read gave it before."
             + " List: the read is narrowed to boards, so a list's playbook never leaves it."),
-        ["Dispatch.ForAsync"] = (3, ListRule.LeftOut,
-            "The priority tree every projection leans on, and the dependency gate's own edges. A blocker in a "
-            + "project the caller cannot see still blocks, a level on an ancestor there still applies, and a hidden "
+        ["Dispatch.ForAsync"] = (2, ListRule.LeftOut,
+            "The priority tree every projection leans on. A level on an ancestor there still applies, and a hidden "
             + "issue missing from the tree would read as unpaused and unblocked. The dispatcher reads the tree "
             + "whole, whatever the calling key's owner may see; the projections read it whole too, with the "
             + "reader's own scope laid over it, so what leaves is a level or a flag that a value came from outside "
             + "the scope, never a hidden key. The family gate and the work-in-progress count no longer open their "
             + "own: both take the one tree, and a child or a row in a project the caller cannot see still counts "
             + "through it."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["Dispatch.UnmetRowsAsync"] = (1, ListRule.LeftOut,
+            "The dependency gate's own edges, the whole board's or one issue's chain. A blocker in a project the caller "
+            + "cannot see still blocks. What leaves is an id and a key, and a read that shows a key drops one the "
+            + "reader cannot see."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["Preemption.AnyOpenEmergencyAsync"] = (2, ListRule.LeftOut,
             "Whether any open issue is at emergency level, on its own row or an ancestor's: the emergency rows, "
@@ -274,7 +278,8 @@ public class QueryFilterAuditTests
             "One issue's own family for a single-issue read (HA-3797): itself, every ancestor above it, its direct "
             + "children, and the runner omissions of the ancestor chain, past the filters the way ForReaderAsync "
             + "already is - a level set on an ancestor in a project the caller cannot see still applies, and "
-            + "Disclose can still blank a parent or a child beyond the caller's own scope. What leaves of a hidden "
+            + "where the chain holds human work, each open blocker and its ancestors the same way (HA-4182), "
+            + "so a hidden blocker still blocks and gives no key. Disclose can still blank a parent or a child beyond the caller's own scope. What leaves of a hidden "
             + "row is a level, a flag and a key, the same as ForReaderAsync, never its title or column. "
             + "A rollup read (HA-3798) asks for the children in full, and then names their own children the way "
             + "it otherwise names the children, so the same flags and keys leave. "

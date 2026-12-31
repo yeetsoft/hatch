@@ -94,6 +94,24 @@ public class QuestionOverturnTests
     }
 
     [Fact]
+    public async Task TheReworkTask_TakesItsParentsCategory_AndNoneWithNoParent()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", h.Done, closedAt: Now);
+        story.Category = Categories.Feature;
+        await h.Db.SaveChangesAsync();
+        var loose = await h.FileAsync("task", h.Done, closedAt: Now);
+        var onStory = await h.AskAsync(story, QuestionLevels.MergeName);
+        var onLoose = await h.AskAsync(loose, QuestionLevels.MergeName);
+
+        await h.Overturn(story, onStory, "No");
+        await h.Overturn(loose, onLoose, "No");
+
+        Assert.Equal(Categories.Feature, (await h.Db.Issues.SingleAsync(i => i.FiledFromId == story.Id)).Category);
+        Assert.Equal(Categories.None, (await h.Db.Issues.SingleAsync(i => i.FiledFromId == loose.Id)).Category);
+    }
+
+    [Fact]
     public async Task AKeyFilesIntoTheAgentsColumn_AndAPersonIntoTheLeftmost()
     {
         var h = await NewAsync();

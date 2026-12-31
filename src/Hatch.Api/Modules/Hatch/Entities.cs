@@ -2653,6 +2653,19 @@ public class EfHatchIssue
     public int TitleLevel { get; set; }
 
     /// <summary>
+    /// What the ticket is, whatever its type: a
+    /// <see cref="Hatch.Contracts.Categories"/> value - none, feature or bug.
+    /// None is zero, so every row filed before this existed reads none.
+    /// </summary>
+    /// <remarks>
+    /// The issue's own. It is taken once at filing
+    /// (<see cref="Hatch.Contracts.Categories.AtFiling"/>): changing a parent's
+    /// category, or moving a ticket under another parent, changes no child. A
+    /// person or a key sets it. A todo carries none.
+    /// </remarks>
+    public int Category { get; set; }
+
+    /// <summary>
     /// True while this issue still carries a title the board composed itself -
     /// a weave's, a shaped draft's, a reflection's, a changelog task's, an
     /// overturn task's, a trunk-build bug's or a finding bug's - and nobody has
@@ -5590,6 +5603,13 @@ public class EfHatchIssueEvent
     /// same as <see cref="LocalModelChanged"/>.
     /// </summary>
     public const string TitleLevelChanged = "title_level_changed";
+
+    /// <summary>
+    /// The issue's category changed - see <see cref="EfHatchIssue.Category"/>.
+    /// The payload carries both sides by name as <c>from</c> and <c>to</c>, the
+    /// same as <see cref="TitleLevelChanged"/>. A filing writes none.
+    /// </summary>
+    public const string CategoryChanged = "category_changed";
 
     /// <summary>
     /// A question's level changed - see <see cref="EfHatchComment.Level"/>. The
