@@ -712,6 +712,27 @@ key, and never comes back; sending the same title again leaves it. The mark is n
 level - a marked issue still reads `tidy`, and setting the level leaves the mark
 alone - and `hatch show` says so on a `stand-in:` line.
 
+## Category
+
+A category on each ticket that says whether it is a new feature or a bug fix,
+whatever its type. There are three, by name: `feature`, `bug` and `none`.
+
+A ticket takes its category once, when it is filed. A filing that names one gets
+that one, `none` included. A filing that names none gets `bug` for a `bug` type,
+else its parent's category, else `none`. Retyping the ticket, moving it under
+another parent or changing a parent's category changes nothing afterwards.
+Tickets filed before the category existed read `none`, old bugs included.
+
+A person or an API key sets it, at filing or later, with
+[`POST /api/issues`, `PATCH /api/issues/{key}` or the bulk
+edit](api-reference#issues). Each later change is written to the ticket's history
+as a `category_changed` event, and setting the category it already holds writes
+nothing. A todo carries no category.
+
+A search reads it: [`category = bug`](hql#fields). It reads the ticket's own, so
+a `bug`-type ticket at `none` is not among them. `hatch show` prints it on a
+`category:` line. No page draws it.
+
 ## Human work
 
 A four-state override saying who works a ticket: `inherit` (the default),

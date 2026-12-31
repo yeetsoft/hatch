@@ -156,6 +156,7 @@ public class SearchController(
                 i.ClosedAt,
                 i.NoCode,
                 i.CreatedBy,
+                i.Category,
                 i.PreviousTitles,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
@@ -202,6 +203,7 @@ public class SearchController(
                 i.ClosedAt,
                 i.NoCode,
                 i.CreatedBy,
+                i.Category,
                 i.PreviousTitles,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
@@ -312,6 +314,7 @@ public class SearchController(
                 ClosedAt: i.ClosedAt,
                 NoCode: i.NoCode,
                 CreatedBy: i.CreatedBy,
+                Category: Categories.Name(i.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope,

@@ -245,6 +245,7 @@ public static class ChangelogTasks
                 ProjectId = project.Id,
                 Number = taskNumber,
                 Type = "task",
+                Category = Categories.AtFiling(null, "task", parentless ? null : closed.Category),
                 Title = title,
                 TitleStandIn = true,
                 Specification = string.Format(

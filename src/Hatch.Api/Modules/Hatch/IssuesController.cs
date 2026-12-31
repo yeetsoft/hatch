@@ -361,6 +361,14 @@ public class IssuesController(
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
             return BadRequest(invalid);
 
+        // Judged here rather than in CreateIssue, so every caller of this gets it.
+        int? category = null;
+        if (request.Category is { } categoryName)
+        {
+            if (!Categories.TryParse(categoryName, out var named)) return BadRequest(Categories.Unknown(categoryName));
+            category = named;
+        }
+
         // Who is writing, read once. A key's text is its Specification, so a key
         // that sends both texts is refused before anything is minted; a person's
         // two texts each go to their own field. The board's own text arrives as
@@ -483,6 +491,7 @@ public class IssuesController(
                 PreApprovalSetBy = preApproval is null ? null : setBy,
                 LocalModel = localModel,
                 TitleLevel = titleLevel,
+                Category = Categories.AtFiling(category, request.Type, parent.Issue?.Category),
                 Design = design,
                 DesignedAt = design ? now : null,
                 HumanWork = humanWork,
@@ -702,7 +711,7 @@ public class IssuesController(
 
         var patch = new IssuePatchRequest(
             null, null, request.Type, request.StatusId, request.ParentKey, request.ReadyAt, request.DueAt, null,
-            request.ProjectId, request.MoveDescendants, FiledFromKey: request.FiledFromKey);
+            request.ProjectId, request.MoveDescendants, FiledFromKey: request.FiledFromKey, Category: request.Category);
 
         if (Invalid(null, null, request.Type, required: false) is { } invalid) return BadRequest(invalid);
         if (!ReadEdit(patch, out var edit, out var editError)) return BadRequest(editError);
@@ -798,6 +807,13 @@ public class IssuesController(
 
             foreach (var (key, issue) in resolved)
             {
+                // The single edit refuses this in TodoPatchRefusal, which the batch never asks.
+                if (edit.Category is not null && issue.Type == EfHatchIssue.Todo)
+                {
+                    failures.Add(new IssueBulkFailureDto(key, TodoHasNoCategory));
+                    continue;
+                }
+
                 var (moved, error, conflict, full, rekeyedByThis, forbidden) =
                     await StageEditAsync(issue, edit, actor, who, now, bottoms, gate, wipOverride: false, ct);
                 if (forbidden is not null) failures.Add(new IssueBulkFailureDto(key, forbidden));
@@ -1076,6 +1092,13 @@ public class IssuesController(
         {
             events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.Retyped, new { from = issue.Type, to = type }, now));
             issue.Type = type;
+        }
+
+        // Its own: a retype above and a reparent below leave it as it is.
+        if (edit.Category is { } category && category != issue.Category)
+        {
+            events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.CategoryChanged, new { from = Categories.Name(issue.Category), to = Categories.Name(category) }, now));
+            issue.Category = category;
         }
 
         if (status is not null)
@@ -2001,14 +2024,15 @@ public class IssuesController(
         int? PreApproval = null,
         bool SetHumanWork = false,
         bool? HumanWork = null,
-        bool HumanWorkLocal = false)
+        bool HumanWorkLocal = false,
+        int? Category = null)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>
             Title is null && Description is null && Type is null && StatusId is null
             && ParentKey is null && FiledFromKey is null && Specification is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null
             && !SetAskedBy && !SetSource && !SetNeedsTicket && !SetLeftOutOfReport
-            && !SetPriority && !SetPreApproval && !SetHumanWork;
+            && !SetPriority && !SetPreApproval && !SetHumanWork && Category is null;
     }
 
     /// <summary>
@@ -2023,6 +2047,18 @@ public class IssuesController(
         if (!ReadMoment(request.ReadyAt, "readyAt", out var readyAt, out error)) return false;
         if (!ReadMoment(request.DueAt, "dueAt", out var dueAt, out error)) return false;
         if (!ReadPullRequestUrl(request.PullRequestUrl, out var pullRequestUrl, out error)) return false;
+
+        int? category = null;
+        if (request.Category is { } categoryName)
+        {
+            if (!Categories.TryParse(categoryName, out var named))
+            {
+                error = Categories.Unknown(categoryName);
+                return false;
+            }
+
+            category = named;
+        }
 
         edit = new IssueEdit(
             request.Title?.Trim(),
@@ -2040,7 +2076,8 @@ public class IssuesController(
             request.MoveDescendants,
             request.FiledFromKey,
             request.Specification?.Trim(),
-            request.OpenedWaitingPullRequest);
+            request.OpenedWaitingPullRequest,
+            Category: category);
 
         return true;
     }
@@ -2136,8 +2173,11 @@ public class IssuesController(
         if (request.MoveDescendants is not null) return "a todo has no descendants to move";
         if (request.WipOverride) return "a todo is not held to a work-in-progress limit, so there is nothing to override";
         if (request.OpenedWaitingPullRequest is not null) return "a todo has no pull request to wait on";
+        if (request.Category is not null) return TodoHasNoCategory;
         return null;
     }
+
+    private const string TodoHasNoCategory = "a todo has no category";
 
     /// <summary>What a request that files or retypes an issue as a todo is told: a todo is made one way.</summary>
     internal const string TodoIsAddedToAList = "a todo is added to a list, with POST /api/lists/{key}/todos - it is not filed or retyped as an issue";

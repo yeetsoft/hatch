@@ -2227,7 +2227,7 @@ public class WorkController(
                 i.AssigneePersonId, i.AssigneeApiKeyId, i.Priority, i.PreApproval, i.LocalModel,
                 i.StalledAt, i.StalledWhy, i.Held, i.PullRequestUrl,
                 i.PullRequestRecordedBy, i.PullRequestRecordedByKind,
-                i.ClosedAt, i.NoCode, i.CreatedBy,
+                i.ClosedAt, i.NoCode, i.CreatedBy, i.Category,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
@@ -2291,6 +2291,7 @@ public class WorkController(
                 ClosedAt: c.ClosedAt,
                 NoCode: c.NoCode,
                 CreatedBy: c.CreatedBy,
+                Category: Categories.Name(c.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope));

@@ -6848,6 +6848,121 @@ public class IssuesControllerTests
             Task.FromResult(Person?.Name ?? Key?.Name ?? Local?.Name ?? CallerIdentity.Unattributed);
     }
 
+    // ---- Category ----
+
+    [Theory]
+    [InlineData("bug", null, null, "bug")]
+    [InlineData("task", null, null, "none")]
+    [InlineData("task", null, "feature", "feature")]
+    [InlineData("task", null, "bug", "bug")]
+    [InlineData("bug", null, "feature", "bug")]
+    [InlineData("bug", "none", "feature", "none")]
+    [InlineData("bug", "feature", null, "feature")]
+    [InlineData("task", "none", "feature", "none")]
+    [InlineData("task", "bug", "feature", "bug")]
+    public async Task AFiledTicket_TakesTheCategoryNamed_ElseABugsOwn_ElseItsParents(
+        string type, string? named, string? parents, string expected)
+    {
+        var h = await NewAsync();
+        string? parentKey = null;
+        if (parents is not null)
+        {
+            var parent = Created(await h.Issues.CreateIssue(Filing(h, "story", parents), default));
+            parentKey = parent.Key;
+        }
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h, type, named, parentKey), default));
+
+        Assert.Equal(expected, filed.Category);
+        Assert.Equal(expected, Value(await h.Issues.GetIssue(filed.Key, default)).Category);
+        Assert.DoesNotContain(await h.Db.IssueEvents.ToListAsync(), e => e.Kind == EfHatchIssueEvent.CategoryChanged);
+    }
+
+    [Fact]
+    public async Task ALaterRetypeOrReparent_ChangesNoCategory()
+    {
+        var h = await NewAsync();
+        Created(await h.Issues.CreateIssue(Filing(h, "story", "feature"), default));
+        var task = await h.CreateAsync("task", "loose");
+
+        Value(await h.Issues.PatchIssue(task.Key, Patch(parentKey: "AER-1"), default));
+        var retyped = Value(await h.Issues.PatchIssue(task.Key, Patch(type: "bug"), default));
+
+        Assert.Equal("none", retyped.Category);
+    }
+
+    /// <summary>A row written with no category, as every one filed before the column was.</summary>
+    [Fact]
+    public async Task ATicketThatWasNeverGivenOne_ReadsNone_OnTheReadAndOnEveryCard()
+    {
+        var h = await NewAsync();
+        await h.SeedAsync(1);
+
+        Assert.Equal("none", Value(await h.Issues.GetIssue("AER-1", default)).Category);
+        Assert.Equal("none", Assert.Single(Value(await h.Issues.SearchIssues(null, null, null, null, null, null, null, default))).Category);
+        Assert.Equal("none", Assert.Single(Value(await h.Board.GetBoard(default)).Issues).Category);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Bug")]
+    [InlineData("chore")]
+    public async Task AnUnknownCategory_IsRefusedByAllThreeRoutes_AndNothingIsWritten(string name)
+    {
+        var h = await NewAsync();
+        var sentence = $"\"{name}\" is not a category - feature, bug or none";
+        await h.CreateAsync("task", "held");
+        var events = await h.Db.IssueEvents.CountAsync();
+
+        var created = await h.Issues.CreateIssue(Filing(h, "task", name), default);
+        var patched = await h.Issues.PatchIssue("AER-1", Patch(title: "renamed") with { Category = name }, default);
+        var bulk = await h.Issues.BulkEdit(Bulk(["AER-1"], type: "story") with { Category = name }, default);
+
+        Assert.Equal(sentence, Assert.IsType<BadRequestObjectResult>(created.Result).Value);
+        Assert.Equal(sentence, Assert.IsType<BadRequestObjectResult>(patched.Result).Value);
+        Assert.Equal(sentence, Assert.IsType<BadRequestObjectResult>(bulk.Result).Value);
+        var row = await h.Db.Issues.AsNoTracking().SingleAsync();
+        Assert.Equal(("held", "task", Categories.None), (row.Title, row.Type, row.Category));
+        Assert.Equal(events, await h.Db.IssueEvents.CountAsync());
+    }
+
+    [Fact]
+    public async Task AKey_SetsTheCategory_AtFiling_ByTheEdit_AndInBulk()
+    {
+        var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = AProgram();
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h, "task", "feature"), default));
+        var patched = Value(await h.Issues.PatchIssue(filed.Key, Patch() with { Category = "bug" }, default));
+        var bulk = Value(await h.Issues.BulkEdit(Bulk([filed.Key]) with { Category = "none" }, default));
+
+        Assert.Equal("feature", filed.Category);
+        Assert.Equal("bug", patched.Category);
+        Assert.Equal([filed.Key], bulk.Changed);
+        Assert.Equal("none", Value(await h.Issues.GetIssue(filed.Key, default)).Category);
+    }
+
+    [Fact]
+    public async Task AChangeOfCategory_WritesOneEventByName_AndTheHeldOneWritesNone()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("task", "a thing");
+
+        Value(await h.Issues.PatchIssue("AER-1", Patch() with { Category = "feature" }, default));
+        Value(await h.Issues.PatchIssue("AER-1", Patch() with { Category = "feature" }, default));
+        var again = Value(await h.Issues.BulkEdit(Bulk(["AER-1"]) with { Category = "feature" }, default));
+
+        Assert.Equal(["AER-1"], again.Unchanged);
+        var written = Assert.Single(await h.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.CategoryChanged).ToListAsync());
+        var payload = JsonDocument.Parse(written.Payload!).RootElement;
+        Assert.Equal("none", payload.GetProperty("from").GetString());
+        Assert.Equal("feature", payload.GetProperty("to").GetString());
+    }
+
+    private static IssueCreateRequest Filing(Harness h, string type, string? category, string? parentKey = null) =>
+        new(h.ProjectId, type, "filed", null, parentKey, null, null, Category: category);
+
     private static IssuePatchRequest Patch(
         string? title = null,
         string? description = null,

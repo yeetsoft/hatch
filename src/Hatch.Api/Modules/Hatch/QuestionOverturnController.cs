@@ -99,6 +99,9 @@ public class QuestionOverturnController(
         if (status is null) return Conflict("this board has no columns to put an issue in");
 
         var parentId = await ParentForAsync(issue, ct);
+        var parentCategory = parentId is null
+            ? null
+            : await db.Issues.Where(i => i.Id == parentId).Select(i => (int?)i.Category).FirstOrDefaultAsync(ct);
         var actor = await caller.ActorNameAsync(ct);
         var authorKind = await caller.IsProgramAsync(ct) ? ActorKind.Key : ActorKind.Person;
         var now = time.GetUtcNow();
@@ -148,6 +151,7 @@ public class QuestionOverturnController(
                 ProjectId = project.Id,
                 Number = taskNumber,
                 Type = "task",
+                Category = Categories.AtFiling(null, "task", parentCategory),
                 Title = title,
                 TitleStandIn = true,
                 Specification = description,

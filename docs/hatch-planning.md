@@ -83,9 +83,11 @@ no parent at all.
 
 The bulk endpoint takes `keys` and any of `type`, `statusId`, `parentKey`,
 `filedFromKey`, `readyAt`, `dueAt`, `projectId`, `moveDescendants`, `priority`,
-`preApproval` and `humanWork`, with the same rules a
+`preApproval`, `humanWork` and `category`, with the same rules a
 single `PATCH` follows: a field left out is left alone, and `""` clears one.
-The last three are the exception: each is a name (`inherit` is the clear, and
+`category` (`feature`, `bug` or `none`) is not one of the person-only fields: a key
+may set it here, and on `POST` and `PATCH`. `priority`, `preApproval` and
+`humanWork` are the exception: each is a name (`inherit` is the clear, and
 `""` or any unknown name is a `400`; `humanWork` takes `human`, `local`, `agent`
 or `inherit`), and they are a person's call - a key
 naming any of them gets a `403`, whatever the value, and nothing is written.

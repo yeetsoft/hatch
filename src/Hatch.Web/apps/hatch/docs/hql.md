@@ -141,6 +141,7 @@ and refuses the rest in a sentence naming the ones it does take.
 | `key` | The issue's own key | `AER-12` | `=` `!=` `in` `not in` |
 | `project` | The project it is in | The project's key, `AER` | `=` `!=` `in` `not in` |
 | `type` | Its type | `ambition`, `epic`, `reflection`, `story`, `task` or `bug` | `=` `!=` `in` `not in` |
+| `category` | Its own [category](issues#category), not its type | `feature`, `bug` or `none`, in any case | `=` `!=` `in` `not in` |
 | `status`, also `column` | The column it stands in | A column's name | `=` `!=` `in` `not in` |
 
 A column's name matches on its letters and digits alone, as `hatch move`

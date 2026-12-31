@@ -129,6 +129,7 @@ public class ReportsController(
                     i.ClosedAt,
                     i.NoCode,
                     i.CreatedBy,
+                    i.Category,
                     Claim = new ClaimSnapshot(
                         i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
                         i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
@@ -195,6 +196,7 @@ public class ReportsController(
                     ClosedAt: i.ClosedAt,
                     NoCode: NoCode.OnCard(i.NoCode, i.Id, priorities),
                     CreatedBy: i.CreatedBy,
+                    Category: Categories.Name(i.Category),
                     ParentBeyondScope: disclosed.ParentBeyondScope,
                     ChildBeyondScope: disclosed.ChildBeyondScope,
                     FromBeyondScope: disclosed.FromBeyondScope);
@@ -1227,6 +1229,7 @@ public class ReportsController(
                 i.ClosedAt,
                 i.NoCode,
                 i.CreatedBy,
+                i.Category,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
@@ -1291,6 +1294,7 @@ public class ReportsController(
                 ClosedAt: i.ClosedAt,
                 NoCode: NoCode.OnCard(i.NoCode, i.Id, priorities),
                 CreatedBy: i.CreatedBy,
+                Category: Categories.Name(i.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope);
