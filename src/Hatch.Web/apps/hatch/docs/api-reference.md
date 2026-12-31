@@ -1706,7 +1706,11 @@ answers inside a `QuestionDto`, false on every other comment, and derived when
 read. A person sets the level with
 `PUT /issues/{key}/questions/{id}/level`; a key cannot. It also carries an
 optional `AuthorKind` (`person` or `key`; null on a comment written before
-the column existed, or by the board itself).
+the column existed, or by the board itself), and an optional `AlsoHolds`: the
+keys of the open tickets beneath the one asked on that the question holds,
+ordered by project key then number. It is set only on the answer to posting a
+question that holds some, and is null on everything else. It names only tickets
+the caller can see, so a hidden ticket is neither named nor counted.
 `CommentCreateRequest` is `Body`, an optional `Kind` (omitted means an ordinary
 note), an optional `AnswersId`, an optional `Options`, and a `Level` that it
 only carries so it can be refused: a comment sent with one is a `400`, since a

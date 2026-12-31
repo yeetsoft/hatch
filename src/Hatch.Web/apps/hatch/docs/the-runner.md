@@ -1647,8 +1647,9 @@ hatch api PATCH /api/issues/AER-12 '{"dueAt":"2026-10-01"}'
 `hatch ask` is for a choice between things you can name: each `--option`
 becomes something the operator presses, and `--recommend` is the one you would
 take. One question a call, so each can be answered on its own, and then stop:
-an open question blocks the ticket from being dispatched at all (see
-[questions and decisions](questions-and-decisions)).
+an open question blocks the ticket from being dispatched at all, and the open
+tickets beneath it with it, bar an ambition's, which holds only what beneath it
+is flagged dangerous (see [questions and decisions](questions-and-decisions)).
 
 `hatch verdict` records a check session's own verdict, and a person rarely
 types it. Anything but `pass` or `fail` is refused before a request is made.

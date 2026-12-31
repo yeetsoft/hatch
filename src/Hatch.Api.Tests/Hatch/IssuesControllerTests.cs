@@ -4095,6 +4095,130 @@ public class IssuesControllerTests
         Assert.Equal("hold", (await h.AskAsync("AER-1", "per-node or global?")).Level);
     }
 
+    /// <summary>Puts a ticket in a column straight on its row - what a move accepts is another test's business.</summary>
+    private static async Task SetStatusAsync(Harness h, string key, int statusId)
+    {
+        IssueKey.TryParse(key, out var projectKey, out var number);
+        var row = await h.Db.Issues.Include(i => i.Project).SingleAsync(i => i.Project!.Key == projectKey && i.Number == number);
+        row.StatusId = statusId;
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AskingOnAStory_NamesItsOpenTasks_InKeyOrder()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        await h.CreateAsync("task", "first", parentKey: "AER-1");
+        await h.CreateAsync("task", "second", parentKey: "AER-1");
+
+        var asked = await h.AskAsync("AER-1", "per-node or global?");
+
+        Assert.Equal(["AER-2", "AER-3"], asked.AlsoHolds);
+    }
+
+    [Fact]
+    public async Task AskingOnAnEpic_NamesItsStoriesAndTheirTasks()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the epic");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+        await h.CreateAsync("task", "a task", parentKey: "AER-2");
+
+        Assert.Equal(["AER-2", "AER-3"], (await h.AskAsync("AER-1", "which way?")).AlsoHolds);
+    }
+
+    [Fact]
+    public async Task AskingOnAStory_LeavesOutDoneDeferredAndWaitingTickets()
+    {
+        var h = await NewAsync();
+        var deferred = new EfHatchStatus { Name = "later", SortOrder = 50, IsDeferred = true };
+        h.Db.Statuses.Add(deferred);
+        await h.Db.SaveChangesAsync();
+
+        await h.CreateAsync("story", "the thing");
+        await h.CreateAsync("task", "open", parentKey: "AER-1");
+        await h.CreateAsync("task", "done", parentKey: "AER-1");
+        await h.CreateAsync("task", "deferred", parentKey: "AER-1");
+        await h.CreateAsync("task", "waits on it, beneath nothing");
+        await SetStatusAsync(h, "AER-3", h.Done);
+        await SetStatusAsync(h, "AER-4", deferred.Id);
+        h.Db.Dependencies.Add(new EfHatchIssueDependency { IssueId = (await h.Db.Issues.SingleAsync(i => i.Number == 5)).Id, DependsOnId = (await h.Db.Issues.SingleAsync(i => i.Number == 1)).Id, CreatedBy = "test", CreatedAt = Now });
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(["AER-2"], (await h.AskAsync("AER-1", "which?")).AlsoHolds);
+    }
+
+    [Fact]
+    public async Task AskingOnATicketWithNothingOpenBeneath_CarriesNoList()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        await h.CreateAsync("task", "done", parentKey: "AER-1");
+        await SetStatusAsync(h, "AER-2", h.Done);
+
+        Assert.Null((await h.AskAsync("AER-1", "which?")).AlsoHolds);
+    }
+
+    [Fact]
+    public async Task AskingOnAnAmbition_NamesOnlyWhatIsFlaggedDangerous_OrSitsUnderIt()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("ambition", "the ambition");
+        await h.CreateAsync("epic", "plain", parentKey: "AER-1");
+        await h.CreateAsync("story", "plain too", parentKey: "AER-2");
+        await h.CreateAsync("epic", "risky", parentKey: "AER-1");
+        await h.CreateAsync("story", "under the risky one", parentKey: "AER-4");
+        (await h.Db.Issues.SingleAsync(i => i.Number == 4)).Dangerous = "load test";
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(["AER-4", "AER-5"], (await h.AskAsync("AER-1", "which?")).AlsoHolds);
+    }
+
+    [Fact]
+    public async Task AskingOnAnAmbitionWithNothingDangerous_CarriesNoList()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("ambition", "the ambition");
+        await h.CreateAsync("epic", "plain", parentKey: "AER-1");
+
+        Assert.Null((await h.AskAsync("AER-1", "which?")).AlsoHolds);
+    }
+
+    [Fact]
+    public async Task APlainComment_AndAnAnswer_CarryNoList()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        await h.CreateAsync("task", "open", parentKey: "AER-1");
+        var asked = await h.AskAsync("AER-1", "which?");
+
+        var note = Created(await h.Thread.AddComment("AER-1", new CommentCreateRequest("a note"), default));
+        var answer = await h.AnswerAsync("AER-1", asked.Id, "this one");
+
+        Assert.Null(note.AlsoHolds);
+        Assert.Null(answer.AlsoHolds);
+    }
+
+    [Fact]
+    public async Task AskingAsACallerWhoSeesOneProject_NeitherNamesNorCountsATicketInAnother()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        await h.CreateAsync("task", "visible", parentKey: "AER-1");
+        await h.CreateAsync("task", "in another project", projectId: h.OtherProjectId);
+        (await h.Db.Issues.SingleAsync(i => i.Project!.Key == "OPS" && i.Number == 1)).ParentId = (await h.Db.Issues.SingleAsync(i => i.Number == 1 && i.ProjectId == h.ProjectId)).Id;
+        await h.Db.SaveChangesAsync();
+
+        await using var scoped = ScopeSeed.Request(
+            new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(h.DbName).Options, ScopeSeed.Only(h.ProjectId));
+        var thread = new IssueThreadController(scoped, h.Caller, h.Time);
+
+        var asked = Created(await thread.AddComment("AER-1", new CommentCreateRequest("which?", EfHatchComment.Question), default));
+
+        Assert.Equal(["AER-2"], asked.AlsoHolds);
+    }
+
     [Fact]
     public async Task AnAnswer_ClosesTheQuestionItNames()
     {

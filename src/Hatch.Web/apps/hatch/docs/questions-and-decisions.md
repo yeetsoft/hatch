@@ -188,7 +188,7 @@ whatever is open on its ticket.
 
 What an open question does not block:
 
-- Another ticket. The hold is on the one ticket.
+- A ticket that is not beneath it. The hold is on the one ticket and the open tickets under it; a ticket that only waits on it by `depends` is not named by `hatch ask`.
 - A person moving the ticket by hand. Only dispatch reads the question.
 - Commenting on the ticket, filing under it or reading it.
 - The merge column, as above.

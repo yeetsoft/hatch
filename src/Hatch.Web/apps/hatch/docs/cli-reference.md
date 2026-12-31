@@ -1987,7 +1987,8 @@ Asks for a decision that is not yours to make. A question is a comment on the
 ticket with options attached, so it is written under the key's name exactly as
 `comment` is, and the two share one endpoint. One question a call, so each can
 be answered on its own; then stop, because an open question blocks the ticket
-from being dispatched at all.
+from being dispatched at all, and the open tickets beneath it with it (a question
+on an ambition holds only what beneath it is flagged dangerous).
 
 - `--option "Label: what it means"` is a choice, and the flag is repeatable.
   Each one becomes something the operator presses, in the web UI and in
@@ -2025,9 +2026,19 @@ decisions](questions-and-decisions) has what happens to the ticket from there.
 
 It prints `asked question #<n> on <key> as <author>`, then says the ticket will
 not be dispatched again until it is answered, with the `hatch answer` line to
-do it and the ticket's URL. Its last line is the question's level. `ask` takes
-no level of its own, so it reads `level: hold`, with a sentence saying nothing
-is dispatched on the ticket until a person answers.
+do it and the ticket's URL, then the question's level. `ask` takes no level of
+its own, so it reads `level: hold`, with a sentence saying nothing is dispatched
+on the ticket until a person answers. When the question also holds open tickets
+beneath the one asked on, one more line follows the level:
+
+```
+it also holds 2 open tickets beneath AER-12: AER-13, AER-14
+```
+
+It says "1 open ticket" for one, and past ten it names the first ten and ends
+"and N more". Open means in neither a done nor a deferred column. It names only
+tickets the asker may see, and a hidden ticket adds nothing to the count. Where
+nothing open is beneath, or an older board sends no list, the line is left out.
 
 ### questions
 

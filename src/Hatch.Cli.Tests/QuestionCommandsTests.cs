@@ -13,8 +13,8 @@ public sealed class QuestionCommandsTests
         IReadOnlyList<QuestionOptionDto>? options = null, string level = "hold") =>
         new(id, key, "A ticket", body, "hatch", DateTimeOffset.UnixEpoch, options, [], Level: level);
 
-    private static CommentDto Asked(long id = 5, IReadOnlyList<QuestionOptionDto>? options = null) =>
-        new(id, "hatch", "Which way?", "question", null, options, DateTimeOffset.UnixEpoch, Level: "hold");
+    private static CommentDto Asked(long id = 5, IReadOnlyList<QuestionOptionDto>? options = null, IReadOnlyList<string>? alsoHolds = null) =>
+        new(id, "hatch", "Which way?", "question", null, options, DateTimeOffset.UnixEpoch, Level: "hold", AlsoHolds: alsoHolds);
 
     // ---- ask ----
 
@@ -111,6 +111,72 @@ public sealed class QuestionCommandsTests
 
         Assert.Contains("level: hold - nothing is dispatched on AER-12 until a person answers", h.Said);
         Assert.EndsWith("level: hold - nothing is dispatched on AER-12 until a person answers", h.Said.TrimEnd());
+    }
+
+    private static string[] Keys(int count) => Enumerable.Range(13, count).Select(n => $"AER-{n}").ToArray();
+
+    [Fact]
+    public async Task Ask_names_the_open_tickets_beneath_after_the_level()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Comments, Asked(alsoHolds: Keys(2)));
+
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+
+        var lines = h.Said.TrimEnd().Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        Assert.StartsWith("level: hold", lines[^2]);
+        Assert.Equal("it also holds 2 open tickets beneath AER-12: AER-13, AER-14", lines[^1]);
+    }
+
+    [Fact]
+    public async Task Ask_says_one_ticket_in_the_singular()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Comments, Asked(alsoHolds: Keys(1)));
+
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+
+        Assert.Contains("it also holds 1 open ticket beneath AER-12: AER-13", h.Said);
+    }
+
+    [Fact]
+    public async Task Ask_names_the_first_ten_and_counts_the_rest()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Comments, Asked(alsoHolds: Keys(13)));
+
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+
+        Assert.Contains(
+            "it also holds 13 open tickets beneath AER-12: AER-13, AER-14, AER-15, AER-16, AER-17, AER-18, AER-19, AER-20, AER-21, AER-22, and 3 more",
+            h.Said);
+    }
+
+    [Fact]
+    public async Task Ask_names_all_ten_without_a_tail_when_there_are_exactly_ten()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", Comments, Asked(alsoHolds: Keys(10)));
+
+        await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+
+        Assert.Contains("it also holds 10 open tickets beneath AER-12: AER-13,", h.Said);
+        Assert.DoesNotContain("more", h.Said);
+    }
+
+    [Fact]
+    public async Task Ask_prints_no_holds_line_when_none_is_beneath_or_the_board_sends_none()
+    {
+        foreach (var none in new IReadOnlyList<string>?[] { null, [] })
+        {
+            using var h = new CliHarness();
+            h.Wire.Json("POST", Comments, Asked(alsoHolds: none));
+
+            await new QuestionCommands(h.Cli).AskAsync(["AER-12", "Which way?"], default);
+
+            Assert.DoesNotContain("it also holds", h.Said);
+            Assert.EndsWith("level: hold - nothing is dispatched on AER-12 until a person answers", h.Said.TrimEnd());
+        }
     }
 
     [Fact]

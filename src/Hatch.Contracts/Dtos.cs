@@ -3119,6 +3119,11 @@ public record IssueBulkEditRequest(
 /// </param>
 /// <param name="SentAt">When a person said this draft was sent. Null on everything else, and on a draft nobody has marked.</param>
 /// <param name="SentBy">Who said so. Null whenever <paramref name="SentAt"/> is.</param>
+/// <param name="AlsoHolds">
+/// The keys of the open tickets beneath the one asked on that this question holds, ordered by project key then number. Set
+/// only on the answer to asking a question, and null on everything else and on a question with none beneath it. Names only
+/// tickets the caller can see.
+/// </param>
 public record CommentDto(
     long Id,
     string Author,
@@ -3133,7 +3138,8 @@ public record CommentDto(
     bool AnsweredAfter = false,
     string? AuthorKind = null,
     DateTimeOffset? SentAt = null,
-    string? SentBy = null);
+    string? SentBy = null,
+    IReadOnlyList<string>? AlsoHolds = null);
 
 /// <summary>One dream: a line somebody wanted said, leaning toward a project or loose.</summary>
 /// <param name="WovenInto">The keys of the issues that drew on this dream, ordered by project key then issue number. Never null.</param>
