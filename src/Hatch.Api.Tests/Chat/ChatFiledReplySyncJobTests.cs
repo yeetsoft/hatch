@@ -17,7 +17,7 @@ public class ChatFiledReplySyncJobTests
 
     private static ChatMention Mention(string text, string id = "1.5") => new("U1", Channel, id, id, text, []);
 
-    private static async Task<Theatre> FiledAsync(string text = "HA bug The page will not load")
+    private static async Task<Theatre> FiledAsync(string text = "HA type: bug\nThe page will not load")
     {
         var t = await NewAsync(secondProject: true);
         await t.Filer.HandleAsync(t.Workspace, Mention(text), default);
@@ -189,7 +189,7 @@ public class ChatFiledReplySyncJobTests
 
         var edit = Assert.Single(Edits(t));
         Assert.Equal("DEMO-7 The page will not load", edit.Content.Title);
-        Assert.Equal("Project: DEMO (DEMO) · Type: bug", edit.Content.Lines[0]);
+        Assert.Equal("Project: DEMO (DEMO) · Type: bug · Category: bug", edit.Content.Lines[0]);
     }
 
     [Fact]
@@ -240,6 +240,39 @@ public class ChatFiledReplySyncJobTests
         Assert.Contains(ChatFiledReply.TitleGuessed, Assert.Single(Edits(t)).Content.Lines);
     }
 
+    [Fact]
+    public async Task ACategoryTheTicketGainedLater_IsSaidOnTheLine_AndOnce()
+    {
+        var t = await FiledAsync("HA The page will not load");
+        Assert.DoesNotContain("Category", (await ShownAsync(t))!);
+        await ChangeAsync(t, i => i.Category = Categories.Feature);
+
+        await TickAsync(t);
+        await TickAsync(t);
+
+        var edit = Assert.Single(Edits(t));
+        Assert.EndsWith("Type: work · Category: feature", edit.Content.Lines[0]);
+    }
+
+    [Fact]
+    public void ATicketWithNoCategory_SignsAsItAlwaysDid_AndOneWithACategoryAddsItsName()
+    {
+        Assert.Equal("""["HA-1","work","The page",false]""", ChatFiledReply.Signature("HA-1", "work", "The page", false));
+        Assert.Equal("""["HA-1","work","The page",false]""", ChatFiledReply.Signature("HA-1", "work", "The page", false, Categories.None));
+        Assert.Equal("""["HA-1","work","The page",false,"bug"]""", ChatFiledReply.Signature("HA-1", "work", "The page", false, Categories.Bug));
+    }
+
+    [Fact]
+    public async Task AFiledTicketWithNoCategory_SaysNone_AndAFiledBugCategoryTicketSaysIt()
+    {
+        var plain = await FiledAsync("HA The page will not load");
+        var bug = await FiledAsync("HA bug The page will not load");
+
+        Assert.EndsWith("Type: work", Assert.Single(plain.Provider.ThreadPosts).Content.Lines[0]);
+        Assert.EndsWith("Type: work · Category: bug", Assert.Single(bug.Provider.ThreadPosts).Content.Lines[0]);
+        Assert.Equal(ChatFiledReply.Signature("HA-1", "work", "The page will not load", false, Categories.Bug), await ShownAsync(bug));
+    }
+
     // ---- what makes no call ----
 
     [Fact]
@@ -257,7 +290,7 @@ public class ChatFiledReplySyncJobTests
     public async Task ATicketFiledFromAnAsk_RecordsWhatItShows()
     {
         var t = await NewAsync(secondProject: true);
-        await t.Filer.HandleAsync(t.Workspace, Mention("bug The page will not load"), default);
+        await t.Filer.HandleAsync(t.Workspace, Mention("type: bug\nThe page will not load"), default);
         await t.Filer.FileFromAskAsync(
             t.Workspace, new ChatPress("U1", Channel, Reply, ChatFixAction.WriteAsk(t.Ha), null, "https://reply.example/secret"), t.Ha, default);
         var edits = Edits(t).Count;
@@ -301,7 +334,7 @@ public class ChatFiledReplySyncJobTests
     {
         var t = await NewAsync(secondProject: true);
         await t.Filer.HandleAsync(
-            t.Workspace, new ChatCommand("U1", Channel, "bug The page will not load", "https://reply.example/secret"), default);
+            t.Workspace, new ChatCommand("U1", Channel, "type: bug\nThe page will not load", "https://reply.example/secret"), default);
         var ask = await t.Db.ChatFilingReplies.SingleAsync();
         await t.Filer.FileFromAskAsync(
             t.Workspace, new ChatPress("U1", Channel, "", ChatFixAction.WriteAsk(t.Ha, ask.Id), null, "https://reply.example/secret"),
@@ -351,7 +384,7 @@ public class ChatFiledReplySyncJobTests
     public async Task AFailureThatIsNotTheMessages_StopsTheWorkspaceForTheTick_AndIsTriedAgain(ChatSendOutcome outcome)
     {
         var t = await FiledAsync();
-        await t.Filer.HandleAsync(t.Workspace, Mention("HA bug The save button is grey", "1.6"), default);
+        await t.Filer.HandleAsync(t.Workspace, Mention("HA type: bug\nThe save button is grey", "1.6"), default);
         foreach (var issue in await t.Db.Issues.ToListAsync()) issue.Type = "task";
         await t.Db.SaveChangesAsync();
 
@@ -372,7 +405,7 @@ public class ChatFiledReplySyncJobTests
         var t = await NewAsync();
         var total = ChatFiledReplySyncJob.MaxCallsPerTick + 1;
         for (var n = 0; n < total; n++)
-            await t.Filer.HandleAsync(t.Workspace, Mention($"bug Fault number {n}", $"2.{n + 10}"), default);
+            await t.Filer.HandleAsync(t.Workspace, Mention($"type: bug\nFault number {n}", $"2.{n + 10}"), default);
         foreach (var issue in await t.Db.Issues.ToListAsync()) issue.Retitle($"{issue.Title} again");
         await t.Db.SaveChangesAsync();
 
@@ -389,7 +422,7 @@ public class ChatFiledReplySyncJobTests
         var t = await NewAsync();
         var total = ChatFiledReplySyncJob.MaxCallsPerTick + 1;
         for (var n = 0; n < total; n++)
-            await t.Filer.HandleAsync(t.Workspace, Mention($"bug Fault number {n}", $"2.{n + 10}"), default);
+            await t.Filer.HandleAsync(t.Workspace, Mention($"type: bug\nFault number {n}", $"2.{n + 10}"), default);
         var before = ReactionCalls(t);
         foreach (var issue in await t.Db.Issues.ToListAsync()) issue.Type = "task";
         await t.Db.SaveChangesAsync();
