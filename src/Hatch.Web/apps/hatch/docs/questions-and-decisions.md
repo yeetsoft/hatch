@@ -248,13 +248,17 @@ ticket's trail as `question_level_changed`, with both levels and the person's na
 ## When a question waits too long
 
 A project's owner may set a question clock: how many minutes an easy and a hard
-question wait before the board settles them, and whether they settle to `build` or
-`merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`).
+question wait before the board settles them, and for each of the two whether it
+settles to `build` or `merge`. It is stored on the project (`PUT /api/projects/{id}/question-clock`).
 A project with no clock never settles anything, however long a question waits.
 
 An owner sets it on Manage → Projects, under **Edit**, in **Question waits**: a
 wait for questions that are easy to undo, one for hard ones, each a number of
-minutes, hours or days, and whether the work is then built or also merged. An
+minutes, hours or days. Two more choices say what happens when a wait ends, one
+for easy to undo and one for hard: the work is built with the merge waiting, or
+it is built and merged. So easy questions can go all the way to a merge while
+hard ones are only built. A project that set one level before reads it for both
+until an owner changes one. An
 empty wait means that kind of question is never settled, and clearing both
 waits clears the clock. Nothing changes until **Save**. A wait the server
 refuses, such as one over 30 days, is shown in the server's own words beside
@@ -266,9 +270,9 @@ where none is set.
 owner is away**: an easy and a hard wait that replace the usual ones for as long as
 every owner of the project has an away date in the future (a project with no owner
 is never away). Each box left empty means the usual wait applies to that kind, so
-the pair can name one grade alone. The away pair uses the same level, and it may be
+the pair can name one grade alone. The away pair uses the same two levels, and it may be
 set with the usual pair empty. It is saved with the rest of the waits as one
-setting: a save sends all four waits and the level, so changing only the usual pair
+setting: a save sends all four waits and both levels, so changing only the usual pair
 keeps a saved away pair, and emptying all four clears the clock. Anyone who cannot
 edit the project reads the away pair in the one sentence the dialog already shows.
 When an owner is back, by clearing their away date or by its time passing, the
@@ -277,7 +281,7 @@ asked. A question already settled stays settled. A person sets their own away
 date on Settings, under **Away**; see [people, roles and keys](people-roles-and-keys).
 
 Once a minute the board sweeps for questions that have waited past their project's
-time and settles each one. It moves the question to the clock's level, stamps when it
+time and settles each one. It moves the question to the clock's level for its grade, stamps when it
 did (`settledAt` on the question), writes one `question_level_changed` event, and
 sends the question's chat message again at the new level. The board settles a
 question only when all of this holds:

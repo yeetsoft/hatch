@@ -44,30 +44,40 @@ function words(minutes: number): string {
   return `${amount} ${one ? unit.slice(0, -1) : unit}`;
 }
 
-/** What the project's waits come to, said once, for a reader who has no control. The away pair, when one is set, adds a sentence of its own. */
+/** What the project's waits come to, said once, for a reader who has no control. The away pair, when one is set, adds a
+    sentence of its own. Each grade says its own ending where the two levels differ; hardLevel absent is the easy one. */
 export function questionWaitsSentence(
   easyMinutes: number | null | undefined,
   hardMinutes: number | null | undefined,
   level: QuestionLevel | null | undefined,
   awayEasyMinutes?: number | null,
   awayHardMinutes?: number | null,
+  hardLevel?: QuestionLevel | null,
 ): string {
-  const then = level === 'merge' ? 'then the work is built and merged' : 'then the work is built';
+  const ending = (at: QuestionLevel | null | undefined) =>
+    at === 'merge' ? 'then the work is built and merged' : 'then the work is built';
+  const then = ending(level);
+  const hardThen = ending(hardLevel ?? level);
   const easy = easyMinutes ?? null;
   const hard = hardMinutes ?? null;
   const awayEasy = awayEasyMinutes ?? null;
   const awayHard = awayHardMinutes ?? null;
+  const both = (e: number, h: number) =>
+    then === hardThen
+      ? `an easy question waits ${words(e)} and a hard one ${words(h)}, ${then}.`
+      : `an easy question waits ${words(e)}, ${then}. A hard one waits ${words(h)}, ${hardThen}.`;
+  const capital = (sentence: string) => sentence[0].toUpperCase() + sentence.slice(1);
   let usual: string;
-  if (easy !== null && hard !== null) usual = `An easy question waits ${words(easy)} and a hard one ${words(hard)}, ${then}.`;
+  if (easy !== null && hard !== null) usual = capital(both(easy, hard));
   else if (easy !== null) usual = `An easy question waits ${words(easy)}, ${then}. A hard one waits for a person.`;
-  else if (hard !== null) usual = `A hard question waits ${words(hard)}, ${then}. An easy one waits for a person.`;
+  else if (hard !== null) usual = `A hard question waits ${words(hard)}, ${hardThen}. An easy one waits for a person.`;
   else usual = 'Questions wait for a person.';
   if (awayEasy === null && awayHard === null) return usual;
   const away =
     awayEasy !== null && awayHard !== null
-      ? `While every owner is away, an easy question waits ${words(awayEasy)} and a hard one ${words(awayHard)}, ${then}.`
+      ? `While every owner is away, ${both(awayEasy, awayHard)}`
       : awayEasy !== null
         ? `While every owner is away, an easy question waits ${words(awayEasy)}, ${then}. A hard one keeps the usual wait.`
-        : `While every owner is away, a hard question waits ${words(awayHard as number)}, ${then}. An easy one keeps the usual wait.`;
+        : `While every owner is away, a hard question waits ${words(awayHard as number)}, ${hardThen}. An easy one keeps the usual wait.`;
   return `${usual} ${away}`;
 }

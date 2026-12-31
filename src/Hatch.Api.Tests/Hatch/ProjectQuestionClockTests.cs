@@ -179,6 +179,97 @@ public class ProjectQuestionClockTests
         Assert.Null(row.QuestionClockAt);
     }
 
+    // ---- A level for each grade ----
+
+    private static ProjectQuestionClockWriteRequest Levels(int? easy, int? hard, string? level, string? hardLevel) =>
+        new(easy, hard, level, HardLevel: hardLevel);
+
+    [Fact]
+    public async Task ALevelForEachGrade_IsSaved_AndReadBackOnTheWriteAndTheList()
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+
+        var written = Value(await h.Projects.PutQuestionClock(
+            created.Id, Levels(60, 1440, QuestionLevels.MergeName, QuestionLevels.BuildName), default));
+
+        Assert.Equal(QuestionLevels.MergeName, written.QuestionClockLevel);
+        Assert.Equal(QuestionLevels.BuildName, written.QuestionClockHardLevel);
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
+        Assert.Equal(QuestionLevels.MergeName, read.QuestionClockLevel);
+        Assert.Equal(QuestionLevels.BuildName, read.QuestionClockHardLevel);
+    }
+
+    [Fact]
+    public async Task ARequestWithOnlyLevel_SetsBothGrades()
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+        await h.Projects.PutQuestionClock(created.Id, Levels(60, 1440, QuestionLevels.MergeName, QuestionLevels.BuildName), default);
+
+        var written = Value(await h.Projects.PutQuestionClock(created.Id, Clock(60, 1440, QuestionLevels.MergeName), default));
+
+        Assert.Equal(QuestionLevels.MergeName, written.QuestionClockLevel);
+        Assert.Equal(QuestionLevels.MergeName, written.QuestionClockHardLevel);
+        Assert.Null((await h.Db.Projects.FindAsync(created.Id))!.QuestionClockHardLevel);
+    }
+
+    [Fact]
+    public async Task ChangingOnlyTheHardLevel_IsStamped_AndRepeatingItIsNot()
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+        await h.Projects.PutQuestionClock(created.Id, Clock(60, 1440, QuestionLevels.BuildName), default);
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        row.QuestionClockBy = "someone earlier";
+        row.QuestionClockAt = Now.AddDays(-1);
+        await h.Db.SaveChangesAsync();
+
+        // The same pair spelled out is what the project already holds.
+        var same = Value(await h.Projects.PutQuestionClock(
+            created.Id, Levels(60, 1440, QuestionLevels.BuildName, QuestionLevels.BuildName), default));
+        Assert.Equal("someone earlier", same.QuestionClockBy);
+
+        var changed = Value(await h.Projects.PutQuestionClock(
+            created.Id, Levels(60, 1440, QuestionLevels.BuildName, QuestionLevels.MergeName), default));
+        Assert.Equal(h.Nathan.Name, changed.QuestionClockBy);
+        Assert.Equal(Now, changed.QuestionClockAt);
+        Assert.Equal(QuestionLevels.MergeName, changed.QuestionClockHardLevel);
+    }
+
+    [Fact]
+    public async Task AHardWaitAlone_NeedsNoEasyLevel()
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+
+        var written = Value(await h.Projects.PutQuestionClock(
+            created.Id, Levels(null, 1440, null, QuestionLevels.MergeName), default));
+
+        Assert.Equal(QuestionLevels.MergeName, written.QuestionClockHardLevel);
+        Assert.Equal(QuestionLevels.MergeName, written.QuestionClockLevel);
+    }
+
+    [Theory]
+    [InlineData(60, 1440, QuestionLevels.BuildName, "hold")]
+    [InlineData(60, 1440, QuestionLevels.BuildName, "settle")]
+    [InlineData(60, 1440, null, QuestionLevels.BuildName)]
+    [InlineData(null, null, null, QuestionLevels.BuildName)]
+    public async Task ARefusedHardLevel_Is400WithASentence_AndWritesNothing(int? easy, int? hard, string? level, string hardLevel)
+    {
+        var h = await NewAsync();
+        var created = await CreateAsync(h);
+
+        var result = await h.Projects.PutQuestionClock(created.Id, Levels(easy, hard, level, hardLevel), default);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.False(string.IsNullOrWhiteSpace(bad.Value as string));
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        Assert.Null(row.QuestionClockLevel);
+        Assert.Null(row.QuestionClockHardLevel);
+        Assert.Null(row.QuestionClockBy);
+    }
+
     // ---- The away pair ----
 
     [Fact]
