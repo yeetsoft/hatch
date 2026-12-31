@@ -3624,9 +3624,10 @@ public record QuestionOverturnRequest(string? Answer);
 
 /// <summary>
 /// What overturning a look-back question answers with: the question, now
-/// answered, and the key of the task filed to bring the work in line.
+/// answered, and the key of the task filed to bring the work in line - or null for
+/// the board's own human-work question, where nothing was built and so no task is filed.
 /// </summary>
-public record QuestionOverturnDto(QuestionDto Question, string TaskKey);
+public record QuestionOverturnDto(QuestionDto Question, string? TaskKey);
 
 /// <summary>
 /// The sentence to promote into a principle - an answer's own words, or
@@ -11375,7 +11376,7 @@ public record GooseFindingDto(
 /// </summary>
 /// <param name="Kind"><c>pause</c> or <c>question</c>.</param>
 /// <param name="At">When the pause began, or when the question was asked.</param>
-/// <param name="State"><c>standing</c> or <c>ended</c> for a pause; <c>open</c> or <c>answered</c> for a question.</param>
+/// <param name="State"><c>standing</c> or <c>ended</c> for a pause; <c>open</c>, <c>answered</c> or <c>settled</c> (the board settled it and nobody answered) for a question.</param>
 /// <param name="Line">One line saying what it is: the pause's reason, or the question's first line.</param>
 /// <param name="Runner">The runner a pause is on, or null for a question.</param>
 /// <param name="Where">The checkout a pause is at, or null for a question.</param>
@@ -11383,8 +11384,8 @@ public record GooseFindingDto(
 /// <param name="IssueKey">The ticket a question is about, or null for a pause.</param>
 /// <param name="IssueTitle">That ticket's title, or null for a pause.</param>
 /// <param name="Runners">The runners a question quotes, or null for a pause.</param>
-/// <param name="Answer">The latest answer to a question, or null while it is open.</param>
-/// <param name="AnsweredBy">Who gave that answer, or null while it is open.</param>
+/// <param name="Answer">The latest answer to a question, or what the board settled it on where <c>settled</c>, or null while it is open.</param>
+/// <param name="AnsweredBy">Who gave that answer, or the board where <c>settled</c>, or null while it is open.</param>
 public record GooseActionDto(
     string Kind, DateTimeOffset At, string State, string Line, string? Runner, string? Where, DateTimeOffset? EndedAt,
     string? IssueKey, string? IssueTitle, IReadOnlyList<string>? Runners, string? Answer, string? AnsweredBy);

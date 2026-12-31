@@ -1465,11 +1465,12 @@ export interface QuestionSettle {
 }
 
 /** What overturning a look-back question answers with: the question, now
-    answered, and the key of the task filed to bring the work in line. Mirrors
-    QuestionOverturnDto. */
+    answered, and the key of the task filed to bring the work in line - null for
+    the board's own human-work question, where nothing was built and no task is
+    filed. Mirrors QuestionOverturnDto. */
 export interface QuestionOverturn {
   question: Question;
-  taskKey: string;
+  taskKey: string | null;
 }
 
 /** What promoting an answer into a principle answers with: the ambition it
@@ -4217,7 +4218,7 @@ export interface GooseAction {
   kind: string;
   /** When the pause began, or the question was asked. */
   at: string;
-  /** `standing` or `ended` for a pause; `open` or `answered` for a question. */
+  /** `standing` or `ended` for a pause; `open`, `answered` or `settled` (the board settled it, nobody answered) for a question. */
   state: string;
   /** The pause's reason, or the question's first line. */
   line: string;
