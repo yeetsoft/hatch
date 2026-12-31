@@ -2531,6 +2531,13 @@ public class EfHatchIssue
     public EfHatchComment? WaitsForQuestion { get; set; }
 
     /// <summary>
+    /// When a session split this ticket off and parked it, while no person has seen it yet; null otherwise, and
+    /// null for a split a person made. While it is set, the question in <see cref="WaitsForQuestionId"/> is on
+    /// the Ballot though the ticket is parked. See <see cref="SplitUnseen"/>.
+    /// </summary>
+    public DateTimeOffset? SplitUnseenAt { get; set; }
+
+    /// <summary>
     /// A gate-passer, not a sort key - the opposite shape from
     /// <see cref="Priority"/>. An issue at <see cref="PreApprovalLevels.Express"/>
     /// or above is carried past a column marked <see cref="EfHatchStatus.ExpressSkips"/>
@@ -5954,6 +5961,9 @@ public class EfHatchIssueEvent
     /// to-do cut in two, and is another thing.)
     /// </summary>
     public const string SplitOff = "split_off";
+
+    /// <summary>A person pressed <b>Leave it parked</b> on the Ballot card for a split a session made. No payload.</summary>
+    public const string SplitSeen = "split_seen";
 
     /// <summary>
     /// A runner took the lease on this issue - see

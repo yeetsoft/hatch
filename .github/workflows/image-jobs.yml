@@ -1,7 +1,8 @@
 # The jobs that build and prove the runner image, in a file of their own so that
-# more than one workflow can run them. ci.yml's `images` job calls this one. The
-# caller must already have uploaded, in the same run, the artifact
-# `hatch-linux-x64` holding the linux-x64 `hatch`: hatch-image-cli runs it.
+# more than one workflow can run them. The `images` jobs of ci.yml and
+# nightly.yml call this one. The caller must already have uploaded, in the same
+# run, the artifact `hatch-linux-x64` holding the linux-x64 `hatch`:
+# hatch-image-cli runs it.
 name: Image jobs
 
 on:

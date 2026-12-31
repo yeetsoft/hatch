@@ -118,7 +118,7 @@ function ballotOf(state: DemoState, projectIds: number[]): Ballot {
     const issue = byKeyMap.get(question.issueKey);
     const held = issue === undefined ? [] : subtreeOf(index, issue).filter((below) => isOpen(state, below));
     const pictures = ticketPictures(issue?.specification, issue?.description);
-    return { question, holds: held.length, pictures, wentAheadOn: null, issueStatus: null, closedAt: null, merged: null, landings: null };
+    return { question, holds: held.length, pictures, wentAheadOn: null, issueStatus: null, closedAt: null, merged: null, landings: null, split: null };
   });
   return { roots, questions };
 }

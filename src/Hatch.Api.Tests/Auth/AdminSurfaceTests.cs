@@ -650,6 +650,7 @@ public class AdminSurfaceTests
         // A person's only - see IssueChangeDecisionController and PersonOnly.
         "IssueChangeDecisionController.PostDecision",
         "IssueSplitWriteController.PostSplit",
+        "IssueSplitSeenController.PostSeen",
 
         // Shelving a tree into a dream. Key-accepting like the module around
         // it - see IssueRemandController.
@@ -1192,6 +1193,7 @@ public class AdminSurfaceTests
         "IssueBudgetController.PatchIssueBudget",
         "IssueChangeDecisionController.PostDecision",
         "IssueSplitWriteController.PostSplit",
+        "IssueSplitSeenController.PostSeen",
         "RunnersController.PatchRunner",
         "RunnersController.PostRunnerOrder",
         "RunnersController.DeleteRunnerOrder",

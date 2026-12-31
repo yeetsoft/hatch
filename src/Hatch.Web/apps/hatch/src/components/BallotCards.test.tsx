@@ -40,6 +40,7 @@ const ask = (q: Partial<Question>, holds: number): BallotQuestion => ({
   closedAt: null,
   merged: null,
   landings: null,
+  split: null,
 });
 
 const roots: BallotNode[] = [
@@ -269,5 +270,61 @@ describe('BallotCards', () => {
 
     expect(html).toContain(questionEmptyWords());
     expect(html).toContain('Show the list by issue');
+  });
+});
+
+describe('BallotCards, a split a session made', () => {
+  const split = { key: 'PRJ-9', fromKey: 'PRJ-1', by: 'a-session', setAside: 3 };
+  const marked = (over: Partial<BallotQuestion> = {}): BallotQuestion => ({
+    ...ask({ id: 7, level: 'build', options, undo: 'easy', settle: null }, 2),
+    split,
+    ...over,
+  });
+
+  it('says who split what, links both tickets and offers the options, the answer and Leave it parked', () => {
+    const html = render([marked()]);
+
+    expect(html).toContain('a-session split ');
+    expect(html).toContain('href="/issues/PRJ-9"');
+    expect(html).toContain('href="/issues/PRJ-1"');
+    expect(html).toContain('set 3 tickets aside.');
+    expect(html).toContain('Answering does not lift the pause, and neither does Leave it parked.');
+    expect(html).toContain('>Leave it parked<');
+    expect(html).toContain('Change it');
+    expect(html).toContain('Say something else');
+  });
+
+  it('draws no pill, settle line, clock stop or level control', () => {
+    const html = render([
+      marked({
+        question: question({
+          id: 7,
+          options,
+          settle: { at: '2030-01-01T00:00:00Z', option: 'Change it', needsPerson: false, why: null, whyText: null, stoppedAt: null, waitMinutes: null },
+        }),
+      }),
+    ]);
+
+    expect(html).not.toContain('hatch-ballot-card-pill');
+    expect(html).not.toContain('hatch-ballot-card-settle');
+    expect(html).not.toContain('Stop the clock');
+    expect(html).not.toContain('aria-label="Set level"');
+  });
+
+  it('names no key for an original the reader cannot see, and says one ticket', () => {
+    const html = render([marked({ split: { ...split, fromKey: null, setAside: 1 } })]);
+
+    expect(html).toContain('off another ticket and set 1 ticket aside.');
+    expect(html).not.toContain('href="/issues/PRJ-1"');
+  });
+
+  it('is drawn as a card, not a look back, where a session answered it, and is counted as one to answer', () => {
+    const answered = marked({ question: question({ id: 7, level: 'merge', lookBack: true, options }) });
+    const html = render([answered]);
+
+    expect(html).toContain('>Leave it parked<');
+    expect(html).not.toContain('Decided without you');
+    expect(html).not.toContain('>Keep<');
+    expect(render([three[0], answered])).toContain('Then 1 more to answer<');
   });
 });

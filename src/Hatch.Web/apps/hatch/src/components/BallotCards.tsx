@@ -4,6 +4,7 @@ import { Button } from '@hatch/ui';
 import { addComment, setQuestionLevel, stopQuestionClock } from '../api/client';
 import { LookBackPresses } from './LookBackPresses';
 import { PictureRow } from './PictureRow';
+import { SplitUnseen } from './SplitUnseen';
 import { QuestionLevelControl, QuestionOptions } from './OpenQuestions';
 import { questionEmptyWords } from '../lib/attention';
 import { cardQueue, holdsWords, optionsRecommendedFirst, otherOptions, outcomeWords, programAnswer, rootOf, settledWords, shownCard, settleWords, thenWords } from '../lib/ballotCards';
@@ -65,8 +66,8 @@ export function BallotCards({
       item={current}
       root={root}
       position={position}
-      open={rest.filter((q) => !q.question.lookBack).length}
-      lookBack={rest.filter((q) => q.question.lookBack).length}
+      open={rest.filter((q) => !drawnAsLookBack(q)).length}
+      lookBack={rest.filter(drawnAsLookBack).length}
       canSkip={rest.length > 0}
       onSkip={() => {
         setHeld(null);
@@ -81,6 +82,10 @@ export function BallotCards({
     />
   );
 }
+
+/** Whether a card is drawn as a look back. One for a split nobody has seen is to
+    answer, whether or not a session answered its question first. */
+const drawnAsLookBack = (item: BallotQuestion): boolean => item.question.lookBack && !item.split;
 
 function BallotCard({
   item,
@@ -106,7 +111,8 @@ function BallotCard({
   onAnswered: () => void;
   onClose: () => void;
 }) {
-  const { question } = item;
+  const { question, split } = item;
+  const decided = drawnAsLookBack(item);
   const asked = fromQuestion(question);
   const program = programAnswer(question.answers);
   const [body, setBody] = useState('');
@@ -160,13 +166,13 @@ function BallotCard({
 
   // The options the card draws, whose pictures the row then leaves out. A look
   // back draws none until Overturn is pressed.
-  const optionsDrawn = !question.lookBack
+  const optionsDrawn = !decided
     ? question.options
     : overturnOpen
       ? otherOptions(question.options, item.wentAheadOn)
       : null;
-  const settle = question.lookBack ? '' : settleWords(question, new Date());
-  const settledLine = question.lookBack ? settledWords(question) : '';
+  const settle = decided || split ? '' : settleWords(question, new Date());
+  const settledLine = decided ? settledWords(question) : '';
 
   return (
     <section className="hatch-ballot-card" aria-label="Question">
@@ -192,14 +198,18 @@ function BallotCard({
 
       <PictureRow pictures={picturesOffOptions(item.pictures, optionsDrawn)} />
 
-      <div className="hatch-ballot-card-pills">
-        <span className="hatch-ballot-card-pill">{holdsWords(item.holds)}</span>
-        <span className="hatch-ballot-card-pill">{LEVEL_WORDS[question.level]}</span>
-      </div>
+      {split ? (
+        <SplitUnseen split={split} onDone={onAnswered} />
+      ) : (
+        <div className="hatch-ballot-card-pills">
+          <span className="hatch-ballot-card-pill">{holdsWords(item.holds)}</span>
+          <span className="hatch-ballot-card-pill">{LEVEL_WORDS[question.level]}</span>
+        </div>
+      )}
 
       {settle && <p className="hatch-ballot-card-settle">{settle}</p>}
 
-      {question.lookBack ? (
+      {decided ? (
         <>
           <div className="hatch-ballot-card-decided">
             {program ? (
@@ -274,20 +284,22 @@ function BallotCard({
           )}
           {error && <p className="text-danger">{error}</p>}
 
-          {question.settle?.at && (
+          {!split && question.settle?.at && (
             <Button className="hatch-ballot-card-stop" loading={stopping} onClick={() => void stopClock()}>
               Stop the clock
             </Button>
           )}
           {stopError && <p className="text-danger">{stopError}</p>}
 
-          <QuestionLevelControl
-            level={question.level}
-            canRaise={canRaise(asked)}
-            busy={leveling}
-            error={levelError}
-            onPick={(level) => void pickLevel(level)}
-          />
+          {!split && (
+            <QuestionLevelControl
+              level={question.level}
+              canRaise={canRaise(asked)}
+              busy={leveling}
+              error={levelError}
+              onPick={(level) => void pickLevel(level)}
+            />
+          )}
         </>
       )}
 

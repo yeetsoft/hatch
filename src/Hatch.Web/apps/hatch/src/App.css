@@ -17846,6 +17846,11 @@ button.hatch-option-picture:hover {
   gap: var(--sp-1);
 }
 
+/* In the list by issue the note follows the options, which leave no room under them. */
+.hatch-question .hatch-ballot-split {
+  margin-top: var(--sp-2);
+}
+
 .hatch-lookback-presses {
   display: flex;
   flex-direction: column;
@@ -17889,7 +17894,8 @@ button.hatch-option-picture:hover {
 }
 
 .hatch-ballot-card-other,
-.hatch-ballot-card-stop {
+.hatch-ballot-card-stop,
+.hatch-ballot-split-leave {
   align-self: flex-start;
 }
 
