@@ -637,6 +637,23 @@ public class WaitingTests
     }
 
     [Fact]
+    public async Task ATicketBlockedByAnOpenOne_MakesNoHumanWorkItem_UntilTheBlockerIsDone()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var ticket = await HumanAsync(h, "blocked", 1024, "Do it.", 10, "Letters");
+        var blocker = await h.FileAsync("task", "blocks it", h.Todo);
+        await h.DependsAsync(ticket, blocker);
+
+        Assert.DoesNotContain((await ListAsync(h.Waiting)).Items, i => i.Kind == WaitingKinds.HumanWork);
+
+        blocker.StatusId = h.Done;
+        await h.Db.SaveChangesAsync();
+
+        var item = Assert.Single((await ListAsync(h.Waiting)).Items, i => i.Kind == WaitingKinds.HumanWork);
+        Assert.Equal(Key(ticket), item.Key);
+    }
+
+    [Fact]
     public async Task TimeParked_IsLeftOutOfHowLongAnItemHasWaited()
     {
         var h = await AttentionControllerTests.NewAsync();

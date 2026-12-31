@@ -4157,11 +4157,12 @@ public record ReviewDto(
 /// so an older client still reads.
 /// </param>
 /// <param name="HumanWork">
-/// Every open issue that is human work - see <see cref="HumanWorkRowDto"/> - whose
+/// Every open issue that is human work and ready - not paused, its own start date
+/// not ahead, nothing open it waits on - see <see cref="HumanWorkRowDto"/> - whose
 /// column is neither terminal nor deferred, for the issues this reader may see, in
-/// board order: column, then rank, then id. A <c>local</c> issue is not listed.
-/// Adds to no count. Empty, not null, on every board shape. Defaults to null so an
-/// older client still reads.
+/// board order: column, then rank, then id. A <c>local</c> issue is not listed, nor
+/// is one that is blocked; it joins once it is ready. Adds to no count. Empty, not
+/// null, on every board shape. Defaults to null so an older client still reads.
 /// </param>
 /// <param name="Part">
 /// The board's part - see <see cref="PartStateDto"/> - for an admin whose scope is not
