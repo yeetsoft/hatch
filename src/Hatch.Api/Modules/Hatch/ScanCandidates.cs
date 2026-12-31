@@ -82,6 +82,7 @@ internal static class ScanCandidates
         DesignedAt = i.DesignedAt,
         DesignDoneAt = i.DesignDoneAt,
         TitleLevel = i.TitleLevel,
+        Category = i.Category,
         TitleStandIn = i.TitleStandIn,
         ChatProvider = i.ChatProvider,
         ChatChannelName = i.ChatChannelName,

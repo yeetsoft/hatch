@@ -200,6 +200,18 @@ internal static class HqlFields
         },
         new()
         {
+            // The issue's own: a bug-type ticket at none is not found by category = bug.
+            Names = ["category"],
+            Operators = Sets,
+            Read = CategoryAsync,
+            InSet = (_, things) =>
+            {
+                var categories = things.Cast<int>().ToList();
+                return i => categories.Contains(i.Category);
+            },
+        },
+        new()
+        {
             Names = ["status", "column"],
             Operators = Sets,
             Read = StatusAsync,
@@ -511,6 +523,12 @@ internal static class HqlFields
             ? HqlRead.Of(type)
             : HqlRead.No($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{value.Text}\""));
     }
+
+    private static Task<HqlRead> CategoryAsync(HqlReading r, HqlValue value) =>
+        // Any case, as a type is read; refused in the edit's own sentence.
+        Task.FromResult(Categories.TryParse(value.Text.ToLowerInvariant(), out var category)
+            ? HqlRead.Of(category)
+            : HqlRead.No(Categories.Unknown(value.Text)));
 
     private static async Task<HqlRead> StatusAsync(HqlReading r, HqlValue value)
     {

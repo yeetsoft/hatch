@@ -46,6 +46,30 @@ public class ChangelogTasksTests
     }
 
     [Fact]
+    public async Task AChangelogTask_TakesTheCategoryOfTheIssueItHangsUnder_AndNoneWithNoParent()
+    {
+        var h = await NewAsync();
+        await h.ElectAsync(Remote);
+        var story = await h.FileAsync("story", "ships a thing", h.Doing);
+        story.Category = Categories.Feature;
+        await h.Db.SaveChangesAsync();
+
+        await h.CloseAsync(story);
+
+        Assert.Equal(Categories.Feature, Assert.Single(await h.TasksAsync()).Category);
+
+        var other = await NewAsync();
+        await other.ElectAsync(Remote);
+        var chore = await other.FileAsync("task", "a loose task", other.Doing);
+        chore.Category = Categories.Feature;
+        await other.Db.SaveChangesAsync();
+
+        await other.CloseAsync(chore);
+
+        Assert.Equal(Categories.None, Assert.Single(await other.TasksAsync()).Category);
+    }
+
+    [Fact]
     public async Task AChangelogTask_IsFiledUnderATitleTheBoardMadeUp_SoItIsMarkedAStandIn()
     {
         var h = await NewAsync();
