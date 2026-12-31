@@ -4998,6 +4998,14 @@ button.hatch-card-stories:focus-visible {
   flex-wrap: wrap;
 }
 
+/* The peek's category, read only: the issue page's pill without its press
+   cursor, and at the badge's size so the row stays one line. */
+.hatch-category-pill.hatch-peek-category {
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--t-small);
+  cursor: default;
+}
+
 /* The strip above the status bar on open human work, and at the head of its
    peek. Built the way the status bar under it is: a tinted ground, a line, and
    a 4px leading edge in the state's colour. Ready wears the person colour,
