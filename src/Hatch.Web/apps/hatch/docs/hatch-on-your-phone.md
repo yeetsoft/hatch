@@ -38,6 +38,13 @@ while it is the full board; it brings back the usual side-by-side columns. The
 choice is remembered per browser (in `localStorage`, under `hatch.board.view`),
 and stacked is the default. Off the phone the board is always the full one.
 
+After the last column the stacked board has one more section, **Parking Lot**,
+with the number of tickets parked. It holds every paused ticket, which is not in
+its column, and it starts closed. Open, it groups the cards under each column's
+dot, name and count, and a tap on a card opens the issue. With nothing parked
+there is no section. [The Parking Lot](the-board-and-its-columns#the-parking-lot)
+says what goes in it.
+
 **The bar.** The bar is the same at every width, folded as far as it must be.
 What fits stays in it, and it folds in this order:
 

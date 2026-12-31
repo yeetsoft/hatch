@@ -4,6 +4,7 @@
 
 import type { Status } from '../types';
 import { boardColumns, isSettled } from './columns';
+import type { Lot, LotCell } from './parkingLot';
 
 /** The order the stacked layout's sections draw in - the board's own column
     order, re-exported so every phone-layout decision (this, startsCollapsed,
@@ -20,6 +21,16 @@ export const columnSections = boardColumns;
     ever stops being true. */
 export function startsCollapsed(status: Status): boolean {
   return isSettled(status);
+}
+
+/** The stacked Parking Lot's groups: the lot's cells that have something to
+    show, in board order, each with what `lot.where` counts for its column. The
+    full board draws an empty cell to keep its place under the column; a list
+    down the page has no place to keep. */
+export function lotGroups(lot: Lot): (LotCell & { count: number })[] {
+  return lot.cells
+    .filter((cell) => cell.cards.length > 0 || cell.unloaded > 0)
+    .map((cell) => ({ ...cell, count: lot.where.find((entry) => entry.statusId === cell.status.id)?.count ?? 0 }));
 }
 
 /** Where the view choice is persisted - namespaced, the way the theme's own

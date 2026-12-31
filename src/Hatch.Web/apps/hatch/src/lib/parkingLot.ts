@@ -23,11 +23,9 @@ export type ParkedMode = 'counts' | 'cards';
     narrowed to a project; it cannot be narrowed by anything else. */
 export const filtersBeyondProject = (filter: CardFilter): boolean => isFiltering({ ...filter, project: '' });
 
-/** What the page asks the board read about parked cards. The stacked layout
-    asks nothing, so they come back in their columns as they always have.
-    Otherwise the cards are read while the lot is open or a filter needs them. */
-export function parkedRead(stacked: boolean, open: boolean, filter: CardFilter): ParkedMode | undefined {
-  if (stacked) return undefined;
+/** What the page asks the board read about parked cards: the cards while the
+    lot is open or a filter needs them, and how many there are otherwise. */
+export function parkedRead(open: boolean, filter: CardFilter): ParkedMode {
   return open || filtersBeyondProject(filter) ? 'cards' : 'counts';
 }
 
