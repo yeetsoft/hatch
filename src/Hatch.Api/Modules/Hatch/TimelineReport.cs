@@ -23,7 +23,7 @@ public static class TimelineReport
     /// <summary>One issue, as the fold needs it.</summary>
     public sealed record Row(
         long Id, long? ParentId, int ProjectId, string ProjectKey, int Number, string Type,
-        int StatusId, long Rank, DateTimeOffset CreatedAt, string CreatedBy);
+        int StatusId, long Rank, DateTimeOffset CreatedAt, string CreatedBy, int Category = 0);
 
     /// <summary>
     /// One status-change event. Names and ids are both kept: the id survives a
