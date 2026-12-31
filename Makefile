@@ -197,6 +197,15 @@ old-code: db
 	HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password" \
 		dotnet run ./scripts/old-code-check.cs
 
+# Rebuilds src/Hatch.Api.Tests/test-times.json, each test class's time and case
+# count, from the reports a green CI run kept (HA-4242): the newest green push
+# run of ci.yml on the default branch, or `make test-times RUN=<id>` for the run
+# it names. It asks `gh`, so `gh` has to be signed in. A run that is not green,
+# or that kept no times, is refused and the file is left alone. Nobody edits the
+# file by hand.
+test-times:
+	dotnet run ./scripts/test-times.cs $(if $(RUN),--run $(RUN))
+
 # Installs what the e2e cases in src/Hatch.Api.Tests need to drive a real
 # browser: Chromium and WebKit, into Playwright's own per-user cache
 # (%LOCALAPPDATA%\ms-playwright on Windows), not this checkout. WebKit is
