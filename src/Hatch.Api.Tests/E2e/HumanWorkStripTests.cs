@@ -5,6 +5,7 @@ using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
 using Xunit.Abstractions;
 
 namespace Hatch.Api.Tests.E2e;
@@ -103,7 +104,7 @@ public class HumanWorkStripTests(ITestOutputHelper output)
                 // The link reaches the Depends on section.
                 await harness.ClickAsync(deadline, $"{Strip} .hatch-humanstate-link");
                 Assert.EndsWith("#depends-on", harness.Page!.Url);
-                Assert.Equal(1, await harness.Page!.Locator("#depends-on").CountAsync());
+                await deadline.BoundAsync("reading the Depends on section", () => Assertions.Expect(harness.Page!.Locator("#depends-on")).ToHaveCountAsync(1));
 
                 // 2. Ready.
                 await OpenIssueAsync(harness, deadline, seeded.Ready, theme);
@@ -127,7 +128,7 @@ public class HumanWorkStripTests(ITestOutputHelper output)
                 foreach (var other in new[] { seeded.Agent, seeded.Done, seeded.Local })
                 {
                     await OpenIssueAsync(harness, deadline, other, theme);
-                    Assert.Equal(0, await harness.Page!.Locator(Strip).CountAsync());
+                    await deadline.BoundAsync("reading the strip on a ticket that has none", () => Assertions.Expect(harness.Page!.Locator(Strip)).ToHaveCountAsync(0));
                 }
 
                 // 4. The peek of a card, on the board. A phone has no peek: a tap opens the issue page.
@@ -161,10 +162,10 @@ public class HumanWorkStripTests(ITestOutputHelper output)
                 await harness.ScreenshotAsync(deadline, $"{theme}-peek");
 
                 await deadline.BoundAsync("closing the peek", () => harness.Page!.Keyboard.PressAsync("Escape"));
-                await harness.Page!.Locator(".hatch-peek").WaitForAsync(new() { State = Microsoft.Playwright.WaitForSelectorState.Detached });
+                await harness.Page!.Locator(".hatch-peek").WaitForAsync(new() { State = WaitForSelectorState.Detached });
                 await harness.ClickAsync(deadline, $"[data-issue-key=\"{seeded.Agent}\"]");
                 await harness.WaitForVisibleAsync(deadline, ".hatch-peek");
-                Assert.Equal(0, await harness.Page!.Locator($".hatch-peek {Strip}").CountAsync());
+                await deadline.BoundAsync("reading the strip in an agent peek", () => Assertions.Expect(harness.Page!.Locator($".hatch-peek {Strip}")).ToHaveCountAsync(0));
             }
 
             output.WriteLine($"pills (ready / blocked): {string.Join("; ", pills.Select(p => $"{p.Key} {p.Value}"))}");
