@@ -3573,7 +3573,8 @@ export interface TimeSplitRow {
 }
 
 /** One finished ticket and how its time divided. `seconds` is whole seconds
-    for each reason and adds up to the span. Mirrors TimeSplitTicketDto. */
+    for each reason and adds up to the span less the time the ticket was parked.
+    Mirrors TimeSplitTicketDto. */
 export interface TimeSplitTicket {
   key: string;
   title: string;
