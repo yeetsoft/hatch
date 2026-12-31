@@ -42,6 +42,7 @@ public class BoardParkUndoTests(ITestOutputHelper output)
         /// <summary>Board reads are held at the response, so what is let go is the board as it stood when the read began.</summary>
         public volatile bool HoldReads;
         public int Reads;
+        public TaskCompletionSource ReadHeld { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource ReadGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public volatile bool HoldPut;
         public TaskCompletionSource PutGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -87,16 +88,14 @@ public class BoardParkUndoTests(ITestOutputHelper output)
             // A read that begins before the press, and answers while the write is out.
             b.HoldReads = true;
             await b.Deadline.BoundAsync("starting a read", () => b.Page.EvaluateAsync("() => window.dispatchEvent(new Event('focus'))"));
-            await b.Deadline.BoundAsync("waiting for the held read", async () =>
-            {
-                while (Volatile.Read(ref b.Reads) < 1) await Task.Delay(50);
-            });
+            await b.Deadline.BoundAsync("waiting for the held read", () => b.ReadHeld.Task);
             b.HoldPut = true;
             await PeekAndSetAsync(b, b.Held.Key, "Paused");
             await ExpectCount(b, b.Card(b.Held.Key), 0);
             await ExpectText(b, b.Page.Locator(Count), "1 parked");
 
             b.ReadGate.SetResult();
+            // Pause: a stale read that did draw the card back would have by now, and nothing appears to wait on.
             await Task.Delay(1500);
             Assert.Equal(0, await b.Card(b.Held.Key).CountAsync());
             await b.Harness.ScreenshotAsync(b.Deadline, "1-stale-read-landed");
@@ -265,6 +264,7 @@ public class BoardParkUndoTests(ITestOutputHelper output)
             }
             Interlocked.Increment(ref board.Reads);
             var response = await route.FetchAsync();
+            board.ReadHeld.TrySetResult();
             await board.ReadGate.Task;
             await route.FulfillAsync(new() { Response = response });
         });
