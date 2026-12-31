@@ -172,6 +172,9 @@ It closes on the sweep where a runner passes, the head changes, or the project
 has no head. A head filed as the bug for another finding is left out, as
 `train-ready` leaves it out.
 
+A parked ticket is never a head, so a train whose approved tickets are all
+parked opens neither finding, and the board passes over no driver for it.
+
 The sentence names the project and the head, for example *"Nobody can drive
 AER's merge train, and AER-12 is ready to merge."* The evidence names the head
 and how it was judged, then one line for each live runner - one heard from

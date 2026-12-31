@@ -32,6 +32,7 @@ public class TrainsPanelTests(ITestOutputHelper output)
 
     private const string SecondRowKey = "E2E-900";
     private const string RideKey = "E2E-901";
+    private const string ParkedKey = "E2E-902";
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -101,6 +102,15 @@ public class TrainsPanelTests(ITestOutputHelper output)
 
                 // A ride has no why, so it has no press button at all.
                 Assert.False(await harness.IsVisibleAsync(deadline, $"{rideRow} button.hatch-trains-press"));
+
+                // A parked row stands apart from the line, under its own heading, with no place and nothing to press open.
+                var parkedRow = $"section[aria-label=\"Parked\"] .hatch-trains-row:has(.hatch-card-key:text-is(\"{ParkedKey}\"))";
+                await harness.WaitForVisibleAsync(deadline, parkedRow);
+                await harness.WaitForVisibleAsync(deadline, $"{parkedRow} :text-is(\"Parked\")");
+                Assert.False(await harness.IsVisibleAsync(deadline, $"{parkedRow} .hatch-trains-place"));
+                Assert.False(await harness.IsVisibleAsync(deadline, $"{parkedRow} button.hatch-trains-press"));
+                await harness.EvaluateOnAsync<bool>(deadline, "bringing the parked row into view", parkedRow, "(el) => { el.scrollIntoView({ block: 'center' }); return true; }");
+                output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"{label}-{theme}-parked")}");
 
                 // A press opens the panel, with its five parts and the deciding question marked.
                 Assert.Equal("false", await harness.EvaluateOnAsync<string>(deadline, "reading aria-expanded", mainPress, "(el) => el.getAttribute('aria-expanded')"));
@@ -222,9 +232,15 @@ public class TrainsPanelTests(ITestOutputHelper output)
             Tags: ["rides"], PullRequestUrl: null, State: "rides", Sentence: $"Rides {SecondRowKey}'s pull request.",
             Next: [new TrainMoverDto("ticket", SecondRowKey)]);
 
+        var parked = new TrainRowDto(
+            Place: null, Key: ParkedKey, Title: "A ticket somebody set aside", Type: "task", Priority: "paused", PriorityFrom: null,
+            Tags: [], PullRequestUrl: "https://forge.example/pulls/3", State: TrainStates.Parked,
+            Sentence: "paused - a person set it aside, and nothing picks it up until they set it back",
+            Next: [new TrainMoverDto("person", "a person")]);
+
         var train = new TrainDto(
             projectKey, "waiting", $"Merge {mainKey} as soon as its build passes.", false, 2,
-            [trunk], driver, [mainRow, secondRow, ride], [], 0, ["person"], election);
+            [trunk], driver, [mainRow, secondRow, ride], [], 0, ["person"], election, [parked]);
 
         var body = JsonSerializer.Serialize(new { trains = new[] { train }, bounds = new TrainBoundsDto(90, 600, 5) }, Web);
         return context.RouteAsync("**/api/trains", route => route.FulfillAsync(new() { ContentType = "application/json", Body = body }));
