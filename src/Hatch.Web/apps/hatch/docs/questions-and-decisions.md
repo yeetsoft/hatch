@@ -528,6 +528,20 @@ The panel and the Ballot leave out the questions on a
 [parked](#parked-tickets) ticket, but for a session's split that the Ballot
 [has not yet told anybody of](#parked-tickets).
 
+**Not now** is for a question you cannot answer yet. It sits under the options,
+or above the answer box where there are none, on the issue page's **Waiting on
+you** card and on both views of the Ballot. It is not an answer. It opens the
+[split dialog](issues#splitting-an-epic-at-its-blocker), with the question in
+the first field and its ticket ticked as the blocked one. On an epic's own
+question, the tickets the board calls stuck are ticked. A ticket with no epic
+and no children is offered **Park it whole**. Pressing **Not now** writes
+nothing, and leaving the dialog leaves the question open. Once a split is made
+from the Ballot, the question's card goes and the next takes its place.
+
+It is not drawn on a look-back, on a question that is answered or set aside, or
+on a parked, finished or deferred ticket. The peek does not draw it, since it
+has its own **Split**. Slack messages do not carry it.
+
 Where the ticket links pictures, a row of small ones sits under the question in
 each of those places that asks for an answer: the Ballot's card and its list by
 issue, the **Waiting on you** card and the peek. A ticket's pictures are the

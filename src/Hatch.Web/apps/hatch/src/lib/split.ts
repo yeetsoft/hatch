@@ -243,6 +243,16 @@ export function oldestOpenQuestion<Q extends { askedAt: string; id: number; look
   return open.reduce((a, b) => (b.askedAt < a.askedAt || (b.askedAt === a.askedAt && b.id < a.id) ? b : a));
 }
 
+/**
+ * What **Not now** beside a question opens the dialog with: the question's own
+ * ticket, which the dialog ticks as blocked, and the question, which fills its
+ * first field.
+ */
+export const notNowAsk = (
+  issueKey: string,
+  { id, body }: { id: number; body: string },
+): { key: string; question: SplitQuestion } => ({ key: issueKey, question: { id, issueKey, body } });
+
 /** What the chicklet in the corner is raised with: the epic the work moved to, and the sentence. */
 export const splitConfirmation = (result: SplitResult): { issueKey: string; title: string; note: string } => ({
   issueKey: result.newKey,

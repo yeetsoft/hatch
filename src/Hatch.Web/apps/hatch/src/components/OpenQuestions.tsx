@@ -34,6 +34,9 @@ export function Waiting({
   onAnswered,
   onLeveled,
   onError,
+  onNotNow,
+  parked = false,
+  lookBacks,
 }: {
   issueKey: string;
   questions: AskedQuestion[];
@@ -45,6 +48,12 @@ export function Waiting({
   onAnswered: () => void;
   onLeveled: () => void;
   onError?: (message: string) => void;
+  /** **Not now** was pressed beside a question. Where absent, no press is drawn. */
+  onNotNow?: (question: AskedQuestion) => void;
+  /** The issue is parked: its work is set aside already, so no press is drawn. */
+  parked?: boolean;
+  /** The questions that wait only for a look back, which get no press. */
+  lookBacks?: ReadonlySet<number>;
 }) {
   if (questions.length === 0) return null;
 
@@ -72,6 +81,9 @@ export function Waiting({
             onAnswered={onAnswered}
             onLeveled={onLeveled}
             onError={onError}
+            onNotNow={
+              onNotNow && !obviated && !parked && !lookBacks?.has(question.id) ? () => onNotNow(question) : undefined
+            }
           />
         ))}
       </ul>
@@ -125,6 +137,7 @@ export function Asked({
   onLeveled,
   onError,
   after,
+  onNotNow,
 }: {
   issueKey: string;
   question: AskedQuestion;
@@ -138,6 +151,8 @@ export function Asked({
   onError?: (message: string) => void;
   /** Drawn under the options: what a caller adds for a question of its own kind. */
   after?: ReactNode;
+  /** Draws **Not now** under the options. It never touches the answer box. */
+  onNotNow?: () => void;
 }) {
   const [body, setBody] = useState('');
   const [leveling, setLeveling] = useState(false);
@@ -203,6 +218,8 @@ export function Asked({
         <QuestionOptions options={question.options} chosen={chosen} onChoose={(o) => setBody(o.label)} />
       )}
 
+      {onNotNow && <NotNow onPress={onNotNow} />}
+
       {after}
 
       {!obviated && (
@@ -237,6 +254,18 @@ export function Asked({
       </div>
       {error && <span className="text-danger">{error}</span>}
     </li>
+  );
+}
+
+/**
+ * Sets the blocked work aside instead of answering. Quieter than the options,
+ * since it is not one of them: it opens the split dialog and writes nothing.
+ */
+export function NotNow({ onPress }: { onPress: () => void }) {
+  return (
+    <button type="button" className="hatch-not-now" aria-label="Not now: set this work aside" onClick={onPress}>
+      Not now
+    </button>
   );
 }
 

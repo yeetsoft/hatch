@@ -172,7 +172,7 @@ import { moneyPhrase } from '../lib/workLog';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useRemand } from '../lib/useRemand';
 import { useSplit } from '../lib/useSplit';
-import { deferredNames, splitConfirmation } from '../lib/split';
+import { deferredNames, notNowAsk, splitConfirmation } from '../lib/split';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
 import { remandOffer } from '../lib/remand';
 import { usePullIn } from '../lib/usePullIn';
@@ -1648,7 +1648,7 @@ export function IssuePage() {
           until this card is empty the ticket does not move. And deliberately
           not an IssueSection: collapsing this would let a reader hide the
           thing that's stopping the ticket. */}
-      <Waiting issueKey={key} questions={openQuestions(comments).map((t) => fromComment(t.question))} pictures={ticketPictures(issue.specification, issue.description)} obviated={obviated} deferred={questionStatus?.isDeferred} onAnswered={() => void load()} onLeveled={() => void load()} onError={setError} />
+      <Waiting issueKey={key} questions={openQuestions(comments).map((t) => fromComment(t.question))} pictures={ticketPictures(issue.specification, issue.description)} obviated={obviated} deferred={questionStatus?.isDeferred} onAnswered={() => void load()} onLeveled={() => void load()} onError={setError} parked={!!issue.parked} lookBacks={new Set(answered.filter((q) => q.lookBack).map((q) => q.id))} onNotNow={(q) => splitting.ask(notNowAsk(key, q))} />
 
       {/* Beside Waiting and for the same reason: something else is acting on
           this ticket right now, and that is worth knowing before pressing

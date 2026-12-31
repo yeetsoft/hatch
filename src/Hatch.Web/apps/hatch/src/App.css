@@ -17868,6 +17868,31 @@ button.hatch-option-picture:hover {
   align-self: flex-start;
 }
 
+/* **Not now**, beside a question's options. A link's weight rather than a
+   button's: it is not one of the answers. */
+.hatch-not-now {
+  align-self: flex-start;
+  padding: var(--sp-1) 0;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--t-label);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hatch-not-now:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .hatch-not-now {
+    min-height: 44px;
+  }
+}
+
 /* When the question settles on its own, and on what. Said apart from the pills. */
 .hatch-ballot-card-settle {
   margin: 0;

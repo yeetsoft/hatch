@@ -81,7 +81,7 @@ const three = [
 const render = (questions: BallotQuestion[]) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <BallotCards questions={questions} roots={roots} onAnswered={noop} onClose={noop} onList={noop} />
+      <BallotCards questions={questions} roots={roots} onAnswered={noop} onClose={noop} onList={noop} onNotNow={noop} />
     </MemoryRouter>,
   );
 
@@ -273,6 +273,25 @@ describe('BallotCards', () => {
   });
 });
 
+describe('Not now on the card', () => {
+  const PRESS = 'aria-label="Not now: set this work aside"';
+
+  it('follows the options', () => {
+    const html = render([ask({ options }, 1)]);
+
+    expect(html.indexOf(PRESS)).toBeGreaterThan(html.indexOf('hatch-options'));
+    expect(html.indexOf(PRESS)).toBeLessThan(html.indexOf('Say something else'));
+  });
+
+  it('is drawn on a question in prose', () => {
+    expect(render([ask({}, 1)])).toContain(PRESS);
+  });
+
+  it('is not drawn on a look back', () => {
+    expect(render([lookBackItem])).not.toContain(PRESS);
+  });
+});
+
 describe('BallotCards, a split a session made', () => {
   const split = { key: 'PRJ-9', fromKey: 'PRJ-1', by: 'a-session', setAside: 3 };
   const marked = (over: Partial<BallotQuestion> = {}): BallotQuestion => ({
@@ -292,6 +311,10 @@ describe('BallotCards, a split a session made', () => {
     expect(html).toContain('>Leave it parked<');
     expect(html).toContain('Change it');
     expect(html).toContain('Say something else');
+  });
+
+  it('offers no Not now, since the ticket is parked already', () => {
+    expect(render([marked()])).not.toContain('Not now: set this work aside');
   });
 
   it('draws no pill, settle line, clock stop or level control', () => {
