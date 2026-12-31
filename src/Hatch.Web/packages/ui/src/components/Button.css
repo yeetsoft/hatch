@@ -18,7 +18,8 @@
   font-size: var(--t-body);
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--transition);
+  /* Everything eases but `filter`; base.css says why (HA-4219). */
+  transition: all var(--transition), filter 0s;
 }
 
 .hatch-btn:disabled {
