@@ -11,7 +11,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// at a time.
 ///
 /// What is waiting is <see cref="Questions.WaitingAsync"/>'s answer, read and never
-/// restated here. The tree is only the issues on the way up from a question,
+/// restated here, less the questions on a parked issue (<see cref="PriorityTree.IsParked"/>),
+/// which wait on nobody until it comes back. The tree is only the issues on the way up from a question,
 /// so a read scoped to a handful of questions loads a handful of issues, not
 /// the tracker the way <see cref="Rollup"/> does.
 /// </summary>
@@ -27,15 +28,26 @@ public static class Ballot
         long Id, long? ParentId, string ProjectKey, int Number, string Type, string Title, string Description, string Specification, bool IsTerminal);
 
     /// <param name="projectIds">Narrows to the questions asked in these projects; empty is every project.</param>
-    public static async Task<BallotDto> BuildAsync(HatchContext db, List<int> projectIds, CancellationToken ct)
+    public static async Task<BallotDto> BuildAsync(
+        HatchContext db, IActorDirectory actors, TimeProvider time, List<int> projectIds, CancellationToken ct)
     {
         var source = await Questions.WaitingAsync(db, ct);
         if (projectIds.Count > 0) source = source.Where(c => projectIds.Contains(c.Issue!.ProjectId));
 
+        var leafIds = await source.Select(c => c.IssueId).Distinct().ToListAsync(ct);
+        if (leafIds.Count == 0) return new BallotDto([], []);
+
+        var priorities = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        var parked = leafIds.Where(priorities.IsParked).ToList();
+        if (parked.Count > 0)
+        {
+            leafIds = leafIds.Except(parked).ToList();
+            if (leafIds.Count == 0) return new BallotDto([], []);
+            source = source.Where(c => !parked.Contains(c.IssueId));
+        }
+
         var questions = await Questions.ProjectAsync(db, source, ct);
         if (questions.Count == 0) return new BallotDto([], []);
-
-        var leafIds = await source.Select(c => c.IssueId).Distinct().ToListAsync(ct);
 
         // A level at a time, upward: the ids not yet loaded are the parents the
         // last level named. There are no cycles, so this ends at the roots.
@@ -59,6 +71,7 @@ public static class Ballot
         }
 
         var idByKey = rows.Values.ToDictionary(r => IssueKey.Format(r.ProjectKey, r.Number), r => r.Id);
+        questions = await WithParkedTimeAsync(db, priorities, questions, idByKey, time.GetUtcNow(), ct);
         var questionsByIssue = questions
             .GroupBy(q => idByKey[q.IssueKey])
             .ToDictionary(g => g.Key, g => g.ToList());
@@ -107,6 +120,22 @@ public static class Ballot
         return new BallotDto(
             roots.Select(id => Node(rows[id])).ToList(),
             await OrderedAsync(db, questions, idByKey, pictures, ct));
+    }
+
+    /// <summary>
+    /// Each question with the time its issue was paused since it was asked, so a wait can be counted without
+    /// it. <see cref="QuestionDto.AskedAt"/> is left as it was. One read however many questions there are.
+    /// </summary>
+    private static async Task<List<QuestionDto>> WithParkedTimeAsync(
+        HatchContext db, PriorityTree tree, List<QuestionDto> questions, Dictionary<string, long> idByKey,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var pauses = await PauseTrail.ForAsync(
+            db, tree, questions.Select(q => idByKey[q.IssueKey]).Distinct().ToList(), ct, questions.Min(q => q.AskedAt));
+
+        return questions
+            .Select(q => q with { ParkedSeconds = (long)pauses.Between(idByKey[q.IssueKey], q.AskedAt, now).TotalSeconds })
+            .ToList();
     }
 
     /// <summary>

@@ -5,6 +5,7 @@
 import type { AmbitionOpenEpic, AmbitionRow, AmbitionStage, Capability, CapabilityState, Issue, IssueBudget } from '../../../types';
 import { openQuestionsOf } from '../cards';
 import type { DemoState } from '../state';
+import { isParked } from './boardHealth';
 import { columnsOf, implementationColumn, isOpen } from './columns';
 import { byKey, childIndexOf, rollupOf, subtreeOf, type ChildIndex } from './rollup';
 
@@ -127,7 +128,10 @@ export function rowOf(state: DemoState, facts: Facts, index: ChildIndex = childI
     ).length,
     open: facts.openEpics.map((epic) => openEpicRow(state, facts, epic)),
     summary: firstSentence(ambition.description),
-    decisions: [...below].flatMap((key) => openQuestionsOf(state.questions, key)).filter((question) => question.level === 'hold').length,
+    decisions: [...below]
+      .filter((key) => !state.issues.some((issue) => issue.key === key && isParked(state, issue)))
+      .flatMap((key) => openQuestionsOf(state.questions, key))
+      .filter((question) => question.level === 'hold').length,
     budget: budgetOf(state, ambition.key),
     childBeyondScope: false,
     shapingStatusId: shaping === undefined ? null : shaping.fromStatusId,

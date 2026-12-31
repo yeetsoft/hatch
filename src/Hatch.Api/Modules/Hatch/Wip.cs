@@ -474,7 +474,7 @@ public static class Wip
     /// because the board calls that too and reads the count itself. Reads no
     /// projects table: the limits come from the tree, see <c>limitsFromTree</c>.
     /// </summary>
-    /// <param name="tree">Any tree over every project - <see cref="PriorityTree.ForAsync"/> with filters ignored, as the scan builds, or <see cref="PriorityTree.ForReaderAsync"/>. The count uses only its statuses, waiting-on, pre-approval and children, which are the same in both.</param>
+    /// <param name="tree">Any tree over every project - <see cref="PriorityTree.ForAsync"/> with filters ignored, as the scan builds, or <see cref="PriorityTree.ForReaderAsync"/>. The count uses only its statuses, waiting-on, pre-approval, children and what is parked, which are the same in both.</param>
     public static async Task ReadDecisionsAsync(HatchContext db, WipSection section, PriorityTree tree, CancellationToken ct) =>
         section.Decisions ??= await DecisionsOwed.ReadAsync(db, tree, ct, limitsFromTree: true);
 

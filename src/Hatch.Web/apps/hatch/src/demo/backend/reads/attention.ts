@@ -1,12 +1,14 @@
 /* What is waiting on a person, and the battery of the runners' own accounts.
    Nothing here is stored: the review column's cards, the open questions and the
-   runners that are out of usage are read off the state on each request. */
+   runners that are out of usage are read off the state on each request. A parked
+   issue's card and question wait on nobody, so neither is listed. */
 
 import type { Attention, ExhaustedRunner, Review, Runner, Utilization, UtilizationRunner } from '../../../types';
 import { runnerActivity } from '../../../lib/runners';
 import { inBoardOrder } from '../cards';
 import { get, json, noContent, type Route } from '../router';
 import type { DemoState } from '../state';
+import { isParked } from './boardHealth';
 import { reviewColumns } from './columns';
 import { trainsOf } from './trains';
 
@@ -15,7 +17,8 @@ const FRESH_MS = 5 * 60_000;
 
 function attentionOf(state: DemoState): Attention {
   const columns = new Set(reviewColumns(state).map((status) => status.id));
-  const inReview = inBoardOrder(state, state.issues.filter((issue) => columns.has(issue.statusId)));
+  const inReview = inBoardOrder(state, state.issues.filter((issue) => columns.has(issue.statusId) && !isParked(state, issue)));
+  const parked = new Set(state.issues.filter((issue) => isParked(state, issue)).map((issue) => issue.key));
 
   const reviews: Review[] = inReview.flatMap((issue) =>
     issue.pullRequestUrl === null
@@ -46,7 +49,7 @@ function attentionOf(state: DemoState): Attention {
     reviews,
     inReviewWithoutPullRequest: inReview.length - reviews.length,
     questions: state.questions
-      .filter((question) => question.answers.length === 0)
+      .filter((question) => question.answers.length === 0 && !parked.has(question.issueKey))
       .sort((a, b) => Date.parse(a.askedAt) - Date.parse(b.askedAt) || a.id - b.id),
     // The sample has no conflict and no build, so the demo invents none.
     conflicts: [],

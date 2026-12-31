@@ -2,6 +2,7 @@ using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -565,6 +566,78 @@ public class BallotControllerTests
         Assert.Empty(Assert.Single(ballot.Roots).Pictures);
     }
 
+    // ---- Parked tickets (HA-4128) ----
+
+    [Theory]
+    [InlineData("own")]
+    [InlineData("inherited")]
+    [InlineData("project")]
+    public async Task AParkedTicketsQuestion_IsLeftOut_AndComesBackWithItsParkedTime(string pause)
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic");
+        var asked = await h.FileAsync("task", "asked", parentId: epic.Id);
+        await h.AskAsync(asked, "which?", at: Now.AddHours(-10));
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        var held = pause == "own" ? asked : epic;
+
+        void Level(bool paused, DateTimeOffset at)
+        {
+            if (pause == "project")
+            {
+                h.Db.ProjectEvents.Add(new EfHatchProjectEvent
+                {
+                    ProjectId = project.Id, Actor = "person", Kind = EfHatchProjectEvent.PriorityChanged, At = at,
+                    Payload = System.Text.Json.JsonSerializer.Serialize(
+                        new { from = project.Priority, to = paused ? "paused" : "normal", since = project.PriorityAt }),
+                });
+                project.Priority = paused ? ProjectPriorities.Paused : ProjectPriorities.Normal;
+                project.PriorityAt = at;
+                return;
+            }
+
+            h.Db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = held.Id, Actor = "person", Kind = EfHatchIssueEvent.PriorityChanged, At = at,
+                Payload = paused ? """{"from":"inherit","to":"paused"}""" : """{"from":"paused","to":"inherit"}""",
+            });
+            held.Priority = paused ? PriorityLevels.Paused : null;
+        }
+
+        Level(true, Now.AddHours(-9));
+        await h.Db.SaveChangesAsync();
+
+        var parked = Value(await h.Ballot.GetBallot(null, default));
+        Assert.Empty(parked.Questions);
+        Assert.Empty(parked.Roots);
+
+        // It stays open: the list `hatch questions` reads and the ticket's page still carry it.
+        var questions = new QuestionsController(h.Db);
+        Assert.Single(Value(await questions.GetQuestions()));
+        Assert.Single(Value(await questions.GetIssueQuestions($"AER-{asked.Number}")));
+
+        Level(false, Now.AddHours(-6));
+        await h.Db.SaveChangesAsync();
+
+        var back = Value(await h.Ballot.GetBallot(null, default));
+        var question = Assert.Single(back.Questions).Question;
+        Assert.Equal(Now.AddHours(-10), question.AskedAt);
+        Assert.Equal(3 * 3600, question.ParkedSeconds);
+        Assert.Equal(3 * 3600, Assert.Single(Assert.Single(Assert.Single(back.Roots).Children).Questions).ParkedSeconds);
+    }
+
+    [Fact]
+    public async Task APausedTicketInADoneColumn_KeepsItsLookBack()
+    {
+        var h = await NewAsync();
+        var done = await h.FileAsync("task", "merged", h.Done);
+        done.Priority = PriorityLevels.Paused;
+        await h.AskAsync(done, "was that right?", level: QuestionLevels.MergeName);
+        await h.Db.SaveChangesAsync();
+
+        Assert.Single(Value(await h.Ballot.GetBallot(null, default)).Questions);
+    }
+
     // ---- The harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);
@@ -664,7 +737,7 @@ public class BallotControllerTests
         return new Harness
         {
             Db = db,
-            Ballot = new BallotController(db),
+            Ballot = new BallotController(db, new StubActorDirectory(), new FakeTimeProvider(Now)),
             ProjectId = project.Id,
             Other = other.Id,
             Todo = todo.Id,

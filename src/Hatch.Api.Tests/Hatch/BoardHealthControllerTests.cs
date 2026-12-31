@@ -521,6 +521,49 @@ public class BoardHealthControllerTests
         Assert.Equal(2 * 3600 + 7 * 60 + 30, row.Seconds);   // 4h07m30s stood, 2h paused
     }
 
+    [Theory]
+    [InlineData("own")]
+    [InlineData("inherited")]
+    [InlineData("project")]
+    public async Task WaitingOnYou_LeavesParkedTicketsOut_AndParkedTimeOutOfTheOldestWait(string pause)
+    {
+        var h = await NewAsync();
+        var epic = await h.FileTitledAsync("the epic", h.Doing, At(7, 0));
+        epic.Type = "epic";
+        var asked = await h.FileTitledAsync("asked", h.Doing, At(8, 0));
+        var reviewed = await h.FileAsync(h.Review, At(8, 0), pullRequestUrl: "https://forge.example/pulls/1");
+        asked.ParentId = reviewed.ParentId = epic.Id;
+        await h.Db.SaveChangesAsync();
+        await h.AskAsync(asked, At(8, 0));
+
+        async Task SetPausedAsync(bool paused, DateTimeOffset at)
+        {
+            int? level = paused ? PriorityLevels.Paused : null;
+            if (pause == "own")
+            {
+                await h.SetPriorityAsync(asked, level, at);
+                await h.SetPriorityAsync(reviewed, level, at);
+            }
+            else if (pause == "inherited") await h.SetPriorityAsync(epic, level, at);
+            else await h.SetProjectLevelAsync(paused ? ProjectPriorities.Paused : ProjectPriorities.Normal, at);
+        }
+
+        var before = Value(await h.Health.GetBoardHealth(null, null, default)).Bars[^1];
+        Assert.Equal((1, 1), (before.WaitingPullRequests, before.WaitingQuestions));
+
+        await SetPausedAsync(true, At(9, 0));
+
+        var parked = Value(await h.Health.GetBoardHealth(null, null, default)).Bars[^1];
+        Assert.Equal((0, 0, 0), (parked.WaitingPullRequests, parked.WaitingQuestions, parked.Waiting));
+        Assert.Null(parked.OldestWaitSeconds);
+
+        await SetPausedAsync(false, At(11, 0));
+
+        var back = Value(await h.Health.GetBoardHealth(null, null, default)).Bars[^1];
+        Assert.Equal((1, 1), (back.WaitingPullRequests, back.WaitingQuestions));
+        Assert.Equal(before.OldestWaitSeconds - 2 * 3600, back.OldestWaitSeconds);
+    }
+
     [Fact]
     public async Task AnIssueInAPausedProject_IsLeftOut_AndAnUnpausedOneReturnsAtItsPlayedAge()
     {

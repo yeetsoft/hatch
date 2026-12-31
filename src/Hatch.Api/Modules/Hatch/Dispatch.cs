@@ -6395,11 +6395,12 @@ public sealed class PriorityTree
     /// Every issue the reader may see that has an open hold-level question on it, with how
     /// many. Hold is the strictest level, so an issue whose strictest level is hold has a
     /// count of exactly its hold questions. Closed issues are already out of the question
-    /// read. What the Ambitions page counts as waiting on the reader, with no query of its own.
+    /// read, and a parked issue (<see cref="IsParked"/>) is left out, as the Ballot leaves it.
+    /// What the Ambitions page counts as waiting on the reader, with no query of its own.
     /// </summary>
     internal IEnumerable<(long IssueId, int Count)> VisibleHoldQuestions() =>
         _questions
-            .Where(q => q.Value.Level == QuestionLevels.HoldName && (_visible is null || _visible.Contains(q.Key)))
+            .Where(q => q.Value.Level == QuestionLevels.HoldName && (_visible is null || _visible.Contains(q.Key)) && !IsParked(q.Key))
             .Select(q => (q.Key, q.Value.Count));
 
     /// <summary>Every id this tree holds, in board order - (Rank, Id) as read. What <see cref="IssueClaims.LineageAsync"/>, <see cref="FamilyGate.ForAsync"/> and <see cref="Wip.LoadAsync"/> walk instead of reading <c>Issues</c> a second time.</summary>
@@ -6893,6 +6894,21 @@ public sealed class PriorityTree
         _onePr.TryGetValue(id, out var row)
         && !row.Terminal
         && !_statuses.Any(s => s.Id == row.StatusId && s.IsDeferred);
+
+    /// <summary>
+    /// Whether this issue is paused now: by its own level, one inherited from above, or its project's.
+    /// Only a whole-board tree (<see cref="ForAsync(HatchContext, IActorDirectory, CancellationToken, bool)"/>)
+    /// answers it.
+    /// </summary>
+    internal bool IsPaused(long id) =>
+        Effective(id).Level == PriorityLevels.Paused || ProjectLevel(id) == ProjectPriorities.Paused;
+
+    /// <summary>
+    /// Whether this issue is parked: paused, and still open (<see cref="IsOpen"/>). A parked issue waits on
+    /// nobody, so what reads "waiting on a person" leaves it out; one in a done column is never parked.
+    /// False for an id the tree has none for.
+    /// </summary>
+    internal bool IsParked(long id) => IsOpen(id) && IsPaused(id);
 
     /// <summary>
     /// The strictest open question on this issue or any ancestor: its level, the

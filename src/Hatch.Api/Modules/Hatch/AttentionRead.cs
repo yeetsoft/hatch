@@ -36,9 +36,22 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         // ambition in it, and the project line and the human-work list are disclosed through it.
         var reader = tree.WithVisible(await PriorityTree.VisibleIdsAsync(db, ct));
 
+        // A parked issue waits on nobody, so no list below that is about one ticket
+        // names it. Off the whole-board tree, so it costs no statement. See
+        // PriorityTree.IsParked.
+        var parked = tree.OrderedIds.Where(tree.IsParked).ToHashSet();
+
         // Every open question still waiting on somebody - not one on an issue
-        // that has already shipped or been deferred, which nobody is going to answer.
-        var questions = await Questions.ProjectAsync(db, await Questions.WaitingAsync(db, ct), ct, reader, time);
+        // that has already shipped or been deferred, which nobody is going to
+        // answer, and not one on a parked issue, which stays open and waits.
+        var waiting = await Questions.WaitingAsync(db, ct);
+        if (parked.Count > 0)
+        {
+            var parkedIds = parked.ToList();
+            waiting = waiting.Where(c => !parkedIds.Contains(c.IssueId));
+        }
+
+        var questions = await Questions.ProjectAsync(db, waiting, ct, reader, time);
 
         // A repository's trunk is nobody's issue, so this does not wait on
         // there being a review column at all - a person's row here even on a
@@ -67,7 +80,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         // Whatever the board's shape: a ring needs no review column to be read.
         var deadlocked = (await dispatch.ScanAsync(ScanCaller.Attention, 0, null, null, RepositoryDeclaration.Undeclared, false, ct, markDeadlocks: true, load: load))
             .Rows
-            .Where(r => r.Deadlocked)
+            .Where(r => r.Deadlocked && !parked.Contains(r.Issue.Id))
             .Select(r => new DeadlockedDto(IssueKey.Format(r.Issue.Project!.Key, r.Issue.Number), r.Issue.Title, r.Issue.Type, r.Blocked!))
             .ToList();
 
@@ -80,6 +93,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         // not honoured, read for this reader: an ancestor they cannot see is
         // never named. Whatever the board's shape, as the list above is.
         var heldAtProjectLine = (await dispatch.HeldAtProjectLineAsync(ScanCaller.Attention, ct, load))
+            .Where(h => !parked.Contains(h.Row.Issue.Id))
             .Select(h =>
             {
                 var hide = reader.Disclose(h.Row.Issue.Id).Key(DisclosedValues.PreApprovalPassedOver, h.Line.FromKey) is null;
@@ -123,10 +137,10 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         // since an issue under an ancestor they cannot see is still human work - only the
         // ancestor's name is withheld. A local issue is its own value, not this one.
         var humanWorkIds = tree.OrderedIds
-            .Where(id => tree.IsOpen(id) && tree.HumanWorkNames(id).Effective == HumanWorkValues.Human)
+            .Where(id => tree.IsOpen(id) && !parked.Contains(id) && tree.HumanWorkNames(id).Effective == HumanWorkValues.Human)
             .ToHashSet();
         var listedIds = tree.OrderedIds
-            .Where(id => tree.IsOpen(id) && tree.Stall(id) is var stall && (stall.Held || stall.StalledAt is not null))
+            .Where(id => tree.IsOpen(id) && !parked.Contains(id) && tree.Stall(id) is var stall && (stall.Held || stall.StalledAt is not null))
             .Union(humanWorkIds)
             .ToList();
         var candidates = await db.Issues.AsNoTracking()
@@ -237,6 +251,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
             var inMerges = await MergesRow.ReadAsync(db.Issues.AsNoTracking()
                 .Where(i => i.StatusId == merges.Id)
                 .OrderBy(i => i.Rank).ThenBy(i => i.Id), ct);
+            inMerges = inMerges.Where(i => !parked.Contains(i.Id)).ToList();
 
             var mergeIds = inMerges.Select(i => i.Id).ToList();
 

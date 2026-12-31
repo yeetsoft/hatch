@@ -271,14 +271,16 @@ public class ReportReadCostTests
         // each and no longer one for each runner (three here, so four to one each), and the claims read's probes
         // are one statement and not one a kind. The rows are the same. The loop's cost grew with the fleet; this
         // seed's three runners understate it by about two statements a runner.
+        // Two statements more (HA-4128): the pause trail of what waits on a person, issue events and projects,
+        // read once for the oldest wait, however many wait.
         ["GET /api/board/health"] = (
-            new(57, 11, 5152, 2652, "Comments=2319;IssueEvents=2759;Issues=6308;LegacyRunners=3;Projects=66;RunnerStates=27;Statuses=44"),
-            new(57, 11, 5152, 2652, "Comments=2790;IssueEvents=2647;Issues=6308;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
+            new(59, 11, 5153, 2653, "Comments=2319;IssueEvents=2759;Issues=6308;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
+            new(59, 11, 5153, 2653, "Comments=2790;IssueEvents=2647;Issues=6308;LegacyRunners=3;Projects=216;RunnerStates=3;Statuses=44")),
         // Issues reads 5,696 and not 6,920 (HA-4092): the new IX_Issues_ProjectId_ActivityAt_Id gives a project's issues
         // a narrower index to read, so Postgres reads fewer of them. Every other count is the same.
         ["GET /api/board/health?project"] = (
-            new(61, 12, 5116, 2601, "Comments=2319;IssueEvents=2803;Issues=5696;LegacyRunners=3;Projects=72;RunnerStates=27;Statuses=44"),
-            new(61, 12, 5116, 2601, "Comments=2790;IssueEvents=2691;Issues=5696;LegacyRunners=3;Projects=218;RunnerStates=3;Statuses=44")),
+            new(63, 12, 5117, 2602, "Comments=2319;IssueEvents=2803;Issues=5696;LegacyRunners=3;Projects=74;RunnerStates=27;Statuses=44"),
+            new(63, 12, 5117, 2602, "Comments=2790;IssueEvents=2691;Issues=5696;LegacyRunners=3;Projects=220;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too

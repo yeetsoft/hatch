@@ -120,7 +120,20 @@ names the questions and pull requests to deal with first, up to five. Answering
 a question, or approving a pull request, lowers the count; see [flow, WIP and
 the battery](flow-wip-and-the-battery#wip-limits) for the sentence and the
 override. An owner sets the limit under Manage, Projects, Edit; the row there
-shows how many the project owes.
+shows how many the project owes. Neither counts while its ticket is
+[parked](#parked-tickets).
+
+## Parked tickets
+
+A ticket is parked when it is paused - by its own priority, one inherited from
+above or its project's - and stands in a column the board draws that is not a
+done column. It waits on nobody. The attention panel, the Ballot, the health
+strip, the decisions limit and the goose's `questions-waiting` finding leave its
+open questions and its waiting pull request out. The question stays open: the
+ticket's page shows it and takes the answer, and `hatch questions` and Search
+still find it. When the ticket comes back, both count again, and the time it was
+parked is left out of how long they have waited. A ticket in a done column is
+never parked.
 
 ## What an open question blocks
 
@@ -432,6 +445,9 @@ ambition's tree in a fifth:
 - A hold-level question anywhere on an ambition's tree also shows atop [the
   Ambitions page](ambitions#the-ambitions-page), in the **Waiting on you** tile
   above the rows, each line linking to the Ballot.
+
+The panel and the Ballot leave out the questions on a
+[parked](#parked-tickets) ticket.
 
 Where the ticket links pictures, a row of small ones sits under the question in
 each of those places that asks for an answer: the Ballot's card and its list by

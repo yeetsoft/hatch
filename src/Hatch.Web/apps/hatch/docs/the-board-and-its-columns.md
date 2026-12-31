@@ -1057,7 +1057,9 @@ same moment on all four.
   second line says the time, and the line under it says the split, as "2 past
   normal · 3 aging · 9 healthy". The split is also in the tile's spoken label,
   so no band is told by colour alone.
-- **Waiting on you** counts pull requests and questions waiting on a person. The
+- **Waiting on you** counts pull requests and questions waiting on a person,
+  leaving out those on a [parked](questions-and-decisions#parked-tickets) ticket,
+  and time a ticket was parked is left out of how long the oldest has waited. The
   sparkline is steps. The big number is the count now, and under it is how long
   the oldest has waited. When nothing waits it takes the good tone, with a
   check mark that is said as "clear", and it says how long the board has been

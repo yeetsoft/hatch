@@ -18,7 +18,7 @@ import type {
 import { runnerActivity } from '../../../lib/runners';
 import { get, json, type Route } from '../router';
 import type { DemoState } from '../state';
-import { columnsOf, implementationColumn, reviewColumns } from './columns';
+import { columnsOf, implementationColumn, isOpen, reviewColumns } from './columns';
 import { childIndexOf } from './rollup';
 import { activeColumns, allStaysOf, holds, numberOf, type Stay } from './stays';
 
@@ -83,7 +83,7 @@ function ownLevelAt(state: DemoState, issue: Issue, at: number): string {
   return typeof level === 'string' ? level : 'inherit';
 }
 
-/** The issue and the ancestors whose level can reach it, nearest first. Projects are not read. */
+/** The issue and the ancestors whose level can reach it, nearest first. */
 function chainOf(state: DemoState, issue: Issue): Issue[] {
   const chain: Issue[] = [];
   let at: Issue | undefined = issue;
@@ -95,8 +95,17 @@ function chainOf(state: DemoState, issue: Issue): Issue[] {
   return chain;
 }
 
-/** Whether the level in force on the first issue of `chain` was paused at `at`: the first own level set, walking up. */
+/** Since when `issue`'s own project has been paused, or null where it is not. The sample keeps no earlier pause. */
+function projectPausedSince(state: DemoState, issue: Issue): number | null {
+  const { id, priority, priorityAt } = state.project;
+  if (issue.projectId !== id || priority !== 'paused') return null;
+  return priorityAt === null ? -Infinity : Date.parse(priorityAt);
+}
+
+/** Whether the first issue of `chain` was paused at `at`: its project was, or the first own level set, walking up. */
 function pausedAt(state: DemoState, chain: Issue[], at: number): boolean {
+  const since = projectPausedSince(state, chain[0]);
+  if (since !== null && since <= at) return true;
   for (const link of chain) {
     const level = ownLevelAt(state, link, at);
     if (level !== 'inherit') return level === 'paused';
@@ -112,10 +121,22 @@ function pausedBetween(state: DemoState, chain: Issue[], from: number, to: numbe
     .filter((event) => event.kind === 'priority_changed')
     .map((event) => Date.parse(event.at))
     .filter((at) => at > from && at < to);
+  const project = projectPausedSince(state, chain[0]);
+  if (project !== null && project > from && project < to) inside.push(project);
   const cuts = [...new Set([from, to, ...inside])].sort((a, b) => a - b);
   let paused = 0;
   for (let i = 1; i < cuts.length; i += 1) if (pausedAt(state, chain, cuts[i - 1])) paused += cuts[i] - cuts[i - 1];
   return paused;
+}
+
+/** Whether `issue` is parked: paused now, and in neither a done nor a deferred column. It waits on nobody. */
+export function isParked(state: DemoState, issue: Issue): boolean {
+  return isOpen(state, issue) && pausedAt(state, chainOf(state, issue), state.now.getTime());
+}
+
+/** How many milliseconds of `from` to `to` `issue` was paused, which a wait leaves out. */
+export function pausedFor(state: DemoState, issue: Issue, from: number, to: number): number {
+  return pausedBetween(state, chainOf(state, issue), from, to);
 }
 
 /** The moment a question was answered, or null while it is open. */
@@ -207,10 +228,12 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
       const stay = stayAt(issue, read);
       return stay !== undefined && terminal.has(stay.statusId);
     }).length;
-    const reviewing = review === undefined ? [] : scope.filter((issue) => stayAt(issue, read)?.statusId === review.id);
+    // The last bar is what waits now, so it leaves parked issues out.
+    const waitsNow = (issue: Issue): boolean => !last || !isParked(state, issue);
+    const reviewing = review === undefined ? [] : scope.filter((issue) => stayAt(issue, read)?.statusId === review.id && waitsNow(issue));
     const asking = state.questions.filter((question) => {
       const issue = scope.find((candidate) => candidate.key === question.issueKey);
-      if (issue === undefined || Date.parse(question.askedAt) > read) return false;
+      if (issue === undefined || !waitsNow(issue) || Date.parse(question.askedAt) > read) return false;
       const answered = answeredAt(state, question.issueKey, question.id);
       return answered === null || answered > read;
     });
@@ -222,9 +245,11 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
     );
     const ages: BoardHealthAges = { healthy: 0, aging: 0, pastNormal: 0, noNormal: 0 };
     for (const { stay, age } of counted) ages[bandOf(age, normals.get(stay.statusId) ?? null)] += 1;
+    /** How long `issue` has waited since `from`; the last bar leaves the time it was paused out. */
+    const waited = (issue: Issue, from: number): number => seconds(from + (last ? pausedFor(state, issue, from, read) : 0), read);
     const waits = [
-      ...reviewing.map((issue) => seconds(stayAt(issue, read)?.from ?? read, read)),
-      ...asking.map((question) => seconds(Date.parse(question.askedAt), read)),
+      ...reviewing.map((issue) => waited(issue, stayAt(issue, read)?.from ?? read)),
+      ...asking.map((question) => waited(scope.find((candidate) => candidate.key === question.issueKey)!, Date.parse(question.askedAt))),
     ];
     return {
       start: iso(start),

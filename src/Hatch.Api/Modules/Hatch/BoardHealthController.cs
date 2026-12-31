@@ -241,7 +241,8 @@ public class BoardHealthController(
 
     /// <summary>
     /// What waits on a person at this instant: the attention panel's own pull
-    /// requests and questions, kept to the scope. Not <see cref="Questions.ProjectAsync"/>,
+    /// requests and questions, kept to the scope, with parked issues left out and
+    /// time paused taken off each age. Not <see cref="Questions.ProjectAsync"/>,
     /// which walks an issue's ambitions for a wording this has no use for.
     /// </summary>
     private async Task<BoardHealthReport.Attention> WaitingOnYouAsync(
@@ -249,13 +250,7 @@ public class BoardHealthController(
         List<BoardHealthReport.Move> moves, List<BoardHealthReport.Issue> issues, DateTimeOffset now, CancellationToken ct)
     {
         var prs = 0;
-        long? oldest = null;
-
-        void Older(DateTimeOffset since)
-        {
-            var seconds = (long)Math.Round((now - since).TotalSeconds);
-            if (oldest is not { } current || seconds > current) oldest = seconds;
-        }
+        var ages = new List<(long IssueId, DateTimeOffset Since)>();
 
         if (Columns.AwaitingReview(statuses) is { } review)
         {
@@ -268,18 +263,27 @@ public class BoardHealthController(
             foreach (var r in read.Reviews.Where(r => scope is null || scope.Contains(r.ProjectKey)))
             {
                 prs++;
-                if (newestMove.TryGetValue(r.IssueId, out var at)) Older(at);
-                else if (rows.TryGetValue(r.IssueId, out var row)) Older(row.CreatedAt);
+                if (newestMove.TryGetValue(r.IssueId, out var at)) ages.Add((r.IssueId, at));
+                else if (rows.TryGetValue(r.IssueId, out var row)) ages.Add((r.IssueId, row.CreatedAt));
             }
         }
 
         var waiting = (await (await Questions.WaitingAsync(db, ct))
                 .Select(c => new { c.IssueId, c.CreatedAt, ProjectKey = c.Issue!.Project!.Key })
                 .ToListAsync(ct))
-            .Where(c => scope is null || scope.Contains(c.ProjectKey))
+            .Where(c => (scope is null || scope.Contains(c.ProjectKey)) && !tree.IsParked(c.IssueId))
             .ToList();
 
-        foreach (var q in waiting) Older(q.CreatedAt);
+        ages.AddRange(waiting.Select(q => (q.IssueId, q.CreatedAt)));
+
+        // One read for them all, and none where nothing waits.
+        long? oldest = null;
+        if (ages.Count > 0)
+        {
+            var pauses = await PauseTrail.ForAsync(
+                db, tree, ages.Select(a => a.IssueId).Distinct().ToList(), ct, ages.Min(a => a.Since));
+            oldest = ages.Max(a => (long)Math.Round((now - a.Since - pauses.Between(a.IssueId, a.Since, now)).TotalSeconds));
+        }
 
         return new BoardHealthReport.Attention(prs, waiting.Count, oldest);
     }

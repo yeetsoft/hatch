@@ -3,6 +3,7 @@ using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -509,7 +510,7 @@ public class QuestionLookBackTests
 
         return new Harness
         {
-            Db = db, Controller = new QuestionsController(db), Ballot = new BallotController(db),
+            Db = db, Controller = new QuestionsController(db), Ballot = new BallotController(db, new StubActorDirectory(), new FakeTimeProvider(Now)),
             ProjectId = project.Id, Open = open.Id, Done = done.Id, Deferred = deferred.Id,
         };
     }

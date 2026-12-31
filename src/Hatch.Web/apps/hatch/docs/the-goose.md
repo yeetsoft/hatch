@@ -302,7 +302,10 @@ attention panel list, so a question on a done issue is never counted - and
 opens one finding when at least one was asked `Hatch__GooseQuestionHours` ago
 or longer. It is about the board and names no project, so there is at most one
 such finding open, and only a caller who may see everything reads it. A
-question on an issue filed from a finding is left out.
+question on an issue filed from a finding is left out. So is one on a
+[parked](questions-and-decisions#parked-tickets) ticket, which is neither counted
+nor named, so a finding that held only parked questions closes. Time a ticket
+was parked is left out of how long its question has waited.
 
 The sentence gives the count and the bound, for example *"3 questions have
 waited more than 24 hours"*, and no duration. The evidence lists every question
