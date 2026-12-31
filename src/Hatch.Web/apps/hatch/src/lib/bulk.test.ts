@@ -126,6 +126,19 @@ describe('the priority, pre-approval and human work edits', () => {
   });
 });
 
+describe('the category edit', () => {
+  it('stays off the body when left alone', () => {
+    expect('category' in buildBulkEdit(KEYS, form({ statusId: 3 }))!).toBe(false);
+  });
+
+  it('is not empty alone, and sends the name, none included', () => {
+    expect(buildBulkEdit(KEYS, form({ category: 'bug' }))).toEqual({ keys: KEYS, category: 'bug' });
+    expect(buildBulkEdit(KEYS, form({ category: 'feature' }))).toEqual({ keys: KEYS, category: 'feature' });
+    expect(buildBulkEdit(KEYS, form({ category: 'none' }))).toEqual({ keys: KEYS, category: 'none' });
+    expect(isEmptyForm(form({ category: 'none' }))).toBe(false);
+  });
+});
+
 describe('the parent edit, half chosen', () => {
   it('never sends the half-chosen state', () => {
     expect(buildBulkEdit(KEYS, form({ parent: PICK }))).toBeNull();
