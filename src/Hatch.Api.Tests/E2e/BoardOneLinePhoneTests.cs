@@ -34,7 +34,16 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
     private const string Pause = "button[aria-label=\"Pause\"]";
     private const string Queue = "button.hatch-queue-control";
     private const string ViewSwitch = "button.hatch-board-view-toggle";
+    private const string StackedBoard = ".hatch-board--stacked";
     private const string QueueDialog = "[role=\"dialog\"]:has-text(\"The work queue\")";
+
+    /// <summary>The driver is not an installed app: answer the media query that says it is.</summary>
+    private const string InstalledScript = """
+        const real = window.matchMedia.bind(window);
+        window.matchMedia = (q) => q.includes('display-mode: standalone')
+          ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }
+          : real(q);
+        """;
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -281,13 +290,7 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
             // Standalone is what pins the board (lib/viewport.ts, `pinnedBoard`): the driver is not installed, so say it is.
             await harness.OpenAsync(deadline, baseUrl, "/", async context =>
             {
-                await context.AddInitScriptAsync(
-                    """
-                    const real = window.matchMedia.bind(window);
-                    window.matchMedia = (q) => q.includes('display-mode: standalone')
-                      ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }
-                      : real(q);
-                    """);
+                await context.AddInitScriptAsync(InstalledScript);
                 await StubARunningRunner(context);
             });
             await harness.WaitForTopBarAsync(deadline);
@@ -307,6 +310,120 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
             output.WriteLine($"pinned, open: {open}");
             output.WriteLine("pinned, open: " + await harness.ScreenshotAsync(deadline, "pinned-open"));
             AssertReachable(open, "open");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// HA-4162: the installed app with a full board saved under the old name opens stacked, and
+    /// forgets that entry. A <b>Full board</b> chosen afterwards is kept, with <b>Stacked view</b>
+    /// in sight above the columns.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheInstalledApp_ForgetsAnOldSavedView_AndTheFullBoardShowsTheWayBack()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        var harness = new E2eHarness("BoardOneLinePhoneSavedView");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14Pro);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            using (var http = new HttpClient { BaseAddress = new Uri(baseUrl) })
+            {
+                await deadline.BoundAsync("filing a project", () => FileProjectAsync(http, "ONE", "Alpha"));
+                var project = await http.GetFromJsonAsync<List<ProjectDto>>("/api/projects", Web);
+                using var response = await http.PostAsJsonAsync(
+                    "/api/issues", new IssueCreateRequest(project!.Single().Id, "task", "A card", null, null, null, null), Web);
+                Assert.True(response.IsSuccessStatusCode, $"POST /api/issues answered {(int)response.StatusCode}");
+            }
+
+            await harness.OpenAsync(deadline, baseUrl, "/", async context =>
+            {
+                await context.AddInitScriptAsync(InstalledScript);
+                // An init script runs again on every reload, so the old entry is seeded once.
+                await context.AddInitScriptAsync(
+                    """
+                    if (!sessionStorage.getItem('seeded')) {
+                      sessionStorage.setItem('seeded', 'true');
+                      localStorage.setItem('hatch.board.view', 'full');
+                    }
+                    """);
+                await StubARunningRunner(context);
+            });
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForFirstColumnAsync(deadline);
+            var page = harness.Page!;
+            await harness.WaitForVisibleAsync(deadline, ".hatch-card");
+            Assert.Equal(1, await page.Locator(".hatch-board-page--pinned").CountAsync());
+            Assert.Equal(1, await page.Locator(StackedBoard).CountAsync());
+            Assert.True(
+                await harness.EvaluateAsync<bool>(deadline, "reading the old entry", "() => localStorage.getItem('hatch.board.view') === null"),
+                "the old entry is still stored");
+
+            // The pinned page never scrolls, so the board itself is measured.
+            var measured = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the stacked board",
+                """
+                () => {
+                  const board = document.querySelector('.hatch-board');
+                  return {
+                    scrollWidth: board.scrollWidth,
+                    clientWidth: board.clientWidth,
+                    columns: [...board.querySelectorAll('details.hatch-column')].map((c) => c.getBoundingClientRect().width),
+                  };
+                }
+                """);
+            output.WriteLine($"stacked: {measured}");
+            output.WriteLine("stacked: " + await harness.ScreenshotAsync(deadline, "saved-view-stacked"));
+            var width = measured.GetProperty("clientWidth").GetDouble();
+            Assert.True(measured.GetProperty("scrollWidth").GetDouble() <= width, $"the board scrolls sideways: {measured}");
+            var columns = measured.GetProperty("columns").EnumerateArray().Select(c => c.GetDouble()).ToList();
+            Assert.NotEmpty(columns);
+            Assert.All(columns, c => Assert.True(Math.Abs(c - width) <= 1, $"a column is not as wide as the board: {measured}"));
+
+            // A press on the head of the column holding the card closes it, and another opens it.
+            var column = page.Locator("details.hatch-column:has(.hatch-card)").First;
+            var head = column.Locator("summary.hatch-column-head");
+            var card = column.Locator(".hatch-card");
+            await deadline.BoundAsync("closing the column", () => head.ClickAsync());
+            await deadline.BoundAsync("waiting for the card to hide", () => Assertions.Expect(card).ToBeHiddenAsync());
+            await deadline.BoundAsync("opening the column", () => head.ClickAsync());
+            await deadline.BoundAsync("waiting for the card", () => Assertions.Expect(card).ToBeVisibleAsync());
+
+            // Chosen after this: the full board is kept over a reload, with the way back above the columns.
+            await harness.ClickAsync(deadline, Toggle);
+            await harness.ClickAsync(deadline, ViewSwitch);
+            await harness.WaitForHiddenAsync(deadline, StackedBoard);
+            await harness.ClickAsync(deadline, Toggle);
+            await deadline.BoundAsync("reloading", () => page.ReloadAsync());
+            await harness.WaitForFirstColumnAsync(deadline);
+            await harness.WaitForVisibleAsync(deadline, ViewSwitch);
+            Assert.Equal(0, await page.Locator(StackedBoard).CountAsync());
+            Assert.Equal("false", await page.Locator(Toggle).GetAttributeAsync("aria-expanded"));
+            Assert.Equal("Stacked view", (await page.Locator(ViewSwitch).InnerTextAsync()).Trim());
+            output.WriteLine("full: " + await harness.ScreenshotAsync(deadline, "saved-view-full"));
+
+            await harness.ClickAsync(deadline, ViewSwitch);
+            await harness.WaitForVisibleAsync(deadline, StackedBoard);
+            await harness.WaitForHiddenAsync(deadline, ViewSwitch);
 
             harness.AssertNoPageErrors();
         }

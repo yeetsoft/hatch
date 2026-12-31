@@ -32,11 +32,13 @@ returns to exactly where you were.
 
 At phone width the board draws **stacked**: each column is a collapsible
 section, one under another, with the shipped and shelved columns starting
-collapsed. A toggle inside **Filters**
-(below) reads **Full board** while the board is stacked, and **Stacked view**
-while it is the full board; it brings back the usual side-by-side columns. The
-choice is remembered per browser (in `localStorage`, under `hatch.board.view`),
-and stacked is the default. Off the phone the board is always the full one.
+collapsed. **Full board**, inside **Filters** (below), brings back the usual
+side-by-side columns. While the board is full, **Stacked view** sits above the
+columns, in sight with **Filters** closed, and brings the stacked board back.
+The choice is remembered per browser (in `localStorage`, under
+`hatch.board.phone-view`), and stacked is the default. On an iPhone the home
+screen app remembers its own choice, apart from Safari's. Off the phone the
+board is always the full one.
 
 After the last column the stacked board has one more section, **Parking Lot**,
 with the number of tickets parked. It holds every paused ticket, which is not in
@@ -97,7 +99,7 @@ itself, so the columns keep room. It holds three groups, in this order:
    doing, and the **Start one at login** link when you have no runner. Neither
    is drawn while the section is closed.
 3. **Work queue**, **Flow view** (on the full board only), **Merge trains**,
-   **Health strip** and **Stacked view** or **Full board**. The four named
+   **Health strip** and, while the board is stacked, **Full board**. The four named
    buttons carry their names in words, because a phone has no hover to show a
    tooltip.
 
@@ -126,8 +128,9 @@ button's name says which. The gear holds what it holds on a desk: the theme,
 them once those have folded. It carries no mark for the Assistant.
 
 On a phone the board opens on what is waiting on you, with the columns stacked
-one under another instead of side by side. A **Full board** toggle, remembered
-per browser, brings the columns back side by side. The plus in the top bar
+one under another instead of side by side. **Full board**, inside **Filters**,
+brings the columns back side by side, and **Stacked view**, above those columns,
+returns to the stack. The choice is remembered per browser. The plus in the top bar
 opens New issue, on every page; the dialog opens with no field focused on a
 touch screen, so the keyboard stays down until you tap a field. A phone has
 one New issue dialog, a sheet as wide as the screen, and no **Another new

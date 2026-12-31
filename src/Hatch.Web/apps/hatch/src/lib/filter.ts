@@ -79,7 +79,7 @@ export const DEFAULT_FILTER: CardFilter = {
 };
 
 /** Where the chosen types are persisted - namespaced next to
-    `hatch.board.view` (lib/phoneBoard.ts). */
+    `hatch.board.phone-view` (lib/phoneBoard.ts). */
 export const BOARD_TYPES_STORAGE_KEY = 'hatch.board.types';
 
 /** The types the board knew before `shaping`, in any order: all eight, or the seven before
