@@ -4,6 +4,7 @@ using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Hatch;
 using Hatch.Contracts;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Playwright;
 using Xunit.Abstractions;
 
 namespace Hatch.Api.Tests.E2e;
@@ -102,7 +103,7 @@ public class PeekHumanWorkBelowTests(ITestOutputHelper output)
                 await harness.WaitForFirstColumnAsync(deadline);
                 await harness.ClickAsync(deadline, $"[data-issue-key=\"{seeded.Blocked}\"]");
                 await harness.WaitForVisibleAsync(deadline, ".hatch-peek");
-                Assert.Equal(0, await harness.Page!.Locator(".hatch-humanbelow").CountAsync());
+                await deadline.BoundAsync("reading no list on the blocked epic", () => Assertions.Expect(harness.Page!.Locator(".hatch-humanbelow")).ToHaveCountAsync(0));
                 await harness.ScreenshotAsync(deadline, $"{theme}-blocked");
             }
 
