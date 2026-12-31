@@ -49,6 +49,7 @@ export function trainsOf(state: DemoState): TrainsRead {
       mergeIntervalSeconds: driver ? 5 : null,
     },
     approved: [],
+    parked: [],
     review: [],
     reviewCount: 0,
     boards: [],

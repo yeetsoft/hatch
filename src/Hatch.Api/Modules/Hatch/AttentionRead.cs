@@ -38,7 +38,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
 
         // Every open question still waiting on somebody - not one on an issue
         // that has already shipped or been deferred, which nobody is going to answer.
-        var questions = await Questions.ProjectAsync(db, await Questions.WaitingAsync(db, ct), ct, reader, time);
+        var questions = await Questions.ProjectAsync(db, await Questions.WaitingAsync(db, ct), ct, reader, time, actors);
 
         // A repository's trunk is nobody's issue, so this does not wait on
         // there being a review column at all - a person's row here even on a
@@ -167,7 +167,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         // The column's own order, which is the board's: (Rank, Id), the same
         // ordering BoardController slices its columns with, so a row here sits
         // where the eye already found it on the board.
-        var read = await AttentionReviews.ReadAsync(db, dispatch, runners, time.GetUtcNow(), tree, statuses, review, ct, load);
+        var read = await AttentionReviews.ReadAsync(db, actors, dispatch, runners, time.GetUtcNow(), tree, statuses, review, ct, load);
         var inReview = read.InReview;
         var bound = read.Bound;
         var landingsByIssue = read.LandingsByIssue;
@@ -253,7 +253,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
                 .ToListAsync(ct);
             var buildsByIssueForMerges = buildChecksForMerges.GroupBy(b => b.IssueId)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<EfHatchBuildCheck>)g.ToList());
-            var outagesForMerges = inMerges.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
+            var outagesForMerges = inMerges.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, actors, ct) : TrunkOutageMap.Empty;
 
             foreach (var issue in inMerges)
             {

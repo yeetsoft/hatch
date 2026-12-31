@@ -8519,7 +8519,7 @@ public class WorkControllerTests
     }
 
     [Fact]
-    public async Task APausedProjects_MergeColumnRow_KeepsTheMergeJudgesSentence()
+    public async Task APausedProjects_MergeColumnRow_GivesThePausesSentence()
     {
         var h = await NewAsync();
         await MergingRowAsync(h);
@@ -8528,8 +8528,8 @@ public class WorkControllerTests
         await h.SetProjectLevelAsync(ProjectPriorities.Paused);
         var after = Only(await h.Work.GetQueue(0, null, remote: ["git@example.com:o/r.git"], ct: default)).Blocked;
 
-        Assert.NotNull(before);
-        Assert.Equal(before, after);
+        Assert.NotEqual(before, after);
+        Assert.Equal(string.Format(ProjectPaused, "AER"), after);
     }
 
     // ---- Models: a move the runner cannot spawn is folded ----
@@ -22443,6 +22443,243 @@ public class WorkControllerTests
     private static PlaybookFileRow FileRow(
         int from, int to, IReadOnlyList<string>? types = null, string shape = "any", string model = "sonnet") =>
         new(from, to, types ?? [], shape, "do the thing", model, "high", null, null, [], false);
+
+    // ---- Parked rows and the merge train ----
+
+    private const string ParkedSentence = "paused - a person set it aside, and nothing picks it up until they set it back";
+
+    private const string ParkedProjectSentence =
+        "project AER is paused - a person set it aside, and nothing in it picks up until they set it back";
+
+    private const string ParkedPr = "https://example.com/o/r/pull/1";
+
+    private static async Task ParkAsync(Harness h, EfHatchIssue issue, int? priority = PriorityLevels.Paused)
+    {
+        issue.Priority = priority;
+        await h.Db.SaveChangesAsync();
+    }
+
+    private static async Task<ReviewCheckDto> ReviewRowOfAsync(Harness h, EfHatchIssue issue) =>
+        Value(await h.Work.GetReview(["git@example.com:o/r.git"], true, default)).Single(r => r.Key == Key(issue));
+
+    /// <summary>A merge-column row whose branch is clean and whose build passed: the judge would merge it.</summary>
+    private static async Task<EfHatchIssue> ReadyMergeRowAsync(Harness h, int statusId, string title, long rank = 1024)
+    {
+        var issue = await h.FileAsync("story", title, statusId, rank);
+        await h.SetPullRequestAsync(issue, $"https://example.com/o/r/pull/{rank}");
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+        return issue;
+    }
+
+    [Fact]
+    public async Task Parked_MergeRow_IsNeverTheHead_AndTakesNoPlace()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var merges = await AddMergeColumnAsync(h);
+        var first = await ReadyMergeRowAsync(h, merges, "first in line", 1);
+        var second = await ReadyMergeRowAsync(h, merges, "second in line", 2);
+        var third = await ReadyMergeRowAsync(h, merges, "third in line", 3);
+        await ParkAsync(h, first);
+
+        var parked = await ReviewRowOfAsync(h, first);
+        Assert.Equal(new MergeWorkDto(WorkKinds.Hold, ParkedSentence, false), parked.MergeWork);
+        Assert.Equal(ParkedPr, parked.PullRequestUrl);
+        Assert.NotEmpty(parked.MergeChecks);
+        Assert.NotEmpty(parked.BuildChecks);
+        Assert.True((await ReviewRowOfAsync(h, second)).MergeWork!.IsHead);
+
+        var queued = await ScanRowAsync(h, first);
+        Assert.Equal(ParkedSentence, queued.Blocked);
+        Assert.Equal(BlockedKinds.Person, queued.BlockedKind);
+        Assert.Contains($"waiting its turn behind {Key(second)}, position 2", (await ScanRowAsync(h, third)).Blocked);
+
+        var head = Assert.Single(await new Dispatch(h.Db, h.Actors, TestClaims.With(), h.Time).TrainHeadsAsync(h.Time.GetUtcNow(), default));
+        Assert.Equal(Key(second), head.Key);
+        Assert.Equal(1, head.Behind);
+
+        // A train of only parked rows has no head, so nothing is found ready and no driver is passed over.
+        await ParkAsync(h, second);
+        await ParkAsync(h, third);
+        Assert.Empty(await new Dispatch(h.Db, h.Actors, TestClaims.With(), h.Time).TrainHeadsAsync(h.Time.GetUtcNow(), default));
+        await ParkAsync(h, second, null);
+        await ParkAsync(h, third, null);
+
+        // Brought back, it takes its place by rank again.
+        await ParkAsync(h, first, null);
+        Assert.True((await ReviewRowOfAsync(h, first)).MergeWork!.IsHead);
+        Assert.False((await ReviewRowOfAsync(h, second)).MergeWork!.IsHead);
+    }
+
+    [Fact]
+    public async Task Parked_ByAnAncestor_OrTheProject_SaysThePausesOwnSentence()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var merges = await AddMergeColumnAsync(h);
+        var epic = await h.FileAsync("epic", "set aside", h.Todo);
+        var story = await h.FileAsync("story", "under it", merges, parentId: epic.Id);
+        await h.SetPullRequestAsync(story, ParkedPr);
+        await ParkAsync(h, epic);
+
+        var fromEpic = $"paused from {Key(epic)} - a person set it aside, and nothing picks it up until they set it back";
+        Assert.Equal(fromEpic, (await ReviewRowOfAsync(h, story)).MergeWork!.Sentence);
+        Assert.Equal(fromEpic, (await ScanRowAsync(h, story)).Blocked);
+
+        await h.SetProjectLevelAsync(ProjectPriorities.Paused);
+        Assert.Equal(ParkedProjectSentence, (await ReviewRowOfAsync(h, story)).MergeWork!.Sentence);
+        Assert.Equal(ParkedProjectSentence, (await ScanRowAsync(h, story)).Blocked);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Parked_ReviewRow_IsNotApprovedHopped_AndItsWaitingPullRequestIsNotOpened(bool wholeProject)
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await AddMergeColumnAsync(h);
+        var approvable = await ReadyMergeRowAsync(h, h.Review, "would hop");
+        await h.PreApprovedAsync(approvable);
+        var waiting = await h.FileAsync("story", "its pull request is written", h.Review);
+        waiting.WaitingPrTitle = "AER-2 Area: what changed";
+        waiting.WaitingPrBody = "body";
+        waiting.WaitingPrBranch = "aer-2";
+        waiting.WaitingPrSha = new string('b', 40);
+        waiting.WaitingPrRemote = "https://example.com/o/r";
+        waiting.WaitingPrRunner = "somewhere:/one";
+        waiting.WaitingPrWhy = "no forge";
+        waiting.WaitingPrAt = Now;
+        await h.Db.SaveChangesAsync();
+
+        Assert.True((await ReviewRowOfAsync(h, approvable)).ApproveHop);
+        Assert.NotNull((await ReviewRowOfAsync(h, waiting)).WaitingPullRequest);
+
+        if (wholeProject) await h.SetProjectLevelAsync(ProjectPriorities.Paused);
+        else
+        {
+            await ParkAsync(h, approvable);
+            await ParkAsync(h, waiting);
+        }
+
+        var parked = await ReviewRowOfAsync(h, approvable);
+        Assert.False(parked.ApproveHop);
+        Assert.False(parked.BringCurrent);
+        Assert.Null(parked.MergeWork);
+        Assert.NotNull(parked.PullRequestUrl);
+        Assert.Null((await ReviewRowOfAsync(h, waiting)).WaitingPullRequest);
+    }
+
+    [Fact]
+    public async Task Parked_ReviewRow_IsNotBroughtCurrentAfterATrunkOutage()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "failed as the trunk did", h.Review);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Failed);
+        await EndedOutageAsync(h);
+        await h.BindRepositoryAsync("https://example.com/o/r");
+
+        Assert.True((await ReviewRowOfAsync(h, issue)).BringCurrent);
+
+        await ParkAsync(h, issue);
+        Assert.False((await ReviewRowOfAsync(h, issue)).BringCurrent);
+    }
+
+    [Fact]
+    public async Task Parked_MergeRow_IsNotPushedBack_ButAMergeAndACloseByHandAreRecorded()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var merges = await AddMergeColumnAsync(h);
+        var conflicted = await h.FileAsync("story", "conflicted", merges);
+        await h.SetPullRequestAsync(conflicted, ParkedPr);
+        await h.VerdictAsync(conflicted, MergeVerdicts.Conflicted, files: "a.cs");
+        await ParkAsync(h, conflicted);
+
+        var refused = await h.Work.PushbackWork(Key(conflicted), new PullRequestPushbackRequest(ParkedPr, "somewhere:/one"), default);
+        Assert.Equal(ParkedSentence, Assert.IsType<ConflictObjectResult>(refused.Result).Value);
+        Assert.Equal(merges, (await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == conflicted.Id)).StatusId);
+
+        Value(await h.Work.ClosedWork(Key(conflicted), new PullRequestClosedRequest(ParkedPr, "somewhere:/one"), default));
+        var merged = Value(await h.Work.MergedWork(Key(conflicted), new PullRequestMergedRequest(ParkedPr, "somewhere:/one"), default));
+        Assert.Equal(h.Done, merged.StatusId);
+    }
+
+    [Fact]
+    public async Task Parked_TrunkLandingRow_IsHeld_AndNotCarriedOn()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await h.SetLandingAsync(Landings.Trunk);
+        var issue = await h.FileAsync("story", "landed on the trunk", h.Review);
+        await h.LandingAsync(issue, Landed, containedBy: Landed);
+        await h.TrunkBuildAsync("main", Landed, BuildVerdicts.Passed);
+        Assert.Equal(WorkKinds.Land, (await ReviewRowOfAsync(h, issue)).LandingWork!.Kind);
+
+        await ParkAsync(h, issue);
+
+        Assert.Equal(new LandingWorkDto(WorkKinds.Hold, ParkedSentence), (await ReviewRowOfAsync(h, issue)).LandingWork);
+        var refused = await h.Work.LandedWork(Key(issue), default);
+        Assert.Equal(ParkedSentence, Assert.IsType<ConflictObjectResult>(refused.Result).Value);
+    }
+
+    [Fact]
+    public async Task Parked_TrunkFix_HoldsNothing_AndCountsAgainWhenItComesBack()
+    {
+        var h = await NewAsync();
+        var fix = await h.FileAsync("story", "fixes main", h.InProgress);
+        await FailTrunkAsync(h, fix);
+        var (canonical, _) = RemoteIdentity.Canonical("https://example.com/o/r");
+
+        async Task<(long? Map, long? Batch, long? Tree)> NamedAsync()
+        {
+            var map = await TrunkOutages.OpenFixesAsync(h.Db, h.Actors, default);
+            var batch = await TrunkOutages.ForAsync(h.Db, [canonical!], h.Actors, default);
+            var tree = await PriorityTree.ForAsync(h.Db, h.Actors, default, ignoreFilters: true);
+            var held = await TrunkOutages.OpenFixesAsync(h.Db, h.Actors, default, tree);
+            return (map.For(canonical!, "main")?.FixIssueId, batch[(canonical!, "main")].FixIssueId, held.For(canonical!, "main")?.FixIssueId);
+        }
+
+        // What a session on another ticket of the same trunk is told.
+        var other = await h.FileAsync("story", "other work", h.InProgress);
+        async Task<string?> ToldAsync() =>
+            Assert.Single(Value(await h.Work.GetWork(Key(other), null, default)).TrunkOutages!).FixIssueKey;
+
+        Assert.Equal((fix.Id, fix.Id, fix.Id), await NamedAsync());
+        Assert.Equal(Key(fix), await ToldAsync());
+
+        await ParkAsync(h, fix);
+        Assert.Equal((null, null, null), await NamedAsync());
+        Assert.Null(await ToldAsync());
+        Assert.Equal(fix.Id, (await h.Db.TrunkBuilds.AsNoTracking().SingleAsync()).FixIssueId);
+
+        await ParkAsync(h, fix, null);
+        Assert.Equal((fix.Id, fix.Id, fix.Id), await NamedAsync());
+
+        // A paused ticket in a done column is not parked.
+        fix.Priority = PriorityLevels.Paused;
+        fix.StatusId = h.Done;
+        await h.Db.SaveChangesAsync();
+        Assert.Equal((fix.Id, fix.Id, fix.Id), await NamedAsync());
+    }
+
+    [Fact]
+    public async Task Parked_Project_IsPassedOverByTheTrunkFixElection()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "in flight", h.InProgress);
+        await h.PreApprovedAsync(issue);
+
+        Task<TrunkFixElected?> ElectAsync() =>
+            TrunkFixElection.ElectAsync(h.Db, h.Actors, h.ProjectId, h.Time.GetUtcNow(), default);
+
+        Assert.Equal(issue.Id, (await ElectAsync())!.Issue.Id);
+
+        await h.SetProjectLevelAsync(ProjectPriorities.Paused);
+        Assert.Null(await ElectAsync());
+    }
 
     private static T Value<T>(ActionResult<T> result) =>
         result.Value ?? throw new InvalidOperationException($"expected a value, got {result.Result?.GetType().Name ?? "nothing"}");

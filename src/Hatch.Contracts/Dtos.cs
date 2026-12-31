@@ -3434,8 +3434,8 @@ public record QuestionDto(
 /// </param>
 /// <param name="Why">
 /// Why it never settles, one of <c>stopped</c>, <c>level-set</c>, <c>no-wait</c>, <c>no-recommendation</c>,
-/// <c>needs-person</c> (the recommendation needs a person and there is no fallback), <c>dangerous</c>
-/// or <c>no-grade</c> - or null where it will.
+/// <c>needs-person</c> (the recommendation needs a person and there is no fallback), <c>dangerous</c>,
+/// <c>no-grade</c> or <c>parked</c> (the clock is stopped while the ticket is parked) - or null where it will.
 /// </param>
 /// <param name="WhyText">The sentence for <paramref name="Why"/>, or null where it will settle.</param>
 /// <param name="StoppedAt">When a person stopped the clock, or null where nobody has.</param>
@@ -8924,10 +8924,15 @@ public record TrainBoundsDto(int RunnerGoneSeconds, int WatchSeconds, int ShareS
 /// <param name="ReviewCount">How many tickets are in <paramref name="Review"/>.</param>
 /// <param name="Boards">How a ticket boards here: any of <see cref="TrainBoardings"/>. Empty for a project that lands on its trunk, which has no train to board.</param>
 /// <param name="Election">Every runner the caller may see, how long the board has watched the head, and whether the caller may change who drives.</param>
+/// <param name="Parked">
+/// The approved tickets a person parked, apart from the line: no place, no why, and the pause's own sentence.
+/// <paramref name="ApprovedCount"/> does not count them.
+/// </param>
 public record TrainDto(
     string Project, string Lamp, string Next, bool LandsOnTrunk, int ApprovedCount,
     IReadOnlyList<TrainTrunkDto> Trunks, TrainDriverDto Driver, IReadOnlyList<TrainRowDto> Approved,
-    IReadOnlyList<TrainRowDto> Review, int ReviewCount, IReadOnlyList<string> Boards, TrainElectionDto Election);
+    IReadOnlyList<TrainRowDto> Review, int ReviewCount, IReadOnlyList<string> Boards, TrainElectionDto Election,
+    IReadOnlyList<TrainRowDto>? Parked = null);
 
 /// <summary>One repository's trunk.</summary>
 /// <param name="Repository">The repository's canonical name.</param>
@@ -9197,9 +9202,12 @@ public static class TrainStates
     /// <summary>A ticket in review that waits, and is none of the others.</summary>
     public const string Blocked = "blocked";
 
+    /// <summary>A ticket a person parked: nothing acts on it until they bring it back.</summary>
+    public const string Parked = "parked";
+
     public static readonly IReadOnlyList<string> All =
         [Ready, BringingCurrent, WaitingOnChecks, InLine, HeldPerson, HeldTrunk, GoingBack, Rides,
-         Boarding, NeedsApproval, BeingFixed, PullRequestWaiting, Blocked];
+         Boarding, NeedsApproval, BeingFixed, PullRequestWaiting, Blocked, Parked];
 }
 
 /// <summary>How a ticket in review boards a project's merge train. The values are the wire spellings.</summary>

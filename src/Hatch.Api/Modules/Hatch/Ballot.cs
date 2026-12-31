@@ -27,12 +27,13 @@ public static class Ballot
         long Id, long? ParentId, string ProjectKey, int Number, string Type, string Title, string Description, string Specification, bool IsTerminal);
 
     /// <param name="projectIds">Narrows to the questions asked in these projects; empty is every project.</param>
-    public static async Task<BallotDto> BuildAsync(HatchContext db, List<int> projectIds, CancellationToken ct)
+    public static async Task<BallotDto> BuildAsync(
+        HatchContext db, List<int> projectIds, CancellationToken ct, IActorDirectory? actors = null)
     {
         var source = await Questions.WaitingAsync(db, ct);
         if (projectIds.Count > 0) source = source.Where(c => projectIds.Contains(c.Issue!.ProjectId));
 
-        var questions = await Questions.ProjectAsync(db, source, ct);
+        var questions = await Questions.ProjectAsync(db, source, ct, actors: actors);
         if (questions.Count == 0) return new BallotDto([], []);
 
         var leafIds = await source.Select(c => c.IssueId).Distinct().ToListAsync(ct);

@@ -27,6 +27,7 @@ import {
   MOVERS,
   moverChip,
   openKeyAfterPress,
+  parkedHeading,
   priorityLabel,
   readLine,
   reviewHeading,
@@ -456,6 +457,15 @@ function TrainLine({
             {train.approved.length > 0 && (
               <TicketRows rows={train.approved} onClose={onClose} openKey={openKey} onPress={onPress} cards={cards} onShow={onShow} asOf={asOf} />
             )}
+          </section>
+        )}
+        {!train.landsOnTrunk && (train.parked?.length ?? 0) > 0 && (
+          <section className="hatch-trains-section" aria-label="Parked">
+            <h3 className="hatch-trains-section-head">
+              <span>Parked</span>
+              <span className="hatch-trains-section-count">{parkedHeading(train.parked!.length)}</span>
+            </h3>
+            <TicketRows rows={train.parked!} dashed onClose={onClose} openKey={openKey} onPress={onPress} cards={cards} onShow={onShow} asOf={asOf} />
           </section>
         )}
         {!train.landsOnTrunk && <p className="hatch-trains-gate">{gateWords(train.boards)}</p>}

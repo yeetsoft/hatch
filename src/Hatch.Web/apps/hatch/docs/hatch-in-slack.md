@@ -1632,9 +1632,9 @@ that option:
 
 `Goes ahead on "skip" at 14:20 UTC, since the recommendation needs a person. Easy to undo.`
 
-The time carries its date where it falls on another day than the one the message
-was written or last edited. It never says how long is left: the message is edited
-only when something happens to the question.
+The time carries its date where it falls on another day than the one the question
+was asked. It never says how long is left, so the message is not edited as time
+passes.
 
 Where the question never settles, the line says why, in the words the Ballot
 uses:
@@ -1646,6 +1646,7 @@ uses:
 - **The ticket is flagged dangerous, so it waits for you.**
 - **Nobody said how hard it is to undo, so it waits for you.**
 - **The clock is stopped. It waits for you.**
+- **The clock is stopped because the ticket is parked.**
 
 While the question will settle, a **Stop the clock** button follows the option
 buttons. Pressing it stops the clock as you, the same as in Hatch, and edits the
@@ -1653,9 +1654,15 @@ message: it then reads that the clock is stopped, and has no such button. A
 stopped clock is not started again. With no app-level token there is no button,
 and the line stands alone.
 
-The line is as the board stood when the message was last written. A change made
-elsewhere, such as flagging the ticket dangerous or changing the project's waits,
-does not edit it.
+[Parking the ticket](questions-and-decisions#while-the-ticket-is-parked) stops the
+clock: the message then says so, names no time and has no button. When the ticket
+comes back it names the new time.
+
+Once a minute, while the project has a clock, the board reads the line of each open
+question again and edits the message where it reads differently. So parking a ticket,
+bringing it back, flagging it dangerous or changing the project's waits reaches the
+message within a few minutes. A project whose clock is cleared is no longer read, and
+its messages keep the line they had.
 
 ### Who may press
 

@@ -1046,9 +1046,11 @@ public class BoardHealthReportTests
     private static DateTimeOffset? Last(
         BoardHealthReport.Issue[] rows, BoardHealthReport.Move[]? moves = null,
         BoardHealthReport.PullRequestChange[]? prs = null, BoardHealthReport.PreApprovalChange[]? levels = null,
-        FlowReport.Question[]? questions = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string[]? keys = null) =>
+        FlowReport.Question[]? questions = null, DateTimeOffset? from = null, DateTimeOffset? to = null, string[]? keys = null,
+        BoardHealthReport.Pauses? pauses = null) =>
         BoardHealthReport.LastWaited(
-            rows, moves ?? [], prs ?? [], levels ?? [], questions ?? [], Board(), from ?? From, to ?? Now, keys?.ToHashSet());
+            rows, moves ?? [], prs ?? [], levels ?? [], questions ?? [], Board(), from ?? From, to ?? Now, keys?.ToHashSet(),
+            pauses);
 
     [Fact]
     public void LastWaited_AQuestionAnsweredInsideTheWindow_IsTheAnswersOwnInstant_NotABarEdge()
@@ -1207,4 +1209,149 @@ public class BoardHealthReportTests
         Assert.Equal((Month, true), BoardHealthReport.Settle(null, Month.AddMinutes(-1), 0, Now.AddDays(-60), Now));
         Assert.Equal((Month.AddMinutes(1), false), BoardHealthReport.Settle(null, Month.AddMinutes(1), 0, Now.AddDays(-60), Now));
     }
+
+    // ---- paused time and waiting ----
+
+    // Bars read at 04:40 and every twenty minutes after: bar 6 at 06:40, bar 7 at 07:00, bar 13 at 09:00.
+
+    [Fact]
+    public void APausedIssuesQuestionAndPullRequest_DoNotWait_AtAReadItWasPausedAt()
+    {
+        var rows = new[] { Issue(1, 3, At(1, 0)), Issue(2, 4, At(1, 0), pr: true) };
+        var moves = new[] { Move(2, 1, At(6, 0), 3, 4) };
+        var questions = new[] { new FlowReport.Question(1, 1, At(6, 0), null) };
+        var pauses = Pausing(
+            new() { [1] = [(1, Paused)], [2] = [(2, Paused)] },
+            Level(1, 1, At(7, 0), null, Paused), Level(2, 2, At(7, 0), null, Paused));
+
+        var bars = Fold(rows, moves, questions: questions, pauses: pauses).Bars;
+
+        Assert.Equal((1, 1), (bars[6].WaitingQuestions, bars[6].WaitingPullRequests));
+        for (var k = 7; k < 24; k++)
+        {
+            Assert.Equal((0, 0), (bars[k].WaitingQuestions, bars[k].WaitingPullRequests));
+            Assert.Null(bars[k].OldestWaitSeconds);
+        }
+    }
+
+    [Fact]
+    public void AnIssuePausedAndBroughtBack_CountsBeforeAndAfter_AndItsWaitLeavesThePauseOut()
+    {
+        var questions = new[] { new FlowReport.Question(1, 1, At(6, 0), null) };
+        var pauses = PausingAlone(1, null, Level(1, 1, At(7, 0), null, Paused), Level(1, 2, At(9, 0), Paused, null));
+
+        var bars = Fold([Issue(1, 3, At(1, 0))], questions: questions, pauses: pauses).Bars;
+
+        Assert.Equal(1, bars[6].WaitingQuestions);
+        Assert.All(Enumerable.Range(7, 6), k => Assert.Equal(0, bars[k].WaitingQuestions));
+        Assert.Equal(1, bars[13].WaitingQuestions);
+        Assert.Equal(3600, bars[13].OldestWaitSeconds);   // asked 3h before, 2h of it paused
+    }
+
+    [Fact]
+    public void TheOldestWait_IsTheLongestOnceEachIssuesPausesAreLeftOut()
+    {
+        var rows = new[] { Issue(1, 3, At(1, 0)), Issue(2, 3, At(1, 0)) };
+        var questions = new[] { new FlowReport.Question(1, 1, At(6, 0), null), new FlowReport.Question(2, 2, At(7, 30), null) };
+        var pauses = PausingAlone(1, null, Level(1, 1, At(7, 0), null, Paused), Level(1, 2, At(9, 0), Paused, null));
+
+        var bars = Fold(rows, questions: questions, pauses: pauses).Bars;
+
+        // At 09:00 the first was asked first, and has waited less.
+        Assert.Equal(2, bars[13].WaitingQuestions);
+        Assert.Equal(90 * 60, bars[13].OldestWaitSeconds);
+    }
+
+    [Fact]
+    public void APausedParent_StopsItsChildsQuestionWaiting()
+    {
+        var rows = new[] { Issue(1, 3, At(1, 0), parent: 2), Issue(2, 3, At(1, 0), type: "epic") };
+        var questions = new[] { new FlowReport.Question(1, 1, At(6, 0), null) };
+        var pauses = Pausing(new() { [1] = [(1, null), (2, Paused)] }, Level(2, 1, At(7, 0), null, Paused));
+
+        var bars = Fold(rows, questions: questions, pauses: pauses).Bars;
+
+        Assert.Equal(1, bars[6].WaitingQuestions);
+        Assert.Equal(0, bars[7].WaitingQuestions);
+        Assert.Equal(At(7, 0), Last(rows, questions: questions, pauses: pauses));
+    }
+
+    [Fact]
+    public void APausedProject_StopsItsIssuesWaiting_ForAsLongAsItWasPaused()
+    {
+        var rows = new[] { Issue(1, 4, At(1, 0), pr: true) };
+        var moves = new[] { Move(1, 1, At(4, 30), 3, 4) };
+        var pauses = BoardHealthReport.PausesOf(
+            new Dictionary<long, IReadOnlyList<(long Id, int? Priority)>> { [1] = [(1, null)] },
+            Array.Empty<PauseHistory.Change>().ToLookup(c => c.IssueId),
+            new Dictionary<long, IReadOnlyList<PauseHistory.Span>>
+            {
+                // One span from the beginning of time, and one that has not ended.
+                [1] = [new(DateTimeOffset.MinValue, At(5, 0)), new(At(7, 0), DateTimeOffset.MaxValue)],
+            });
+
+        var bars = Fold(rows, moves, pauses: pauses).Bars;
+
+        Assert.Equal(0, bars[0].WaitingPullRequests);        // 04:40
+        Assert.Equal(1, bars[1].WaitingPullRequests);        // 05:00, the first pause over
+        Assert.Equal(0, bars[1].OldestWaitSeconds);          // 30 minutes in review, all of it paused
+        Assert.Equal(20 * 60, bars[2].OldestWaitSeconds);    // 05:20
+        Assert.Equal(0, bars[7].WaitingPullRequests);        // 07:00
+        Assert.Equal(At(7, 0), Last(rows, moves, pauses: pauses));
+    }
+
+    [Fact]
+    public void LastWaited_ParkingThatEndedAWait_IsWhenItEnded()
+    {
+        var pauses = PausingAlone(1, Paused, Level(1, 1, At(7, 13), null, Paused));
+
+        var open = new[] { new FlowReport.Question(1, 1, At(6, 0), null) };
+        Assert.Equal(At(7, 13), Last([Issue(1, 3, At(1, 0))], questions: open, pauses: pauses));
+
+        var review = new[] { Move(1, 1, At(6, 0), 3, 4) };
+        Assert.Equal(At(7, 13), Last([Issue(1, 4, At(1, 0), pr: true)], review, pauses: pauses));
+    }
+
+    [Fact]
+    public void LastWaited_AnAnswerGivenWhilePaused_EndsNoWait()
+    {
+        var pauses = PausingAlone(1, Paused, Level(1, 1, At(7, 0), null, Paused));
+        var rows = new[] { Issue(1, 3, At(1, 0)) };
+
+        Assert.Equal(At(7, 0), Last(rows, questions: [new(1, 1, At(6, 0), At(8, 0))], pauses: pauses));
+        Assert.Null(Last(rows, questions: [new(1, 1, At(7, 30), At(8, 0))], pauses: pauses));
+    }
+
+    [Fact]
+    public void WithNothingEverPaused_TheWaitsAreAsTheyWere()
+    {
+        var rows = new[] { Issue(1, 3, At(1, 0)), Issue(2, 4, At(1, 0), pr: true) };
+        var moves = new[] { Move(2, 1, At(6, 0), 3, 4) };
+        var questions = new[] { new FlowReport.Question(1, 1, At(5, 0), At(8, 0)), new FlowReport.Question(1, 2, At(9, 0), null) };
+        var pauses = Pausing(new() { [1] = [(1, null)], [2] = [(2, null)] });
+
+        Assert.Equal(
+            Fold(rows, moves, questions: questions).Bars, Fold(rows, moves, questions: questions, pauses: pauses).Bars);
+        Assert.Equal(
+            Last(rows, moves, questions: questions), Last(rows, moves, questions: questions, pauses: pauses));
+    }
+
+    [Fact]
+    public void WaitNeeds_IsTheEarliestInstantAWaitCouldBeAskedAbout_NeverLaterThanTheRange()
+    {
+        var rows = new[] { Issue(1, 3, At(1, 0)), Issue(2, 3, At(1, 0)), Issue(3, 4, At(1, 0), pr: true), Issue(4, 4, At(1, 0)) };
+        var moves = new[] { Move(3, 1, At(6, 0), 3, 4), Move(4, 2, At(6, 0), 3, 4) };
+        var questions = new[]
+        {
+            new FlowReport.Question(1, 1, At(2, 0), null),            // open, asked before the range
+            new FlowReport.Question(2, 2, At(2, 0), At(3, 0)),        // answered before it
+        };
+
+        var needs = BoardHealthReport.WaitNeeds(rows, moves, [], questions, Board(), From, Now, null);
+
+        Assert.Equal([1L, 3], needs.Keys.Order());
+        Assert.Equal(At(2, 0), needs[1]);
+        Assert.Equal(From, needs[3]);   // in review from 06:00, inside the range
+    }
+
 }

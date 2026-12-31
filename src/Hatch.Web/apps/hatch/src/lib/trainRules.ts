@@ -46,7 +46,7 @@ export const TRAIN_RULES: readonly TrainRule[] = [
     n: 4,
     title: 'Held is stepped over. Red goes back',
     text: () =>
-      "A held ticket waits for a person or for the trunk's fix, and the train goes round it. A conflict, or a build that fails on its own, sends a ticket back to review.",
+      "A held ticket waits for a person or for the trunk's fix, and the train goes round it; a parked ticket is not in the line at all. A conflict, or a build that fails on its own, sends a ticket back to review.",
   },
   {
     n: 5,

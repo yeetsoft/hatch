@@ -138,6 +138,8 @@ started with, since there is no train for it to drive; a project named for it
 ends that wait at once. A runner older than the field
 sends none, and the board keeps what it last heard.
 
+A loop leaves a parked ticket alone: the board answers it as held, so no merge, update, move or pull request is made for it, on an older `hatch` too. A merge made by hand on the forge is still reported. See [the merge train](review-pull-requests-and-the-merge-train#the-merge-train).
+
 **Finished test runs.** On the same ticks the driver of a project also reads
 the finished CI runs of its repositories, for the tests that passed only on a
 second try, and reports them to the board. It looks at each checkout every

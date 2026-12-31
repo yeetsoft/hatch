@@ -206,6 +206,9 @@ internal static class TrainsRead
                 ? [TrainBoardings.Person, TrainBoardings.PreApproved, TrainBoardings.Check]
                 : [TrainBoardings.Person, TrainBoardings.PreApproved];
 
+    /// <summary>A parked ticket waits on the person who set it aside.</summary>
+    internal static IReadOnlyList<TrainMoverDto> ParkedMovers => [new TrainMoverDto(TrainMovers.Person, "a person")];
+
     /// <summary>A ticket that rides a story waits on that story's pull request.</summary>
     internal static IReadOnlyList<TrainMoverDto> RideMovers(string storyKey) => [Ticket(storyKey)];
 
@@ -251,6 +254,8 @@ internal static class TrainsRead
     {
         var project = train.Project.Key;
         if (train.Project.Landing == Landings.Trunk) return $"{project} lands on its trunk, so it has no merge train to wait in.";
+        if (lamp == TrainLamps.Empty && train.Parked is { Count: > 0 })
+            return $"Every approved ticket on {project} is parked, so there is nothing to merge.";
         if (lamp == TrainLamps.Empty) return $"Nothing is approved on {project}, so there is nothing to merge.";
 
         var head = train.Rows.FirstOrDefault(r => r.Slot.IsHead);
@@ -509,16 +514,24 @@ internal static class TrainsRead
             var headKey = headRow is null ? null : IssueKey.Format(project.Key, headRow.Issue.Number);
 
             var candidates = review.ByProject.GetValueOrDefault(project.Id) ?? [];
+            // A parked ticket is in no line, so no other row's place reads off it.
+            var lined = candidates.Where(c => c.Pause is null).ToList();
             var reviewRows = candidates
-                .Select((c, i) => ReviewRowOf(
-                    c, i, i == 0 ? null : candidates[i - 1], i + 1 < candidates.Count ? candidates[i + 1] : null,
-                    1 + candidates.Take(i).Count(o => o.Row.EffectivePriority == c.Row.EffectivePriority), driver?.Name, fixKey, headKey, trunks,
-                    events.GetValueOrDefault(c.Row.Issue.Id) ?? [], every))
+                .Select(c =>
+                {
+                    if (c.Pause is not null) return ParkedReviewRowOf(c);
+                    var i = lined.IndexOf(c);
+                    return ReviewRowOf(
+                        c, i, i == 0 ? null : lined[i - 1], i + 1 < lined.Count ? lined[i + 1] : null,
+                        1 + lined.Take(i).Count(o => o.Row.EffectivePriority == c.Row.EffectivePriority), driver?.Name, fixKey, headKey, trunks,
+                        events.GetValueOrDefault(c.Row.Issue.Id) ?? [], every);
+                })
                 .ToList();
 
             // A merge train's lamp speaks of approved tickets alone. A project that lands on its trunk has none,
             // so its lamp speaks of what is in review.
-            var lamp = landing ? LandingLampOf(reviewRows, driver is not null) : LampOf(shown, driver is not null);
+            var acted = reviewRows.Where(r => r.State != TrainStates.Parked).ToList();
+            var lamp = landing ? LandingLampOf(acted, driver is not null) : LampOf(shown, driver is not null);
             var (trunkName, trunkBuild) = TrunkWordsOf(trunks);
 
             var rows = new List<TrainRowDto>();
@@ -561,6 +574,7 @@ internal static class TrainsRead
             }
 
             rows.AddRange(await RideRowsAsync(db, project, shown.Rides, ct));
+            var parked = (shown.Parked ?? []).Select(p => ParkedRowOf(project, p)).ToList();
 
             var head = headRow;
             words.TryGetValue(project.Id, out var last);
@@ -572,7 +586,7 @@ internal static class TrainsRead
                     project.TrainActAt!.Value, project.TrainActElected ?? false, project.TrainOffElectionSince);
 
             var lampNext = landing && lamp != TrainLamps.Empty
-                ? LandingNextOf(project.Key, lamp, reviewRows, trunkName)
+                ? LandingNextOf(project.Key, lamp, acted, trunkName)
                 : NextOf(shown, lamp, driver?.Name, live.Count > 1 ? live[1].Name : null, every);
 
             var dto = new TrainDto(
@@ -584,7 +598,8 @@ internal static class TrainsRead
                 {
                     Restart = RestartOf(project, driver?.Name, act, head is null ? null : last, now, runners.GoneAfterSeconds, flips),
                     HearSeconds = runners.GoneAfterSeconds / 3,
-                });
+                },
+                parked);
             entries.Add((lamp, dto));
 
             if (driver is { } d) flips.Add(d.LastSeenAt.AddSeconds(runners.GoneAfterSeconds));
@@ -719,7 +734,7 @@ internal static class TrainsRead
     private sealed record ReviewCandidate(
         ScanRow Row, string Sentence, ReviewFacts? Facts, string? LandingKind, string? Landed, bool FixesTrunk, bool PreApproved,
         MergeWork.Judgement? Landing = null, IReadOnlyList<EfHatchMergeCheck>? Merged = null, IReadOnlyList<EfHatchBuildCheck>? Built = null,
-        IReadOnlyList<EfHatchLanding>? Landings = null, IReadOnlyList<EfHatchTrunkBuild>? TrunkBuilds = null);
+        IReadOnlyList<EfHatchLanding>? Landings = null, IReadOnlyList<EfHatchTrunkBuild>? TrunkBuilds = null, string? Pause = null);
 
     /// <summary>Every project's tickets in review, and the earliest instant any of their judges changes with nothing written.</summary>
     private sealed record ReviewRead(Dictionary<int, List<ReviewCandidate>> ByProject, List<DateTimeOffset?> Flips);
@@ -778,7 +793,17 @@ internal static class TrainsRead
             IReadOnlyList<EfHatchLanding> recordedLandings = [];
             IReadOnlyList<EfHatchTrunkBuild> landingBuilds = [];
 
-            if (scan.Gate.WaitingOn(issue.Id, scan.Statuses) is { } story)
+            // A rider stays a rider, parked or not: it has no place in any line.
+            var rides = scan.Gate.WaitingOn(issue.Id, scan.Statuses);
+            var pause = rides is null && scan.Gate.IsPaused(issue.Id)
+                ? Dispatch.PausedFold(issue.Project.Key, scan.Gate.ProjectLevel(issue.Id), scan.Gate.Effective(issue.Id))!.Sentence
+                : null;
+
+            if (pause is not null)
+            {
+                sentence = pause;
+            }
+            else if (rides is { } story)
             {
                 facts = new ReviewFacts(story, false, null, default);
                 sentence = row.Blocked ?? Dispatch.RidesSentence(story);
@@ -820,7 +845,7 @@ internal static class TrainsRead
 
             if (!byProject.TryGetValue(issue.ProjectId, out var list)) byProject[issue.ProjectId] = list = [];
             list.Add(new ReviewCandidate(row, sentence, facts, landingKind, landed, fixes.Contains(issue.Id), level == PreApprovalLevels.PreApproved,
-                landingJudged, mergedChecks, builtChecks, recordedLandings, landingBuilds));
+                landingJudged, mergedChecks, builtChecks, recordedLandings, landingBuilds, pause));
         }
 
         // The board's own order, as the merge train takes it: priority, the ticket that fixes the trunk, then the column's.
@@ -899,6 +924,22 @@ internal static class TrainsRead
                 rank, "review", TrunkWordsOf(trunks).Name, TrunkWordsOf(trunks).Build),
             steps, questions, events);
     }
+
+    /// <summary>A parked ticket in review: the pause's sentence, and no landing, place, why or steps.</summary>
+    private static TrainRowDto ParkedReviewRowOf(ReviewCandidate c)
+    {
+        var issue = c.Row.Issue;
+        return new TrainRowDto(
+            null, IssueKey.Format(issue.Project!.Key, issue.Number), issue.Title, issue.Type,
+            PriorityLevels.Name(c.Row.EffectivePriority), c.Row.EffectiveFrom, [], issue.PullRequestUrl,
+            TrainStates.Parked, c.Sentence, ParkedMovers);
+    }
+
+    /// <summary>A parked ticket in the merge column: listed apart from the line, with no place in it.</summary>
+    private static TrainRowDto ParkedRowOf(EfHatchProject project, Dispatch.TrainPark park) => new(
+        null, IssueKey.Format(project.Key, park.Issue.Number), park.Issue.Title, park.Issue.Type,
+        PriorityLevels.Name(park.Level), park.FromKey, [], park.Issue.PullRequestUrl,
+        TrainStates.Parked, park.Sentence, ParkedMovers);
 
     private sealed record Closed(int ProjectId, string ProjectKey, long Id, int Number, DateTimeOffset At);
 

@@ -1168,6 +1168,34 @@ public sealed partial class MergeTrainTests
     }
 
     [Fact]
+    public async Task A_tick_over_parked_rows_writes_nothing()
+    {
+        const string Sentence = "paused - a person set it aside, and nothing picks it up until they set it back";
+
+        // As the board answers them: a merge row held and not the head, a review row with every mark off,
+        // and a landing row held.
+        var merging = MergeRow("AER-1", "aer-1-thing", PrUrl, kind: WorkKinds.Hold, isHead: false) with
+        {
+            MergeWork = new MergeWorkDto(WorkKinds.Hold, Sentence, IsHead: false),
+        };
+        var reviewing = Fixtures.Review("AER-2", pullRequestUrl: PrUrl2) with { ApproveHop = false, BringCurrent = false };
+        var landing = LandingRow("AER-3", kind: WorkKinds.Hold);
+
+        using var rig = new Rig().Board(merging, reviewing, landing);
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
+        rig.H.Forge.MergeAnswer = new(true, null);
+        rig.H.Forge.UpdateAnswer = new(UpdateOutcomes.Updated, null);
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Forge.MergeCalls);
+        Assert.Empty(rig.H.Forge.UpdateCalls);
+        // Every write is a call that is not a GET: no merge, hop, landing, pushback, comment or mark.
+        Assert.DoesNotContain(rig.H.Wire.Calls, c => !c.Route.StartsWith("GET ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_contributions_row_is_updated_at_its_recorded_branchs_sha_with_no_branch_named_for_its_key()
     {
         using var rig = new Rig().Board(UpdateRow("HA-2300", "ar-77-something") with { Branch = "ar-77-something" });
