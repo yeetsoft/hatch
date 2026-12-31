@@ -6553,6 +6553,11 @@ no `hatch priority` or `hatch expedite` verb — the CLI authenticates with a
 key, so the terminal *shows* the level on `board`, `queue` and `show` and sets
 it nowhere.
 
+**A split is the one pause a key may make** (`POST /api/issues/{key}/split`). It
+needs a live claim on the split ticket or on one under it, or one of those marked
+local by `hatch start`. It sets Paused and raises nothing, and a key may not pause
+a ticket whole.
+
 **Ticking the issue that fixes a failing trunk is the same edge.** A mark that puts a ticket
 ahead of its peers is a mark a key must not set for itself. `PUT
 /api/issues/{key}/trunk-fix` therefore lives on `IssueTrunkFixController`, which does not set
@@ -6729,7 +6734,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
 | `/issues/{key}/split` | GET | [What a split would move](#what-a-split-would-move). `?blocked=…&stays=…`, both repeatable; writes nothing |
-| `/issues/{key}/split` | POST | [What a split writes](#what-a-split-writes). `{ blocked, stays, questionId, question, title, stamp, notWaiting, whole }`. A key may call it across the line of a claim it already holds; `403` otherwise, `409` for `whole` or a second split of a ticket it already moved |
+| `/issues/{key}/split` | POST | [What a split writes](#what-a-split-writes). `{ blocked, stays, questionId, question, title, stamp, notWaiting, whole }`. A key may call it across the line of a claim it already holds; `403` otherwise and for `whole: true` from a key, `409` for a plan that reads whole for a key or a second split of a ticket it already moved |
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
 | `/issues/{key}/questions` | GET | `?open=false` for the answered ones too |
@@ -6933,10 +6938,10 @@ moves) or `question` (words). `title`, `notWaiting` and `whole` are optional.
 A key may call it, but only across the line of a claim it already holds: it is let
 in where it holds a live claim on the split ticket or on one under it, or one of
 those is marked local by `hatch start`. Any other key is `403`, before anything
-else about the request is even read. A key never raises anything: `whole`, sent by
-a key or read true on a plan a key asked about, is `409` - ask the question
-instead - and a key is refused a second split of a ticket it already moved, also
-`409`.
+else about the request is even read. A key never raises anything: `whole: true`
+from a key is `403`, and a plan that reads whole for a key is `409` - ask the
+question instead. A key is refused a second split of a ticket it already moved,
+also `409`.
 
 The project row is locked first, so two splits of one epic queue. The plan is read
 again under the lock: a `stamp` that differs, or a named ticket that has since

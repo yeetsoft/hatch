@@ -31,13 +31,15 @@ public class IssueSplitWriteController(
     TimeProvider time) : ControllerBase
 {
     /// <summary>
-    /// Makes the split <paramref name="request"/> asks for. Refused, in order, with nothing written: a key that names
-    /// nothing the caller may see (<c>404</c>); a key with no live claim on the epic, on a ticket under it, or on
-    /// one of those marked local by <c>hatch start</c> (<c>403</c>); a request that names both a question and words,
-    /// or neither where something stays, or a blank or long title, or a <c>notWaiting</c> ticket that does not wait
-    /// on the epic, or a question that is not open on the epic or a ticket that moves (<c>400</c>); a plan that is
-    /// a refusal, <c>whole</c> from a key or against a plan that says otherwise, a key's second split of a ticket it
-    /// already moved, or a stamp that no longer matches (<c>409</c>).
+    /// Makes the split <paramref name="request"/> asks for. Nothing is written where it is refused: <c>404</c> for a
+    /// <paramref name="key"/> that names nothing the caller may see; <c>403</c> for an API key with no live claim on
+    /// the split ticket or on a ticket under it, where none of those is marked local by <c>hatch start</c>, whichever
+    /// of them <paramref name="key"/> names, and for an API key that sends <c>whole</c>; <c>400</c> for a request that
+    /// names both a question and words, or neither where something stays, a blank or long title, a named ticket the
+    /// plan refuses, a <c>notWaiting</c> ticket that does not wait on the split one, or a question that is not open on
+    /// it or on a ticket that moves; <c>409</c> for a plan that is a refusal, a plan that is whole and was asked for
+    /// by a key, <c>whole</c> against a plan that says otherwise, a key's second split of a ticket it already moved,
+    /// or a stamp that no longer matches.
     /// </summary>
     /// <remarks>
     /// The project row is locked first, so two splits queue and the number is not raced; the second reads a plan
@@ -96,16 +98,15 @@ public class IssueSplitWriteController(
         }
 
         // A key is judged here, before either refusal below says anything: a key with no claim and no local
-        // mark learns nothing from a 400 or a 409, only that it may not split at all. A plan the board refused
-        // still carries an empty read.Under, so a rejected read leaves only the asked ticket's own claim to pass
-        // a key - acceptable, since the same key reaches the refusal itself by asking again.
+        // mark learns nothing from a 400 or a 409, only that it may not split at all. It is judged by the whole
+        // family, which a rejected or refused read carries too, so it does not matter which of them it asked about.
         long? madeOn = null;
         DateTimeOffset? madeAt = null;
         if (isKey)
         {
             var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
             var checkedAt = time.GetUtcNow();
-            var ids = new List<long> { asked.Id };
+            var ids = new List<long> { asked.Id, read.SplitId };
             ids.AddRange(read.Under);
 
             foreach (var id in ids)
@@ -142,7 +143,10 @@ public class IssueSplitWriteController(
         // A key never raises anything, and pausing an epic whole is a call only a question should settle - a key
         // asks instead of acting.
         if (isKey && (request.Whole || plan.Whole))
-            return Conflict($"a key may not pause {plan.Key} whole - ask its question instead, with hatch ask");
+        {
+            var ask = $"a key may not pause {plan.Key} whole - ask its question instead, with hatch ask";
+            return request.Whole ? new ObjectResult(ask) { StatusCode = StatusCodes.Status403Forbidden } : Conflict(ask);
+        }
 
         // A key cannot split the same ticket twice: a retry that already wrote its move is refused rather than
         // moving it again. No filter on time where only the local mark let this key in - madeAt is then null, and

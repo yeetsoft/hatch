@@ -361,6 +361,10 @@ name, that HA-1937 retires.
   it is made as the person whose confirmed Slack link the press came from, and
   never as a key.
   [`api-reference`](api-reference) has the route-by-route version.
+  [Splitting an epic](issues#splitting-an-epic) is the one pause a key may make,
+  and only with a live claim on the split ticket or on one under it, or with one
+  of those marked local by `hatch start`. It raises nothing, and a key may not
+  pause a ticket whole.
 - **Which runners a key sees.** A key reads the runners of its owner, an
   admin's key reads every runner, and a key with no owner reads only the
   runners that belong to nobody. A person at a browser, and a Hatch with its
