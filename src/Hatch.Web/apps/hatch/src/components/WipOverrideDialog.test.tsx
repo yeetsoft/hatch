@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { WipOverrideDialog } from './WipOverrideDialog';
 import type { WipRefusal } from '../types';
 
-const REFUSAL: WipRefusal = { error: 'the WIP section is full - 5 of 5 stories and bugs are in it', load: 5, limit: 5 };
+const REFUSAL: WipRefusal = { error: 'the WIP section is full - 5 of 5 stories, bugs, and work tickets are in it', load: 5, limit: 5 };
 const noop = () => undefined;
 
 describe('WipOverrideDialog', () => {
@@ -25,7 +25,7 @@ describe('WipOverrideDialog', () => {
       />,
     );
     expect(html).toContain('Move HA-12 in anyway?');
-    expect(html).toContain('The WIP section is full - 5 of 5 stories and bugs are in it.');
+    expect(html).toContain('The WIP section is full - 5 of 5 stories, bugs, and work tickets are in it.');
   });
 
   it('offers Leave it and a red Move anyway', () => {
@@ -52,13 +52,13 @@ describe('WipOverrideDialog', () => {
       <WipOverrideDialog
         asking={{ key: 'HA-12', refusal: REFUSAL }}
         busy={false}
-        error="the WIP section is full - 6 of 5 stories and bugs are in it"
+        error="the WIP section is full - 6 of 5 stories, bugs, and work tickets are in it"
         onConfirm={noop}
         onClose={noop}
       />,
     );
     expect(html).toContain('class="text-danger"');
-    expect(html).toContain('the WIP section is full - 6 of 5 stories and bugs are in it');
+    expect(html).toContain('the WIP section is full - 6 of 5 stories, bugs, and work tickets are in it');
   });
 
   it('shows Move anyway as busy and disabled while the retry is in flight', () => {

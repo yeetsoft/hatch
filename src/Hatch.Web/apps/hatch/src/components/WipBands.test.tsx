@@ -82,7 +82,7 @@ describe('WipBands', () => {
       [3, 1],
     );
 
-    expect(html).toContain('WIP 3 of 5 · epics 1 of 2');
+    expect(html).toContain('WIP 3 of 5 · epics and work tickets with children 1 of 2');
   });
 
   it('tints by the tighter of two limited slices', () => {

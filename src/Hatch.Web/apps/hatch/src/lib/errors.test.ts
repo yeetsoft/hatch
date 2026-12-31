@@ -9,14 +9,14 @@ describe('refusalSentence', () => {
   });
 
   it('reads a structured body carrying just { error }', () => {
-    expect(refusalSentence('{"error":"the WIP section is full - 2 of 2 stories and bugs are in it"}', FALLBACK)).toBe(
-      'the WIP section is full - 2 of 2 stories and bugs are in it',
+    expect(refusalSentence('{"error":"the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it"}', FALLBACK)).toBe(
+      'the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it',
     );
   });
 
   it('reads { error, load, limit } and ignores the numbers', () => {
-    const body = '{"error":"the WIP section is full - 2 of 2 stories and bugs are in it","load":2,"limit":2}';
-    expect(refusalSentence(body, FALLBACK)).toBe('the WIP section is full - 2 of 2 stories and bugs are in it');
+    const body = '{"error":"the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it","load":2,"limit":2}';
+    expect(refusalSentence(body, FALLBACK)).toBe('the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it');
   });
 
   it('falls back on an object with no string error', () => {

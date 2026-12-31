@@ -213,7 +213,7 @@ public sealed class BoardCommands(Cli cli)
                 var claimed = asides.Count > 0 ? $" ({string.Join(", ", asides)})" : "";
                 var state = slice.Load > limit ? " - over the limit" : slice.Load == limit ? " - full" : "";
                 var parked = slice.Parked > 0 ? $" · {slice.Parked} exempt" : "";
-                var line = $"WIP: {slice.Load} of {limit} {TypeWords.Plural(slice.Types)}{claimed} across {names}{state}{parked}";
+                var line = $"WIP: {slice.Load} of {limit} {TypeWords.Slice(slice.Types)}{claimed} across {names}{state}{parked}";
                 return (slice.ParkedIssues ?? []).Select(p => $"  {p.Key}  {p.Why}").Prepend(line);
             })
             .ToList();

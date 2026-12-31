@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HttpError } from './errors';
 import { overridden, overrideLine, refusalText, wipRefusal } from './wipOverride';
 
-const SENTENCE = 'the WIP section is full - 5 of 5 stories and bugs are in it';
+const SENTENCE = 'the WIP section is full - 5 of 5 stories, bugs, and work tickets are in it';
 
 describe('wipRefusal', () => {
   it('reads a 409 whose body carries { error, load, limit }', () => {
@@ -56,7 +56,7 @@ describe('overridden', () => {
 describe('refusalText', () => {
   it('upper-cases the first letter and adds a trailing period', () => {
     expect(refusalText({ error: SENTENCE, load: 5, limit: 5 })).toBe(
-      'The WIP section is full - 5 of 5 stories and bugs are in it.',
+      'The WIP section is full - 5 of 5 stories, bugs, and work tickets are in it.',
     );
   });
 });

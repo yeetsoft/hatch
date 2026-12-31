@@ -470,25 +470,25 @@ public static class Wip
 
     /// <summary>
     /// The sentence a refusal or an override names - "the WIP section is full -
-    /// 2 of 2 stories and bugs are in it" - built once here from a slice's own
-    /// types, pluralised and joined, so no caller spells a type name. The
-    /// dispatcher's fold (HA-90) shares it and adds its own tail.
+    /// 2 of 2 stories, bugs, and work tickets are in it" - built once here from
+    /// a slice's own types (<see cref="TypeWords.Slice"/>), so no caller spells
+    /// a type name. The dispatcher's fold (HA-90) shares it and adds its own tail.
     /// A slice held as a multiple of runners ends the clause with what it was
     /// resolved from, <c>(3 × 10 runners)</c>.
     /// </summary>
     public static string Sentence(int load, int limit, IReadOnlyList<string> types, int? perRunner = null, int? runners = null) =>
-        $"the WIP section is full - {load} of {limit} {TypeWords.Plural(types)} are in it"
+        $"the WIP section is full - {load} of {limit} {TypeWords.Slice(types)} are in it"
         + (perRunner is { } multiple && runners is { } count ? $" ({multiple} × {count} {(count == 1 ? "runner" : "runners")})" : "");
 
     /// <summary>
     /// The sentence an epic's own limit refuses or overrides with - "E is at
-    /// its limit - 1 of 1 of its stories and bugs is in the WIP section" -
+    /// its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section" -
     /// built once here the way <see cref="Sentence"/> is, so the gate's 409
     /// and the dispatcher's fold (HA-112) never spell the epic's numbers
     /// twice. The fold adds its own tail, as it does to <see cref="Sentence"/>.
     /// </summary>
     public static string EpicSentence(string epicKey, int load, int limit, IReadOnlyList<string> types) =>
-        $"{epicKey} is at its limit - {load} of {limit} of its {TypeWords.Plural(types)} {(load == 1 ? "is" : "are")} in the WIP section";
+        $"{epicKey} is at its limit - {load} of {limit} of its {TypeWords.Slice(types)} {(load == 1 ? "is" : "are")} in the WIP section";
 
     /// <summary>
     /// Reads what each limited project owes onto <paramref name="section"/>, once:

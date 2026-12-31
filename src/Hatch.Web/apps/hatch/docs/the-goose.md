@@ -243,8 +243,8 @@ or the limit gaining room, closes it on the next sweep, and a claim taken and
 released again between two sweeps restarts the clock.
 
 The sentence reads *"3 runners idle for 15 minutes while the WIP section's
-stories and bugs slice is full (6 of 6)"*, or names the epic: *"... while
-AER-12's own limit is full (2 of 2)"*. The evidence gives:
+stories, bugs, and work tickets slice is full (6 of 6)"*, or names the epic:
+*"... while AER-12's own limit is full (2 of 2)"*. The evidence gives:
 
 - the limit and its load;
 - how many tickets it folds, and the first five keys;

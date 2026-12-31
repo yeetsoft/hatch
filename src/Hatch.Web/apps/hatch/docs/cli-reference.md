@@ -530,7 +530,7 @@ keep their paused cards, so `(n paused)` and `(n in paused projects)` stay on th
 A WIP slice with a limit is one line, `WIP: <load> of <limit> <types> across <columns>`.
 Where the limit is a multiple of runners, or some of the load is claimed and
 only on the way in, a parenthetical follows the types, multiple first -
-`WIP: 24 of 30 stories and bugs (3 × 10 runners, 2 claimed on the way in) across ...`
+`WIP: 24 of 30 stories, bugs, and work tickets (3 × 10 runners, 2 claimed on the way in) across ...`
 - and a plain number prints exactly as before. ` - full` or ` - over the limit` comes
 after the columns where that is so. Once any work is
 exempt, the line ends in ` · <n> exempt`, and one indented line follows for each
