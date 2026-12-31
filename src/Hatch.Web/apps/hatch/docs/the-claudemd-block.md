@@ -208,10 +208,15 @@ side. The rule is: do not guess, and do not quietly take whichever branch is
 cheapest to build. Ask on the ticket, **name the choices**, and stop.
 
 ```
-hatch ask AER-12 "How should drain retries be scoped?" \
+hatch ask AER-12 "How should drain retries be scoped?" --reason user-sees \
     --recommend "Per-node: one budget each, so a slow node cannot starve the rest" \
     --option   "Global: one budget for the drain, simpler to reason about"
 ```
+
+`--reason` is always needed, and is one of `user-sees` (a user sees it or agrees to
+it), `money`, `privacy-law`, `hard-to-undo` (once merged) or `person-only` (a device
+check, a secret, shelving a ticket). If none fits, the decision is yours: take the
+option you would recommend and say which and why in your comment.
 
 The body is the question alone, in a sentence; the tradeoffs go inside the
 options they belong to; and `--recommend` marks the one the asker would take, of
@@ -274,7 +279,7 @@ around. [The board and its columns](the-board-and-its-columns) explains which
 columns are which.
 
 **When a decision is not the implementer's** is what a session does at a choice
-that is not its to make: `hatch ask`, one call per question, with the choices
+that is not its to make: `hatch ask`, one call per question, with a `--reason` and the choices
 named as options and one of them marked with `--recommend`, and then stop. An
 open question blocks the ticket from being dispatched at all, and the open
 tickets beneath it with it (an ambition's question holds only what beneath it is

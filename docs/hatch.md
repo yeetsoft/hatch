@@ -5968,7 +5968,7 @@ none for a set already there), `remanded` (`POST /issues/{key}/remand` shelved
 this issue into a [dream](#dream) - payload `{ dreamId, to, toId, root }`, the
 column named and numbered as `status_changed` does, `root` true on the issue
 the remand was made from; written on the root and on every descendant that
-moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut` and `second`, `from` and `to` the keys the work left and reached, and on `original` and `cut` also `question`, `epic`, `moved` and `shared`; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
+moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut` and `second`, `from` and `to` the keys the work left and reached, and on `original` and `cut` also `question`, `epic`, `moved` and `shared`, and on `new` also `setAside`, how many tickets moved; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
 had already gone quiet past its terms and is taking it over — payload
 `{ from, heardAt }`, the previous holder and when it was last heard from,
 written immediately before the `claim_taken` for the runner taking over),
@@ -16329,10 +16329,15 @@ side. The rule is: do not guess, and do not quietly take whichever branch is
 cheapest to build. Ask on the ticket, **name the choices**, and stop.
 
 ```
-hatch ask AER-12 "How should drain retries be scoped?" \
+hatch ask AER-12 "How should drain retries be scoped?" --reason user-sees \
     --recommend "Per-node: one budget each, so a slow node cannot starve the rest" \
     --option   "Global: one budget for the drain, simpler to reason about"
 ```
+
+`--reason` is always needed, and is one of `user-sees` (a user sees it or agrees to
+it), `money`, `privacy-law`, `hard-to-undo` (once merged) or `person-only` (a device
+check, a secret, shelving a ticket). If none fits, the decision is yours: take the
+option you would recommend and say which and why in your comment.
 
 The body is the question alone, in a sentence; the tradeoffs go inside the
 options they belong to; and `--recommend` marks the one the asker would take, of

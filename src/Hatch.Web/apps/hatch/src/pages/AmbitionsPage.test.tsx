@@ -423,7 +423,7 @@ const entries = (roots: BallotNode[], holds: Record<number, number>): BallotQues
   const out: BallotQuestion[] = [];
   const walk = (n: BallotNode) => {
     for (const q of n.questions)
-      out.push({ question: q, holds: holds[q.id] ?? 1, pictures: [], wentAheadOn: null, issueStatus: null, closedAt: null, merged: null, landings: null });
+      out.push({ question: q, holds: holds[q.id] ?? 1, pictures: [], wentAheadOn: null, issueStatus: null, closedAt: null, merged: null, landings: null, split: null });
     n.children.forEach(walk);
   };
   roots.forEach(walk);

@@ -184,10 +184,12 @@ public class DispatchReadCostTests
         // statement a level (12 and 116 of them), and the human-work read and the stalled read
         // are one read of the few ids they are made of (one statement). The two boards now cost
         // the same: see FlatInBoardSize.
-        [(Attention, 100, 1)] = 60,
-        [(Attention, 100, 4)] = 60,
-        [(Attention, 1000, 1)] = 60,
-        [(Attention, 1000, 4)] = 60,
+        // One statement more since HA-4146: the read of the splits a session made that no person
+        // has seen, which the Ballot's row counts. It is one read whatever the board or the fleet.
+        [(Attention, 100, 1)] = 61,
+        [(Attention, 100, 4)] = 61,
+        [(Attention, 1000, 1)] = 61,
+        [(Attention, 1000, 4)] = 61,
     };
 
     // ---- The shape ----

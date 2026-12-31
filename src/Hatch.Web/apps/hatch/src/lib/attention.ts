@@ -625,7 +625,7 @@ export function humanSectionRowCounts(attention: Attention | null): number[] {
     (attention.trainStalled ?? []).length,
     (attention.unelectedDrivers ?? []).length,
     (attention.deadlocked ?? []).length,
-    (attention.questions ?? []).length,
+    (attention.questions ?? []).length + (attention.splitsUnseen ?? 0),
     (attention.humanWork ?? []).length,
     (attention.stalled ?? []).length,
     Math.max((attention.reviews ?? []).length, reviewWordsCarryAFact(attention) ? 1 : 0),

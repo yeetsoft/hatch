@@ -248,6 +248,8 @@ public class IssueSplitWriteController(
         var epic = await StageCopyAsync(original, title ?? plan.Title!);
         var epicKey = IssueKey.Format(original.Project!.Key, epic.Number);
         PriorityWrites.Stage(epic, PriorityLevels.Paused, setBy, actor, now);
+        // Nobody knows a session parked this until the Ballot says so.
+        if (actorKind == ActorKind.Key) epic.SplitUnseenAt = now;
 
         var seconds = new Dictionary<long, EfHatchIssue>();
         foreach (var id in cutOrder)
@@ -388,7 +390,10 @@ public class IssueSplitWriteController(
         };
 
         original.Events.Add(LeftBehind("original", original.Id, originalKey, epicKey, movedOrder));
-        epic.Events.Add(SplitEvent(actor, "new", originalKey, epicKey, now));
+        // The count is kept here so the Ballot card does not drift as tickets move later. It is not `moved`,
+        // which is the list of keys that left a ticket.
+        epic.Events.Add(IssueMoves.Event(
+            actor, EfHatchIssueEvent.SplitOff, new { role = "new", from = originalKey, to = epicKey, setAside = movedOrder.Count }, now));
         foreach (var id in cutOrder)
         {
             cuts[id].Events.Add(LeftBehind(

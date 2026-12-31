@@ -46,8 +46,10 @@ A question can also say why it is a person's, with one of five reasons:
 legal line), `hard-to-undo` (hard to undo once merged) or `person-only` (only a person
 can do it). The API takes it as `reason` on the comment that asks, trimmed and
 lower-cased; any other word is refused with a sentence naming all five, and nothing is
-written. It is never required: a question with none reads as none given. `hatch ask`
-sends none yet. The board counts the questions asked in a window by reason in the
+written. The API never requires it: a question with none reads as none given. `hatch ask`
+always sends one, and refuses to ask without one, so a question from a session or a
+person at a terminal carries a reason. The command does not judge whether it is true;
+the report shows how they are used. The board counts the questions asked in a window by reason in the
 decisions report, and the count for none given is there too, so the six add up to the
 number asked.
 
@@ -164,6 +166,21 @@ ticket's page shows it and takes the answer, and `hatch questions` and Search
 still find it. When the ticket comes back, both count again, and the time it was
 parked is left out of how long they have waited. A ticket in a done column is
 never parked.
+
+One parked question is on the Ballot all the same: the question a session's
+[split](issues#splitting-an-epic) is waiting for, until a person has seen it. A
+person who parks work knows they did, and a session tells nobody, so the card
+says who split the ticket, from which one and how many tickets were set aside,
+and offers the question's options, the answer box and **Leave it parked**. It
+comes after the questions that hold work and before the look-backs. A person's
+answer takes it off, and so does **Leave it parked**, which leaves the question
+open. Neither lifts the pause. A person who lifts the pause, or changes the
+ticket's priority any other way, takes it off too, and the question is then
+waiting in the ordinary way. A session's answer does not take it off, and a
+session cannot press **Leave it parked**. Only the Ballot and the count on the
+attention panel's **Answer on the Ballot** row include these: not the panel's
+own list or the pill, the waiting list, the health strip, the decisions limit,
+the decisions reports or the goose.
 
 ## What an open question blocks
 
@@ -508,7 +525,8 @@ ambition's tree in a fifth:
   above the rows, each line linking to the Ballot.
 
 The panel and the Ballot leave out the questions on a
-[parked](#parked-tickets) ticket.
+[parked](#parked-tickets) ticket, but for a session's split that the Ballot
+[has not yet told anybody of](#parked-tickets).
 
 Where the ticket links pictures, a row of small ones sits under the question in
 each of those places that asks for an answer: the Ballot's card and its list by
