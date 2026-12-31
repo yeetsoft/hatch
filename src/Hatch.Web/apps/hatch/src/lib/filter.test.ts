@@ -526,7 +526,7 @@ describe('toggleType', () => {
   });
 
   it('removes one of nine and leaves eight', () => {
-    expect(toggleType(DEFAULT_FILTER, 'bug').types).toEqual(['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task']);
+    expect(toggleType(DEFAULT_FILTER, 'bug').types).toEqual(['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'work', 'story', 'task']);
   });
 
   it('removes the only type left, giving an empty choice in a new object', () => {
@@ -545,7 +545,7 @@ describe('toggleType', () => {
 
 describe('revealType', () => {
   it('adds a type that is missing, in canonical order', () => {
-    expect(revealType(DEFAULT_FILTER, 'task').types).toEqual(['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task', 'bug']);
+    expect(revealType(DEFAULT_FILTER, 'task').types).toEqual(['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'work', 'story', 'task', 'bug']);
   });
 
   it('hands back the same filter when the type is already drawn', () => {
@@ -569,10 +569,10 @@ describe('typesSummary', () => {
   it('says All for every type and All but for the one missing', () => {
     expect(typesSummary([...ISSUE_TYPES])).toBe('All');
     expect(typesSummary(DEFAULT_FILTER.types)).toBe('All');
-    expect(typesSummary(['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'bug'])).toBe('All but tasks');
-    expect(typesSummary(['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'task', 'bug'])).toBe('All but stories');
-    expect(typesSummary(['ambition', 'epic', 'brainstorm', 'screening', 'shaping', 'story', 'task', 'bug'])).toBe('All but reflections');
-    expect(typesSummary(['epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task', 'bug'])).toBe('All but ambitions');
+    expect(typesSummary(['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'work', 'story', 'bug'])).toBe('All but tasks');
+    expect(typesSummary(['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'work', 'task', 'bug'])).toBe('All but stories');
+    expect(typesSummary(['ambition', 'epic', 'brainstorm', 'screening', 'shaping', 'work', 'story', 'task', 'bug'])).toBe('All but reflections');
+    expect(typesSummary(['epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'work', 'story', 'task', 'bug'])).toBe('All but ambitions');
   });
 
   it('lists one or two types, plural and capitalised, in canonical order', () => {
@@ -595,7 +595,7 @@ describe('typeCounts', () => {
   ];
 
   it('counts every type, and says zero for one with no cards', () => {
-    expect(typeCounts(board)).toEqual({ ambition: 0, epic: 1, reflection: 0, brainstorm: 0, screening: 0, shaping: 0, story: 0, task: 2, bug: 0 });
+    expect(typeCounts(board)).toEqual({ ambition: 0, epic: 1, reflection: 0, brainstorm: 0, screening: 0, shaping: 0, work: 0, story: 0, task: 2, bug: 0 });
   });
 
   it('counts the cards a filter would hide', () => {
@@ -655,16 +655,26 @@ describe('readBoardTypes / writeBoardTypes', () => {
     },
   );
 
-  it('reads a saved list of every type but shaping as all nine, in any order', () => {
+  it('reads a saved list of all nine older types as all ten, in any order', () => {
+    stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["ambition","epic","reflection","brainstorm","screening","shaping","story","task","bug"]' });
+    expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
+
+    stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["bug","task","story","shaping","screening","brainstorm","reflection","epic","ambition"]' });
+    expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
+    expect(readBoardTypes()).toContain('work');
+  });
+
+  it('reads a saved list of every type but work and shaping as all ten, in any order', () => {
     stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["ambition","epic","reflection","brainstorm","screening","story","task","bug"]' });
     expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
 
     stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["bug","task","story","screening","brainstorm","reflection","epic","ambition"]' });
     expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
     expect(readBoardTypes()).toContain('shaping');
+    expect(readBoardTypes()).toContain('work');
   });
 
-  it('reads a saved list of every type but screening and shaping as all nine, in any order', () => {
+  it('reads a saved list of every type but screening and shaping as all ten, in any order', () => {
     stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["ambition","epic","reflection","brainstorm","story","task","bug"]' });
     expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
 
@@ -674,7 +684,7 @@ describe('readBoardTypes / writeBoardTypes', () => {
     expect(readBoardTypes()).toContain('shaping');
   });
 
-  it('reads a saved list of every type but brainstorm, screening and shaping as all nine, in any order', () => {
+  it('reads a saved list of every type but brainstorm, screening and shaping as all ten, in any order', () => {
     stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["ambition","epic","reflection","story","task","bug"]' });
     expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
 
@@ -685,7 +695,7 @@ describe('readBoardTypes / writeBoardTypes', () => {
     expect(readBoardTypes()).toContain('shaping');
   });
 
-  it('reads a saved list of the five before ambition as all nine, in any order', () => {
+  it('reads a saved list of the five before ambition as all ten, in any order', () => {
     stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["epic","reflection","story","task","bug"]' });
     expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
 
@@ -707,7 +717,7 @@ describe('readBoardTypes / writeBoardTypes', () => {
     stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["ambition","reflection","brainstorm","screening","shaping","story","task","bug"]' });
     expect(readBoardTypes()).toEqual(['ambition', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task', 'bug']);
 
-    stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["ambition","epic","reflection","brainstorm","screening","shaping","story","task","bug"]' });
+    stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["ambition","epic","reflection","brainstorm","screening","shaping","work","story","task","bug"]' });
     expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
   });
 

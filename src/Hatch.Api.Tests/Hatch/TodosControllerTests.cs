@@ -206,7 +206,7 @@ public class TodosControllerTests
 
         // This route takes lists, so a member's todo is in view - and is still no parent, by name.
         var hang = await mary.Issues.PatchIssue(w.BoardIssueKey, new IssuePatchRequest(null, null, null, null, todo.Key, null, null, null, null, null), default);
-        Assert.Equal("a story hangs under an epic or a reflection, not a todo", Assert.IsType<BadRequestObjectResult>(hang.Result).Value);
+        Assert.Equal("a story hangs under a work ticket or an epic or a reflection, not a todo", Assert.IsType<BadRequestObjectResult>(hang.Result).Value);
 
         // Nor is it the issue one was filed from, and a list is no project to move an issue to.
         var from = await mary.Issues.PatchIssue(w.BoardIssueKey, new IssuePatchRequest(null, null, null, null, null, null, null, null, null, null, FiledFromKey: todo.Key), default);

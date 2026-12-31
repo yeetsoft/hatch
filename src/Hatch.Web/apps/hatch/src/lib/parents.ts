@@ -38,6 +38,9 @@ export const parentCandidates = (
    is one word, so the first letter is all there is to look at. */
 const article = (type: IssueType): string => (/^[aeiou]/i.test(type) ? 'an' : 'a');
 
+/* What a type is called in a sentence: "work" is a "work ticket", since "a work" is not English. */
+const noun = (type: IssueType): string => (type === 'work' ? 'work ticket' : type);
+
 /**
  * The sentence naming what a `type` may hang under: "A task hangs under a
  * story, a bug or an epic, in any project." Two read "a or b" and one reads "a". Not the
@@ -45,10 +48,10 @@ const article = (type: IssueType): string => (/^[aeiou]/i.test(type) ? 'an' : 'a
  * a bug or an epic" once there are three.
  */
 export const parentHint = (type: IssueType): string => {
-  if (LEGAL_PARENT_TYPES[type].length === 0) return `${article(type) === 'an' ? 'An' : 'A'} ${type} takes no parent.`;
-  const names = LEGAL_PARENT_TYPES[type].map((t) => `${article(t)} ${t}`);
+  if (LEGAL_PARENT_TYPES[type].length === 0) return `${article(type) === 'an' ? 'An' : 'A'} ${noun(type)} takes no parent.`;
+  const names = LEGAL_PARENT_TYPES[type].map((t) => `${article(t)} ${noun(t)}`);
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
-  return `${article(type) === 'an' ? 'An' : 'A'} ${type} hangs under ${list}, in any project.`;
+  return `${article(type) === 'an' ? 'An' : 'A'} ${noun(type)} hangs under ${list}, in any project.`;
 };
 
 /**
@@ -60,7 +63,7 @@ export const parentHint = (type: IssueType): string => {
  */
 export const parentEmptyMessage = (projectKey: string | undefined, type: IssueType): string =>
   projectKey
-    ? `Type a key, a number or title words to find a parent for ${article(type)} ${type}.`
+    ? `Type a key, a number or title words to find a parent for ${article(type)} ${noun(type)}.`
     : 'Nothing can be a parent until a project is chosen.';
 
 /**

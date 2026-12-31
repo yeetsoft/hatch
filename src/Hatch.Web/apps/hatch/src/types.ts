@@ -14,12 +14,12 @@ export type OnePullRequestPolicy = 'optional' | 'enforced';
 /** How much a project matters to the loop. See ProjectPriorities (Hatch.Contracts). */
 export type ProjectPriority = 'paused' | 'low' | 'normal' | 'expedited';
 
-export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'screening' | 'shaping' | 'story' | 'task' | 'bug';
+export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'screening' | 'shaping' | 'work' | 'story' | 'task' | 'bug';
 
-/** The nine types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
-    server has a tenth, the todo, which is added to a list and is never filed, retyped or
+/** The ten types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
+    server has an eleventh, the todo, which is added to a list and is never filed, retyped or
     picked on the board - so it is in no type here, and no picker offers it. */
-export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'story', 'task', 'bug'];
+export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'screening', 'shaping', 'work', 'story', 'task', 'bug'];
 
 /** The types that run their children at once, and so carry a stories-at-once
     limit - mirrors IssueTypeKinds.RunsChildren. */
@@ -33,11 +33,12 @@ export const LEGAL_PARENT_TYPES: Record<IssueType, IssueType[]> = {
   brainstorm: [],
   screening: [],
   shaping: [],
+  work: ['work', 'epic', 'reflection'],
   epic: ['epic', 'reflection', 'ambition'],
   reflection: ['epic'],
-  story: ['epic', 'reflection'],
-  task: ['story', 'bug', 'epic', 'reflection'],
-  bug: ['epic', 'story', 'reflection'],
+  story: ['work', 'epic', 'reflection'],
+  task: ['work', 'story', 'bug', 'epic', 'reflection'],
+  bug: ['work', 'epic', 'story', 'reflection'],
 };
 
 /** A stored file: `/api/attachments/{id}` serves it. */

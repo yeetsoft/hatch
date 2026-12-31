@@ -55,8 +55,8 @@ public static class ChatProjectChoice
         var after = line[(key.Index + key.Length)..];
         if (!before.Any(char.IsLetterOrDigit) || after.StartsWith(':')) return true;
 
-        var next = Regex.Match(after, @"^\s+(?<word>\p{L}+)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-        if (next.Success && ChatFilingText.NamesATicket(next.Groups["word"].Value)) return true;
+        var next = Regex.Match(after, @"^\s+(?<word>\p{L}+)(?<rest>.*)$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        if (next.Success && ChatFilingText.NamesATicket(next.Groups["word"].Value, next.Groups["rest"].Value)) return true;
 
         var last = Regex.Match(before, @"(?<word>\p{L}+)\s+(?:the\s+)?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
         return last.Success && Leads.Contains(last.Groups["word"].Value);

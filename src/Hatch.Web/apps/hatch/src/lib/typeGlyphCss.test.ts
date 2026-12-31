@@ -30,11 +30,11 @@ function declarationsOf(selector: string): Record<string, string> {
 }
 
 describe('the board card type tile', () => {
-  it('declares the eight type tokens on :root and in both dark blocks, and none for the ambition', () => {
+  it('declares the nine type tokens on :root and in both dark blocks, and none for the ambition', () => {
     expect(tokens.light).not.toHaveProperty('--type-ambition');
     expect(tokens.dark).not.toHaveProperty('--type-ambition');
     expect(tokens.darkMedia).not.toHaveProperty('--type-ambition');
-    for (const type of ['epic', 'story', 'task', 'bug', 'reflection', 'brainstorm', 'screening', 'shaping']) {
+    for (const type of ['epic', 'story', 'task', 'bug', 'reflection', 'brainstorm', 'screening', 'shaping', 'work']) {
       const token = `--type-${type}`;
       expect(tokens.light, token).toHaveProperty(token);
       expect(tokens.dark, token).toHaveProperty(token);
@@ -49,8 +49,8 @@ describe('the board card type tile', () => {
     }
   });
 
-  it('authors the other six as colours that differ between the themes', () => {
-    for (const token of ['--type-epic', '--type-task', '--type-reflection', '--type-brainstorm', '--type-screening', '--type-shaping']) {
+  it('authors the other seven as colours that differ between the themes', () => {
+    for (const token of ['--type-epic', '--type-task', '--type-reflection', '--type-brainstorm', '--type-screening', '--type-shaping', '--type-work']) {
       expect(tokens.light[token]).toMatch(/^#[0-9a-f]{6}$/);
       expect(tokens.dark[token]).toMatch(/^#[0-9a-f]{6}$/);
       expect(tokens.dark[token]).not.toBe(tokens.light[token]);
@@ -65,6 +65,20 @@ describe('the board card type tile', () => {
     for (const block of [tokens.light, tokens.dark, tokens.darkMedia]) {
       expect(ratio(block['--type-screening'], block['--on-accent'])).toBeGreaterThanOrEqual(3);
       expect(ratio(block['--type-shaping'], block['--on-accent'])).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('keeps the work tile at 5:1 or better against its picture, in both themes, and a green no other type wears', () => {
+    const ratio = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    for (const block of [tokens.light, tokens.dark, tokens.darkMedia]) {
+      expect(ratio(block['--type-work'], block['--on-accent'])).toBeGreaterThanOrEqual(5);
+    }
+    for (const other of ['--type-screening', '--type-task', '--type-epic', '--type-brainstorm', '--type-reflection', '--type-shaping']) {
+      expect(tokens.light[other]).not.toBe(tokens.light['--type-work']);
+      expect(tokens.dark[other]).not.toBe(tokens.dark['--type-work']);
     }
   });
 
