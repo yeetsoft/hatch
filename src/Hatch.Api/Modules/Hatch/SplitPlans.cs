@@ -88,14 +88,15 @@ internal static partial class SplitPlans
         string? KeyOf(long? id) => id is { } at && Visible(at) ? rows[at].Key : null;
 
         if (!Visible(splitId))
-            return SplitRead.Refused(null, "The ticket this would split is in a project you cannot see.");
+            return SplitRead.Refused(null, "The ticket this would split is in a project you cannot see.", splitId, under);
 
         var splitKey = rows[splitId].Key;
         var splitColumn = column[rows[splitId].StatusId];
-        if (splitColumn.IsDeferred) return SplitRead.Refused(splitKey, $"{splitKey} is set aside, so there is nothing to split.");
-        if (splitColumn.IsTerminal) return SplitRead.Refused(splitKey, $"{splitKey} is finished, so there is nothing to split.");
+        if (splitColumn.IsDeferred) return SplitRead.Refused(splitKey, $"{splitKey} is set aside, so there is nothing to split.", splitId, under);
+        if (splitColumn.IsTerminal) return SplitRead.Refused(splitKey, $"{splitKey} is finished, so there is nothing to split.", splitId, under);
         if (splitColumn.IsProtected)
-            return SplitRead.Refused(splitKey, $"{splitKey} is in \"{splitColumn.Name}\", a protected column, so it cannot be split.");
+            return SplitRead.Refused(
+                splitKey, $"{splitKey} is in \"{splitColumn.Name}\", a protected column, so it cannot be split.", splitId, under);
 
         var sorted = under.Select(id =>
         {
@@ -116,15 +117,15 @@ internal static partial class SplitPlans
         {
             foreach (var text in texts)
             {
-                if (Named(text) is not { } id) return SplitRead.Rejected($"{text} is not under {splitKey}");
+                if (Named(text) is not { } id) return SplitRead.Rejected($"{text} is not under {splitKey}", splitId, under);
                 if (!into.Contains(id)) into.Add(id);
             }
         }
 
         foreach (var id in stuckAt)
-            if (!byId[id].Open) return SplitRead.Rejected($"{rows[id].Key} is not open");
+            if (!byId[id].Open) return SplitRead.Rejected($"{rows[id].Key} is not open", splitId, under);
         foreach (var id in keptIds)
-            if (stuckAt.Contains(id)) return SplitRead.Rejected($"{rows[id].Key} is named as blocked and as staying");
+            if (stuckAt.Contains(id)) return SplitRead.Rejected($"{rows[id].Key} is named as blocked and as staying", splitId, under);
 
         var plan = SplitRule.Work(splitId, sorted, unmet, stuckAt, keptIds);
         bool Moved(long id) => plan.Moved.ContainsKey(id);
@@ -268,8 +269,11 @@ internal static partial class SplitPlans
 /// <param name="NotFound">The key is no ticket the reader may ask about.</param>
 /// <param name="BadRequest">A named ticket is not under the split one, or is not open, or is named twice; the sentence.</param>
 /// <param name="Plan">What the reader is shown. Null on <paramref name="NotFound"/> and <paramref name="BadRequest"/>.</param>
-/// <param name="SplitId">The ticket being split. Meaningful only where the plan is not a bare refusal.</param>
-/// <param name="Under">Every ticket under the split one, in board order.</param>
+/// <param name="SplitId">The ticket being split, on every outcome but <paramref name="NotFound"/>.</param>
+/// <param name="Under">
+/// Every ticket under the split one, in board order, on every outcome but <paramref name="NotFound"/>: the write
+/// judges a key by the whole family, whatever the plan answers.
+/// </param>
 /// <param name="Rows">Each ticket's parent, type, key and column, by id.</param>
 /// <param name="Column">Each column, by id.</param>
 /// <param name="Moved">Each ticket that moves whole, and the ticket it waits on, or null where it only follows its parent or was named blocked.</param>
@@ -296,17 +300,19 @@ internal sealed record SplitRead(
     IReadOnlyList<SplitRule.Edge> Unmet)
 {
     /// <summary>No ticket by that key, or none the reader may ask about.</summary>
-    public static SplitRead Missing { get; } = Nothing(true, null, null);
+    public static SplitRead Missing { get; } = Nothing(true, null, null, 0, []);
 
     /// <summary>A refused request, with the sentence that says why.</summary>
-    public static SplitRead Rejected(string why) => Nothing(false, why, null);
+    public static SplitRead Rejected(string why, long splitId, IReadOnlyList<long> under) =>
+        Nothing(false, why, null, splitId, under);
 
     /// <summary>A plan that is a refusal and nothing else.</summary>
-    public static SplitRead Refused(string? key, string why) =>
-        Nothing(false, null, new SplitPlanDto(key, [], [], [], 0, [], [], [], 0, false, null, null, why, ""));
+    public static SplitRead Refused(string? key, string why, long splitId, IReadOnlyList<long> under) =>
+        Nothing(false, null, new SplitPlanDto(key, [], [], [], 0, [], [], [], 0, false, null, null, why, ""), splitId, under);
 
-    private static SplitRead Nothing(bool notFound, string? badRequest, SplitPlanDto? plan) => new(
-        notFound, badRequest, plan, 0, [], new Dictionary<long, (long?, string, string, int)>(),
+    private static SplitRead Nothing(
+        bool notFound, string? badRequest, SplitPlanDto? plan, long splitId, IReadOnlyList<long> under) => new(
+        notFound, badRequest, plan, splitId, under, new Dictionary<long, (long?, string, string, int)>(),
         new Dictionary<int, EfHatchStatus>(), new Dictionary<long, long?>(), new HashSet<long>(), [],
         _ => false, [], [], []);
 }

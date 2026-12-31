@@ -61,6 +61,77 @@ public class IssueSplitWriteControllerTests
     }
 
     [Fact]
+    public async Task AKeyClaimingTheEpic_MaySplitThroughATicketUnderIt()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Epic, key.Name);
+
+        Created(await h.SplitAsync(e.Blocked, [e.Blocked], controller: Harness.On(h.Db, h.Actors)));
+
+        using var db = h.Fresh();
+        var roles = (await db.IssueEvents.AsNoTracking()
+                .Where(v => v.IssueId == e.Epic.Id && v.Kind == EfHatchIssueEvent.SplitOff)
+                .ToListAsync())
+            .Select(v => JsonDocument.Parse(v.Payload!).RootElement.GetProperty("role").GetString()).Order().ToList();
+        Assert.Equal(["made", "original"], roles);
+    }
+
+    [Fact]
+    public async Task ALocalMarkOnTheEpic_LetsAKeySplitThroughATicketUnderIt()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.MarkLocalAsync(e.Epic);
+
+        Created(await h.SplitAsync(e.Blocked, [e.Blocked], controller: Harness.On(h.Db, h.Actors)));
+    }
+
+    /// <summary>The names are refused, whether the bad one is in the body or is the ticket asked about.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AKeyClaimingTheEpic_IsToldWhatIsWrongWithTheNames_NotThatItMayNotSplit(bool askedIsTheDoneOne)
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Epic, key.Name);
+        var stamp = (await h.PlanAsync(e.Epic, [e.Blocked])).Stamp;
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(
+            askedIsTheDoneOne ? e.Done[0] : e.Blocked, [e.Done[0]], stamp: stamp, controller: Harness.On(h.Db, h.Actors));
+
+        var refused = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Contains("is not open", (string)refused.Value!);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task AKeyClaimingTheEpic_IsToldWhyThePlanIsRefused_ThroughATicketUnderIt()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Epic, key.Name);
+        await h.MutateAsync(e.Epic, i => i.StatusId = h.Closed.Id);
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(e.Blocked, [e.Blocked], stamp: "", controller: Harness.On(h.Db, h.Actors));
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal($"{e.Epic.Key} is finished, so there is nothing to split.", conflict.Value);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
     public async Task AKeyMarkedLocal_MaySplit()
     {
         var h = await NewAsync();
@@ -134,8 +205,9 @@ public class IssueSplitWriteControllerTests
 
         var result = await h.SplitAsync(e.Epic, [e.Blocked], question: "?", whole: true, controller: Harness.On(h.Db, h.Actors));
 
-        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
-        Assert.Contains("ask its question instead", (string)conflict.Value!);
+        var refused = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(403, refused.StatusCode);
+        Assert.Contains("ask its question instead", (string)refused.Value!);
         Assert.Equal(before, await h.CountsAsync());
     }
 
