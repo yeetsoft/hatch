@@ -159,7 +159,7 @@ export function IssuePeek({
       board and handed down, the same convention as `directory`. Null draws no
       mark, exactly as today. */
   project?: Project | null;
-  /** The nearest open human work beneath the card, in board order -
+  /** The nearest ready human work beneath the card, in board order -
       `humanWorkBeneath` on the board's scoped cards. Listed first in the peek,
       five rows at most. Omitted or empty draws no list and no heading (the
       Ballot passes none). */

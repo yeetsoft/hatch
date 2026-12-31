@@ -351,7 +351,7 @@ describe('IssuePeek human work below', () => {
   it('lists the cards first, before the title and the meta row', () => {
     stubWindow();
     const html = render(noop, {}, below(2));
-    expect(html).toContain('Human work below');
+    expect(html).toContain('Human work ready below');
     expect(html).toContain('href="/issues/AER-10"');
     expect(html).toContain('href="/issues/AER-11"');
     const at = html.indexOf('hatch-humanbelow');
@@ -362,8 +362,8 @@ describe('IssuePeek human work below', () => {
 
   it('draws no heading when there is none beneath', () => {
     stubWindow();
-    expect(render()).not.toContain('Human work below');
-    expect(render(noop, {}, [])).not.toContain('Human work below');
+    expect(render()).not.toContain('Human work ready below');
+    expect(render(noop, {}, [])).not.toContain('Human work ready below');
   });
 
   it('folds past five into a line to the peeked card', () => {

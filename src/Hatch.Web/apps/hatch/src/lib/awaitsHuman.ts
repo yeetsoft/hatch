@@ -10,6 +10,7 @@
  */
 import { isSettled } from './columns';
 import { isHumanWork } from './humanWork';
+import { isReadyHumanWork } from './humanWorkState';
 import type { IssueCard, Status } from '../types';
 
 /**
@@ -65,21 +66,22 @@ export function awaitingHuman(cards: IssueCard[], statuses: Status[]): Set<strin
 }
 
 /**
- * The open human-work cards nearest beneath `key`, at any depth, in the order
- * `cards` holds them.
+ * The ready human-work cards nearest beneath `key`, at any depth, in the order
+ * `cards` holds them. Ready is the server's word (`humanWorkState`): open human
+ * work a person can start now.
  *
- * It answers "what human work is waiting beneath this issue" for the peek and
+ * It answers "what human work can be done beneath this issue" for the peek and
  * the issue page, and is a module for the same reason `awaitingHuman` is: the
  * test run can ask it with plain cards.
  *
- * "Nearest" means no other open human-work card stands between the card and
+ * "Nearest" means no other ready human-work card stands between the card and
  * `key`. The walk goes down generation by generation and stops at a card it
- * returns, so a human story under an agent epic is returned alone and its own
- * tasks are left out; ask with the story's key to get them. A settled card
- * (done, won't do or deferred) and an agent or local card are walked through,
- * so a human task under a done story is still found. `local` is somebody
- * working outside the runners, not a person the runners wait on, so it is
- * never returned.
+ * returns, so a ready human story under an agent epic is returned alone and its
+ * own tasks are left out; ask with the story's key to get them. Every other
+ * card is walked through: settled (done, won't do or deferred), agent, local,
+ * and blocked or parked human work, so a ready task under a blocked story is
+ * still found. `local` is somebody working outside the runners, not a person
+ * the runners wait on, so it is never returned.
  *
  * `key` itself is never returned, an unknown key returns nothing, and a card
  * is walked once, so a parent cycle ends rather than spins. The result is the
@@ -108,7 +110,7 @@ export function humanWorkBeneath(cards: IssueCard[], statuses: Status[], key: st
       for (const child of children.get(parentKey) ?? []) {
         if (seen.has(child.key)) continue;
         seen.add(child.key);
-        if (open(child) && isHumanWork(child.humanWork) && !child.parked) found.add(child.key);
+        if (open(child) && isReadyHumanWork(child)) found.add(child.key);
         else next.push(child.key);
       }
     }
@@ -118,19 +120,18 @@ export function humanWorkBeneath(cards: IssueCard[], statuses: Status[], key: st
 }
 
 /**
- * The key of every card that has open human work anywhere beneath it, whatever
- * the card is itself.
+ * The key of every card that has ready human work anywhere beneath it,
+ * whatever the card is itself.
  *
  * It answers "which way do I drill" for the issue page: the Progress section
- * and each child row mark the way to human work. That is a wider question than
- * `awaitingHuman` asks, which spares a settled or a human card because the
- * board's border says "the runners ran out of work here". A Done story above
- * an open human task, and a human story above another human task, still lead
- * somewhere a person has to go, so both are returned here.
+ * and each child row mark the way to human work that can be done now. Unlike
+ * `awaitingHuman`, it spares no settled or human card: a Done story above a
+ * ready human task, and a human story above another human task, still lead
+ * somewhere a person can go, so both are returned here. Blocked and local work
+ * is never the work beneath anything.
  *
- * Open, human and local mean what they mean in `awaitingHuman`: `local` work is
- * never the human work beneath anything. The climb is the same too, up from
- * each open human card with a per-climb `seen` set, so a parent cycle ends and
+ * The climb is the same as `awaitingHuman`'s, up from each ready card with a
+ * per-climb `seen` set, so a parent cycle ends and
  * a parent the board does not hold ends the climb. For any key, membership
  * agrees with `humanWorkBeneath(cards, statuses, key).length > 0`.
  */
@@ -145,7 +146,7 @@ export function aboveHumanWork(cards: IssueCard[], statuses: Status[]): Set<stri
 
   const above = new Set<string>();
   for (const card of cards) {
-    if (!isHumanWork(card.humanWork) || !open(card) || card.parked) continue;
+    if (!open(card) || !isReadyHumanWork(card)) continue;
 
     const seen = new Set<string>([card.key]);
     let parentKey = card.parentKey;
