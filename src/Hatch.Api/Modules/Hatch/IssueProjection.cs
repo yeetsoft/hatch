@@ -31,8 +31,8 @@ public static class IssueProjection
     /// </remarks>
     public static async Task<IssueDto> ToDtoAsync(
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
-        CancellationToken ct) =>
-        (await ToDtosAsync(db, actors, [issue], claims, now, ct, family: true, parked: true))[issue.Id]
+        CancellationToken ct, int offsetMinutes = 0) =>
+        (await ToDtosAsync(db, actors, [issue], claims, now, ct, family: true, parked: true, offsetMinutes: offsetMinutes))[issue.Id]
         with
         {
             Todos = await LinkedTodos.ForAsync(db, issue, ct),
@@ -81,7 +81,8 @@ public static class IssueProjection
     /// </param>
     public static async Task<Dictionary<long, IssueDto>> ToDtosAsync(
         HatchContext db, IActorDirectory actors, IReadOnlyList<EfHatchIssue> issues, IssueClaims claims,
-        DateTimeOffset now, CancellationToken ct, bool family = false, PriorityTree? tree = null, bool parked = false)
+        DateTimeOffset now, CancellationToken ct, bool family = false, PriorityTree? tree = null, bool parked = false,
+        int offsetMinutes = 0)
     {
         if (issues.Count == 0) return [];
 
@@ -126,8 +127,10 @@ public static class IssueProjection
             .ToListAsync(ct);
         var parentKeys = parentRows.ToDictionary(r => r.Id, r => IssueKey.Format(r.ProjectKey, r.Number));
 
+        // Filled only where the family holds human work: what the single read judges its waits by.
+        var unmetRows = family ? new List<UnmetRow>() : null;
         var priorities = family
-            ? await PriorityTree.ForFamilyAsync(db, actors, statuses, issues[0].Id, projects[issues[0].ProjectId].RunnerTags, ct)
+            ? await PriorityTree.ForFamilyAsync(db, actors, statuses, issues[0].Id, projects[issues[0].ProjectId].RunnerTags, ct, unmet: unmetRows)
             : tree ?? await PriorityTree.ForReaderAsync(db, actors, ct);
 
         var childRows = await db.Issues.AsNoTracking()
@@ -287,6 +290,10 @@ public static class IssueProjection
                 projects.ToDictionary(p => p.Key, p => (p.Value.Priority, p.Value.PriorityBy, p.Value.PriorityAt)))
             : [];
 
+        // Only the single read says whether human work is ready, off the family tree and its own edges.
+        var gate = unmetRows is null ? null : DependencyGate.From(unmetRows, statuses, priorities);
+        var today = Dispatch.DayNumber(now, offsetMinutes);
+
         return issues.ToDictionary(issue => issue.Id, issue =>
         {
             var projectKey = issue.Project?.Key ?? projects[issue.ProjectId].Key;
@@ -303,6 +310,12 @@ public static class IssueProjection
             var omittedRunners = priorities.EffectiveOmittedRunners(issue.Id);
             var disclosed = priorities.Disclose(issue.Id);
             var parkedShown = ParkedRead.Shown(parkedOf.GetValueOrDefault(issue.Id), disclosed);
+            var humanWorkState = gate is not null
+                && statuses.FirstOrDefault(s => s.Id == issue.StatusId) is { } standsIn
+                && HumanWorkStates.IsOpen(priorities, issue.Id, standsIn)
+                    ? HumanWorkStates.Shown(HumanWorkStates.Read(
+                        gate, issue.Id, issue.ReadyAt, issue.ReadyAtHasTime, parkedOf.ContainsKey(issue.Id), today, offsetMinutes), disclosed)
+                    : null;
 
             MergeWorkDto? mergeWork = null;
             if (issue.StatusId == mergesId)
@@ -434,7 +447,8 @@ public static class IssueProjection
                 CodingEffort: issue.CodingEffort,
                 CodingPickBy: issue.CodingPickBy,
                 HumanNote: HumanNoteWrites.Of(issue),
-                Parked: parkedShown);
+                Parked: parkedShown,
+                HumanWorkState: humanWorkState);
         });
     }
 

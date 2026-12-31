@@ -74,10 +74,10 @@ public class IssuesController(
     [HttpGet("{key}")]
     [TakesLists]
     [TakesHeldTodos]
-    public async Task<ActionResult<IssueDto>> GetIssue(string key, CancellationToken ct)
+    public async Task<ActionResult<IssueDto>> GetIssue(string key, CancellationToken ct, [FromQuery] int offsetMinutes = 0)
     {
         var issue = await LoadAsync(key, ct);
-        return issue is null ? NotFound() : await ToDtoAsync(issue, ct);
+        return issue is null ? NotFound() : await ToDtoAsync(issue, ct, offsetMinutes);
     }
 
     /// <summary>
@@ -141,7 +141,8 @@ public class IssuesController(
         [FromQuery] string? originInstance = null,
         [FromQuery] string? originKey = null,
         [FromQuery] int limit = DefaultSearchLimit,
-        [FromQuery] int offset = 0)
+        [FromQuery] int offset = 0,
+        [FromQuery] int offsetMinutes = 0)
     {
         if (limit is < 1 or > MaxSearchLimit)
             return BadRequest($"a limit is between 1 and {MaxSearchLimit} - not {limit}");
@@ -236,15 +237,15 @@ public class IssuesController(
         }
 
         // Project key plus number is unique, so the order is total and pages do not overlap.
-        return await CardsAsync(query.OrderBy(i => i.Project!.Key).ThenBy(i => i.Number).Skip(offset).Take(limit), ct);
+        return await CardsAsync(query.OrderBy(i => i.Project!.Key).ThenBy(i => i.Number).Skip(offset).Take(limit), ct, offsetMinutes);
     }
 
     /// <summary>
     /// The cards for a query, in the order the query gives them. What a search answers,
     /// and what a list answers for its todos, so a card reads the same wherever it is drawn.
     /// </summary>
-    internal Task<List<IssueCardDto>> CardsAsync(IQueryable<EfHatchIssue> query, CancellationToken ct)
-        => IssueCardProjection.ForAsync(db, actors, claims, time, query, ct);
+    internal Task<List<IssueCardDto>> CardsAsync(IQueryable<EfHatchIssue> query, CancellationToken ct, int offsetMinutes = 0)
+        => IssueCardProjection.ForAsync(db, actors, claims, time, query, ct, offsetMinutes);
 
     // ---- Creating ----
 
@@ -1942,8 +1943,8 @@ public class IssuesController(
     private Task<string?> KeyOfAsync(long issueId, CancellationToken ct) =>
         IssueProjection.KeyOfAsync(db, issueId, ct);
 
-    private Task<IssueDto> ToDtoAsync(EfHatchIssue issue, CancellationToken ct) =>
-        IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct);
+    private Task<IssueDto> ToDtoAsync(EfHatchIssue issue, CancellationToken ct, int offsetMinutes = 0) =>
+        IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct, offsetMinutes);
 
     /// <summary>
     /// A patch with its dates already read, and with the difference between
