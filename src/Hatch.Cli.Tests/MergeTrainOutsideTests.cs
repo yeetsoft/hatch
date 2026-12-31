@@ -1003,6 +1003,32 @@ public sealed partial class MergeTrainTests
     }
 
     [Fact]
+    public async Task A_work_ticket_mirrors_as_a_work_ticket_and_hangs_under_work_an_epic_or_a_reflection()
+    {
+        var chain = new[] { Chained("HA-2", "Own", "work"), Chained("HA-1", "Whole", "work") };
+        using var rig = Mirror(Enveloped(chain));
+
+        await rig.RunAsync();
+
+        var created = rig.H.Wire.To("POST", Issues).Select(c => c.Read<IssueCreateRequest>()).ToList();
+        Assert.Equal("work", created[0].Type);
+        Assert.Equal(["work", "epic", "reflection"], OutsidePullRequests.LegalParents["work"]);
+        Assert.Contains("work", OutsidePullRequests.LegalParents["story"]);
+        Assert.Contains("work", OutsidePullRequests.LegalParents["task"]);
+        Assert.Contains("work", OutsidePullRequests.LegalParents["bug"]);
+        Assert.Equal("work", OutsidePullRequests.FoldType("work"));
+    }
+
+    [Fact]
+    public void A_refusal_names_a_work_ticket_never_a_work()
+    {
+        var (parent, note) = OutsidePullRequests.ResolveParent("work", [("HA-1", "task")]);
+
+        Assert.Null(parent);
+        Assert.Equal("Hangs under no mirrored ancestor: a work ticket does not hang under a task here.", note);
+    }
+
+    [Fact]
     public async Task A_brainstorm_root_mirrors_as_a_task_and_takes_no_parent_in_the_table()
     {
         var chain = new[] { Chained("HA-2", "Own", "task"), Chained("HA-1", "Ideas", "brainstorm") };

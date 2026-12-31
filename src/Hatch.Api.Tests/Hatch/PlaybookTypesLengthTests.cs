@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
-/// HA-3924: every set of eight of the nine types fits the columns that store a
-/// row's types. All nine is stored empty, so eight is the longest set there is.
+/// HA-3924: every set of nine of the ten types fits the columns that store a
+/// row's types. All ten is stored empty, so nine is the longest set there is.
 ///
 /// <para>Needs a real Postgres and skips without one: the in-memory provider
 /// ignores a column's length. Run <c>make test-api-db</c>.</para>
@@ -15,7 +15,7 @@ public class PlaybookTypesLengthTests
     private static readonly DateTimeOffset T0 = new(2026, 3, 10, 0, 0, 0, TimeSpan.Zero);
 
     [SkippableFact]
-    public async Task EverySetOfEightTypes_IsSaved_OnAPlaybookAWipLimitAndAWorkLogRow()
+    public async Task EverySetOfNineTypes_IsSaved_OnAPlaybookAWipLimitAndAWorkLogRow()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
@@ -31,8 +31,8 @@ public class PlaybookTypesLengthTests
         var sets = EfHatchIssue.BoardTypes
             .Select(left => EfHatchPlaybook.NormalizeTypes(EfHatchIssue.BoardTypes.Where(t => t != left)))
             .ToList();
-        Assert.Equal(9, sets.Distinct().Count());
-        Assert.Equal(64, sets.Max(s => s.Length));
+        Assert.Equal(10, sets.Distinct().Count());
+        Assert.Equal(69, sets.Max(s => s.Length));
 
         foreach (var types in sets)
         {

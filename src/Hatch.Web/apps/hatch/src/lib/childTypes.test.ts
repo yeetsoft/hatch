@@ -11,8 +11,9 @@ describe('childTypes', () => {
     expect(childTypes('brainstorm')).toEqual([]);
     expect(childTypes('screening')).toEqual([]);
     expect(childTypes('shaping')).toEqual([]);
-    expect(childTypes('epic')).toEqual(['epic', 'reflection', 'story', 'task', 'bug']);
-    expect(childTypes('reflection')).toEqual(['epic', 'story', 'task', 'bug']);
+    expect(childTypes('work')).toEqual(['work', 'story', 'task', 'bug']);
+    expect(childTypes('epic')).toEqual(['epic', 'reflection', 'work', 'story', 'task', 'bug']);
+    expect(childTypes('reflection')).toEqual(['epic', 'work', 'story', 'task', 'bug']);
     expect(childTypes('story')).toEqual(['task', 'bug']);
     expect(childTypes('bug')).toEqual(['task']);
   });

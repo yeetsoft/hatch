@@ -80,6 +80,7 @@ public class ChangelogMessagesTests
     [InlineData("brainstorm", "💡")]
     [InlineData("screening", "🔍")]
     [InlineData("shaping", "📐")]
+    [InlineData("work", "🧩")]
     public void EachType_OpensWithItsOwnEmoji(string type, string emoji)
     {
         Assert.Equal(emoji, ChatTypeEmoji.Standard[type]);
