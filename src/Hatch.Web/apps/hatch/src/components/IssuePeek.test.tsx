@@ -373,3 +373,29 @@ describe('IssuePeek human work below', () => {
     expect(html).toContain('href="/issues/AER-1"');
   });
 });
+
+describe('IssuePeek, parked', () => {
+  const parked = { pause: 'own' as const, from: null, since: new Date(Date.now() - 12 * 86_400_000).toISOString(), by: 'Cass Nebula' };
+
+  const stubWindow = () =>
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
+      navigator: {},
+      location: { pathname: '/' },
+    });
+
+  it('says why under the title, and what brings it back', () => {
+    stubWindow();
+    const html = render(noop, { parked });
+
+    expect(html).toContain('hatch-parked-line');
+    expect(html).toContain('Parked 12 days ago by Cass Nebula. Set its priority to bring it back.');
+    expect(html.indexOf('hatch-peek-title')).toBeLessThan(html.indexOf('hatch-parked-line'));
+  });
+
+  it('draws no line for a ticket that is not parked', () => {
+    stubWindow();
+    expect(render(noop, { parked: null })).not.toContain('hatch-parked-line');
+    expect(render()).not.toContain('hatch-parked-line');
+  });
+});

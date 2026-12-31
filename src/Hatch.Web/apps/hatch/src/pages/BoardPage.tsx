@@ -21,7 +21,7 @@ import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
 import { ColumnHead } from '../components/ColumnHead';
 import { FlowArrows } from '../components/FlowArrows';
-import { ParkingLot } from '../components/ParkingLot';
+import { ParkingLot, PhoneParkingLot } from '../components/ParkingLot';
 import { ShowAll } from '../components/ShowAll';
 import { BoardHealthStrip } from '../components/BoardHealthStrip';
 import { BoardHealthToggle } from '../components/BoardHealthToggle';
@@ -222,7 +222,7 @@ function BoardContent() {
     error,
     setError,
     reload,
-  } = useLoaded<FlowBoard>(boardLoader(queueing, fullColumns, parkedRead(stacked, lotOpen, filter)), {
+  } = useLoaded<FlowBoard>(boardLoader(queueing, fullColumns, parkedRead(lotOpen, filter)), {
     everyMs: POLL_MS,
     paused: dragging !== null || moving > 0,
   });
@@ -513,22 +513,20 @@ function BoardContent() {
     () => filterCards(inLot, shown, storiesByEpic, filter.needsPerson ? queueRows : null),
     [inLot, shown, storiesByEpic, filter.needsPerson, queueRows],
   );
-  // The stacked layout draws no lot: its read asks nothing about parked cards.
-  const lot =
-    board && !stacked
-      ? parkingLot({
-          columns,
-          parkedCounts: board.parkedCounts,
-          columnCounts: countsOf(board),
-          loaded: board.parkedCards !== undefined,
-          cards: inLot,
-          matched: lotMatched,
-          all: scoped,
-          columnCards: cards,
-          scopeKeys: scope.keys,
-          filter: shown,
-        })
-      : null;
+  const lot = board
+    ? parkingLot({
+        columns,
+        parkedCounts: board.parkedCounts,
+        columnCounts: countsOf(board),
+        loaded: board.parkedCards !== undefined,
+        cards: inLot,
+        matched: lotMatched,
+        all: scoped,
+        columnCards: cards,
+        scopeKeys: scope.keys,
+        filter: shown,
+      })
+    : null;
   const visibleKeys = useMemo(() => new Set([...visible, ...lotMatched].map((c) => c.key)), [visible, lotMatched]);
   /* A column that shows no card is drawn at half width. Measured over
      `visible` - after the filter, before Column's own waiting fold - so a
@@ -861,8 +859,7 @@ function BoardContent() {
      and leave the filter, the folds and the scroll alone. Above the early
      returns, for hook order; `onTake` is called by the console as the latest
      one, so it may close over this render. */
-  const boundForLot = (card: IssueCard): boolean =>
-    !stacked && !!card.parked && !board?.issues.some((i) => i.key === card.key);
+  const boundForLot = (card: IssueCard): boolean => !!card.parked && !board?.issues.some((i) => i.key === card.key);
   const onTake = (card: IssueCard) => {
     stopLinger();
     // A parked card the columns do not hold is in the lot: it opens, unless the
@@ -890,7 +887,6 @@ function BoardContent() {
   /* A key the console holds no card for may be a parked ticket the lot has not
      been sent: read it, and bring it up here if so. */
   const onTakeKey = (key: string, otherwise: () => void) => {
-    if (stacked) return otherwise();
     void getBoardCards([key]).then(([card]) => (card?.parked ? latestTake.current(card) : otherwise()), otherwise);
   };
   useConsoleMoves(
@@ -962,9 +958,11 @@ function BoardContent() {
     if (card) {
       const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       card.focus({ preventScroll: true });
-      // To the top of a lot cell, not its middle: the lane may still be growing,
-      // and a cell with no height yet has no middle.
-      card.scrollIntoView({ block: lotBound ? 'start' : 'center', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+      // On the full board, to the top of a lot cell and not its middle: the lane
+      // may still be growing, and a cell with no height yet has no middle. The
+      // stacked board's section has no cell, and its top is under the sticky bar.
+      const block = lotBound && !stacked ? 'start' : 'center';
+      card.scrollIntoView({ block, inline: 'nearest', behavior: calm ? 'auto' : 'smooth' });
     }
 
     setPeeking(pending);
@@ -1022,6 +1020,23 @@ function BoardContent() {
         writeStripShown(next);
       }}
     />
+  );
+
+  /* The phone's view switch: inside the Filters section while the board is
+     stacked, and above the columns on the full board, so the way back is in
+     sight with Filters closed. Only one of the two is ever drawn. */
+  const viewToggle = (
+    <button
+      type="button"
+      className="hatch-board-view-toggle"
+      onClick={() => {
+        const next: BoardView = stacked ? 'full' : 'stacked';
+        setView(next);
+        writeBoardView(next);
+      }}
+    >
+      {stacked ? 'Full board' : 'Stacked view'}
+    </button>
   );
 
   /* The queue's dialog is drawn outside the Filters section on a phone: Modal
@@ -1091,17 +1106,7 @@ function BoardContent() {
                 {!stacked && <FlowVizControl named on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
                 <TrainsButton onOpen={() => trains.current?.open()} named />
                 {healthToggle}
-                <button
-                  type="button"
-                  className="hatch-board-view-toggle"
-                  onClick={() => {
-                    const next: BoardView = stacked ? 'full' : 'stacked';
-                    setView(next);
-                    writeBoardView(next);
-                  }}
-                >
-                  {stacked ? 'Full board' : 'Stacked view'}
-                </button>
+                {stacked && viewToggle}
               </div>
             </>
           )
@@ -1121,6 +1126,8 @@ function BoardContent() {
 
       {isPhone && queueControl}
       {isPhone && trainsControl}
+
+      {isPhone && !stacked && viewToggle}
 
       {stripShown && <BoardHealthStrip />}
 
@@ -1166,6 +1173,25 @@ function BoardContent() {
                 onShowAll={() => setFullColumns((prev) => new Set(prev).add(status.id))}
               />
             ))}
+            {lot && (
+              <PhoneParkingLot
+                lot={lot}
+                open={lotOpen}
+                onToggle={() => setLotOpen((was) => !was)}
+                filtering={isFiltering(shown)}
+                found={found}
+                onPeek={peek}
+                projectsByKey={projectsByKey}
+                showProjectMark={showProjectMark}
+                statuses={board.statuses}
+                stories={storiesByEpic}
+                collapsedEpics={collapsedEpics}
+                onToggleEpic={toggleEpic}
+                awaiting={awaiting}
+                trimmedByEpic={trimmedByEpic}
+                onShowAll={(statusId) => setFullColumns((prev) => new Set(prev).add(statusId))}
+              />
+            )}
           </div>
 
           <DragOverlay dropAnimation={null}>

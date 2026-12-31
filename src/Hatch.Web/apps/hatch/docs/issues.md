@@ -400,9 +400,12 @@ On a board card the level reads off the type's tile and the card's left edge.
 Emergency is a flame behind the tile and an amber stripe; expedited is a
 smaller ember and a blue stripe; economy is a faded tile and a grey stripe;
 low is a `↓` in the row beneath and a grey stripe; paused is a `⏸` there and
-a faded card. On a desktop window a paused card is not in its column at all: it
-waits in [the Parking Lot](the-board-and-its-columns#the-parking-lot), at full
-ink. A card at normal in a low project wears the same `↓`, and its hover
+a faded card. A paused card is not in its column at all: it waits in
+[the Parking Lot](the-board-and-its-columns#the-parking-lot), at full ink, where
+its `⏸` carries a few words (`12d`, `with AER-12`, `with its project`). The peek
+and the issue page carry a line under the title saying why it is parked and what
+brings it back. A card at normal in a low project wears the same `↓`, and its
+hover
 text says the project is low; one at normal in a paused project wears the `⏸`
 the same way. Red on a card means a bug and nothing else, so emergency is
 amber, not red. Hovering the tile gives the type, then what its priority and

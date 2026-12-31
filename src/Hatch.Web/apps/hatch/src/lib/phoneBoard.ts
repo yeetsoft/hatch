@@ -4,6 +4,7 @@
 
 import type { Status } from '../types';
 import { boardColumns, isSettled } from './columns';
+import type { Lot, LotCell } from './parkingLot';
 
 /** The order the stacked layout's sections draw in - the board's own column
     order, re-exported so every phone-layout decision (this, startsCollapsed,
@@ -22,9 +23,23 @@ export function startsCollapsed(status: Status): boolean {
   return isSettled(status);
 }
 
+/** The stacked Parking Lot's groups: the lot's cells that have something to
+    show, in board order, each with what `lot.where` counts for its column. The
+    full board draws an empty cell to keep its place under the column; a list
+    down the page has no place to keep. */
+export function lotGroups(lot: Lot): (LotCell & { count: number })[] {
+  return lot.cells
+    .filter((cell) => cell.cards.length > 0 || cell.unloaded > 0)
+    .map((cell) => ({ ...cell, count: lot.where.find((entry) => entry.statusId === cell.status.id)?.count ?? 0 }));
+}
+
 /** Where the view choice is persisted - namespaced, the way the theme's own
     hatch.theme is (packages/ui/src/theme/themeStore.ts). */
-export const BOARD_VIEW_STORAGE_KEY = 'hatch.board.view';
+export const BOARD_VIEW_STORAGE_KEY = 'hatch.board.phone-view';
+
+/** The name the choice was saved under before. It is never read, only removed:
+    a saved full board cannot be told from a stray press, so it is forgotten. */
+const OLD_BOARD_VIEW_STORAGE_KEY = 'hatch.board.view';
 
 export type BoardView = 'stacked' | 'full';
 
@@ -33,6 +48,7 @@ export type BoardView = 'stacked' | 'full';
     locked-down context, and the board still has to render. */
 export function readBoardView(): BoardView {
   try {
+    window.localStorage.removeItem(OLD_BOARD_VIEW_STORAGE_KEY);
     return window.localStorage.getItem(BOARD_VIEW_STORAGE_KEY) === 'full' ? 'full' : 'stacked';
   } catch {
     return 'stacked';

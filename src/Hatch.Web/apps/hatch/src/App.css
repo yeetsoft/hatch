@@ -871,6 +871,67 @@
     color: var(--wip-tint);
   }
 
+  /* ---- The Parking Lot, stacked ----
+
+     One more section after the last column, and not a column: a dashed outline
+     with no column's colour, and the lane's diagonal hatch behind its cards. Its
+     head and card list wear the column's classes, so the rules above make the
+     head stick and keep the list from scrolling inside itself. */
+  .hatch-lot-section {
+    flex: none;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--r);
+  }
+
+  .hatch-lot-section > .hatch-column-head {
+    min-height: 44px;
+    border-radius: var(--r);
+  }
+
+  .hatch-lot-section[open] > .hatch-column-head {
+    border-radius: var(--r) var(--r) 0 0;
+  }
+
+  .hatch-lot-section:not([open]) > .hatch-column-head {
+    border-bottom: none;
+  }
+
+  .hatch-lot-section > .hatch-column-cards {
+    background: repeating-linear-gradient(
+      135deg,
+      transparent 0 9px,
+      color-mix(in srgb, var(--line-strong) 45%, transparent) 9px 10px
+    );
+  }
+
+  .hatch-lot-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+
+  .hatch-lot-group + .hatch-lot-group {
+    margin-top: var(--sp-2);
+  }
+
+  .hatch-lot-group-head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-1) 0;
+    color: var(--muted);
+    font-size: var(--t-micro);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .hatch-lot-group-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   /* The same visual weight .hatch-filter-clear already carries. */
   .hatch-board-view-toggle {
     padding: 0;
@@ -881,6 +942,13 @@
     font-size: var(--t-label);
     cursor: pointer;
     height: var(--facet-h);
+  }
+
+  /* On its own row above the full board: at the right edge, and only as wide
+     as its words rather than stretched across the page. */
+  .hatch-board-page > .hatch-board-view-toggle {
+    align-self: flex-end;
+    flex: none;
   }
 }
 
@@ -1184,13 +1252,18 @@
    class, to outweigh the fades those classes carry elsewhere. */
 .hatch-lot-cell .hatch-card,
 .hatch-lot-cell .hatch-card.paused,
-.hatch-lot-cell .hatch-card.waiting {
+.hatch-lot-cell .hatch-card.waiting,
+.hatch-lot-section .hatch-card,
+.hatch-lot-section .hatch-card.paused,
+.hatch-lot-section .hatch-card.waiting {
   opacity: 1;
 }
 
 /* A card here is pressed, not lifted. */
 .hatch-lot-cell .hatch-card,
-.hatch-lot-cell .hatch-card-face {
+.hatch-lot-cell .hatch-card-face,
+.hatch-lot-section .hatch-card,
+.hatch-lot-section .hatch-card-face {
   cursor: pointer;
 }
 
@@ -15029,6 +15102,32 @@ button.hatch-steer-bar__item[aria-current='true'] {
 .hatch-card-expedited.paused {
   background: var(--line-strong);
   color: var(--muted);
+}
+
+/* Why a card is parked: the pill `.paused` draws, at full ink, since the lane
+   already says paused. Focusable, so focus shows the title as hover does. */
+.hatch-card-parked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-pill);
+  background: var(--line-strong);
+  color: var(--ink);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+/* The same words in a sentence, under the title on the peek and the issue page. */
+.hatch-parked-line {
+  margin: 0;
+  padding: var(--sp-1-5) var(--sp-2-5);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-in);
+  color: var(--muted);
+  font-size: var(--t-label);
+  line-height: var(--lh-tight);
 }
 
 /* The pill, on the issue page and in the summary: pixel for pixel what
