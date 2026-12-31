@@ -1041,7 +1041,7 @@ a verdict was recorded against it, or it is the board's last column.
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/wip` | key | The section: flagged columns, and the two slices (`story,bug` then `epic`) with their limits, a multiple of runners resolved to a number. A `work` ticket counts in `epic` where it has children and in `story,bug` where it has none |
+| GET | `/wip` | key | The section: flagged columns, and the two slices (`story,bug` then `epic`) with their limits, a multiple of runners resolved to a number. A `work` ticket counts in `epic` where it has children and in `story,bug` where it has none. Sentences word the `story,bug` slice "stories, bugs, and work tickets" and the `epic` slice "epics and work tickets with children" |
 | PUT | `/wip` | **person** | Sets the limit, the epic limit, and/or the whole section's columns |
 | PATCH | `/issues/{key}/wip` | **person** | Sets an epic's, reflection's, ambition's or work ticket's (with children) own limit on how many of its children run at once |
 

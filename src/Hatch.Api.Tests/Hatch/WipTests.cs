@@ -442,21 +442,21 @@ public class WipTests
     public void TwoTypes_ReadAsBothJoinedWithAnd()
     {
         Assert.Equal(
-            "the WIP section is full - 2 of 2 stories and bugs are in it",
+            "the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it",
             Wip.Sentence(2, 2, ["story", "bug"]));
     }
 
     [Fact]
     public void OneType_ReadsAsJustThatOnePluralised()
     {
-        Assert.Equal("the WIP section is full - 5 of 5 stories are in it", Wip.Sentence(5, 5, ["story"]));
+        Assert.Equal("the WIP section is full - 5 of 5 stories and work tickets are in it", Wip.Sentence(5, 5, ["story"]));
     }
 
     [Fact]
     public void ThreeTypes_ReadWithAnOxfordComma()
     {
         Assert.Equal(
-            "the WIP section is full - 1 of 1 stories, bugs, and tasks are in it",
+            "the WIP section is full - 1 of 1 stories, bugs, tasks, and work tickets are in it",
             Wip.Sentence(1, 1, ["story", "bug", "task"]));
     }
 
@@ -671,7 +671,7 @@ public class WipTests
     public void EpicSentence_ALoadOfOneReadsIs()
     {
         Assert.Equal(
-            "AER-1 is at its limit - 1 of 1 of its stories and bugs is in the WIP section",
+            "AER-1 is at its limit - 1 of 1 of its stories, bugs, and work tickets is in the WIP section",
             Wip.EpicSentence("AER-1", 1, 1, ["story", "bug"]));
     }
 
@@ -679,7 +679,7 @@ public class WipTests
     public void EpicSentence_ALoadOfTwoReadsAre()
     {
         Assert.Equal(
-            "AER-1 is at its limit - 2 of 2 of its stories and bugs are in the WIP section",
+            "AER-1 is at its limit - 2 of 2 of its stories, bugs, and work tickets are in the WIP section",
             Wip.EpicSentence("AER-1", 2, 2, ["story", "bug"]));
     }
 
@@ -1718,13 +1718,13 @@ public class WipTests
     public void TheSentence_NamesTheMultipleAndTheRunnersItWasResolvedFrom()
     {
         Assert.Equal(
-            "the WIP section is full - 30 of 30 stories and bugs are in it (3 × 10 runners)",
+            "the WIP section is full - 30 of 30 stories, bugs, and work tickets are in it (3 × 10 runners)",
             Wip.Sentence(30, 30, ["story", "bug"], 3, 10));
         Assert.Equal(
-            "the WIP section is full - 3 of 3 stories and bugs are in it (3 × 1 runner)",
+            "the WIP section is full - 3 of 3 stories, bugs, and work tickets are in it (3 × 1 runner)",
             Wip.Sentence(3, 3, ["story", "bug"], 3, 1));
         Assert.Equal(
-            "the WIP section is full - 2 of 2 stories and bugs are in it",
+            "the WIP section is full - 2 of 2 stories, bugs, and work tickets are in it",
             Wip.Sentence(2, 2, ["story", "bug"]));
     }
 
@@ -1738,7 +1738,7 @@ public class WipTests
         var from = statuses.Single(s => s.Id == h.ToDo);
         var to = statuses.Single(s => s.Id == h.InProgress);
         var entity = await h.EntityAsync(waiting);
-        const string sentence = "the WIP section is full - 30 of 30 stories and bugs are in it (3 × 10 runners)";
+        const string sentence = "the WIP section is full - 30 of 30 stories, bugs, and work tickets are in it (3 × 10 runners)";
 
         var verdict = await h.Gate().AdmitAsync(entity, to.Id, "story", null, false, default);
         var fold = Dispatch.WipFold(await h.LoadAsync(Runners(10)), entity, from, to, new Dictionary<long, EpicLimit>());

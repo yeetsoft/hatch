@@ -125,13 +125,13 @@ export function StatusesPage() {
             <LimitField
               slice={section.slices[0]}
               label="WIP limit"
-              hint="Stories and bugs across the WIP columns: a number, or 3x for 3 per live runner; blank means no limit."
+              hint="Stories, bugs, and work tickets across the WIP columns: a number, or 3x for 3 per live runner; blank means no limit."
               onSetLimit={(limit) => void act(() => putWip({ limit }))}
             />
             <LimitField
               slice={section.slices[1]}
               label="Epic limit"
-              hint="Epics across the WIP columns: a number, or 3x for 3 per live runner; blank means no limit."
+              hint="Epics and work tickets with children across the WIP columns: a number, or 3x for 3 per live runner; blank means no limit."
               onSetLimit={(epicLimit) => void act(() => putWip({ epicLimit }))}
             />
           </div>

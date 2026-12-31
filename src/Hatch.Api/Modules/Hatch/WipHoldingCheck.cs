@@ -153,12 +153,12 @@ public sealed class WipHoldingCheck(HatchContext db, ReadyWork work, IOptions<Ha
         {
             var load = wip!.LoadUnder(epic.Id);
             sentence = $"{idle.Count} runners idle for {minutes} minutes while {epic.Key}'s own limit is full ({load} of {epic.Limit})";
-            limit = $"{epic.Key}'s own limit: {load} of {epic.Limit} of its stories and bugs";
+            limit = $"{epic.Key}'s own limit: {load} of {epic.Limit} of its {TypeWords.Slice(EfHatchPlaybook.SplitTypes(EfHatchWipLimit.StoriesAndBugs))}";
         }
         else
         {
             var slice = group.Slice!;
-            var types = TypeWords.Plural(slice.Types);
+            var types = TypeWords.Slice(slice.Types);
             sentence = $"{idle.Count} runners idle for {minutes} minutes while the WIP section's {types} slice is full ({slice.Load} of {slice.Limit})";
             limit = $"{slice.Load} of {slice.Limit} {types}";
         }
