@@ -4,7 +4,9 @@ name: Build and publish containers
 # on that run having succeeded - so nothing is ever pushed from a red build.
 # workflow_run rather than a polling step in this workflow: GitHub invokes us
 # exactly once, already knowing the conclusion, so there is no wait loop to
-# maintain here.
+# maintain here. A trunk run dropped for a newer one (ci.yml's concurrency
+# block) ends `cancelled`, so it publishes nothing, and the newest green run is
+# the one published.
 on:
   workflow_run:
     workflows: ["Build and test"]

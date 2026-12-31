@@ -150,6 +150,10 @@ flowchart TD
   InReview -.->|board, close hop| Done
 ```
 
+A [split](issues#splitting-an-epic) epic closes by these same rules. What moved
+out is no longer its child, so only what stayed has to be done, and the session
+that closes it out is told what left, so it does not count it as missing.
+
 ### The changelog task
 
 Closing a top-level issue can make the board file one more ticket. A screening and a shaping are left out: closing one files nothing, and the changelog never lists it. When the

@@ -6836,6 +6836,11 @@ public record DreamRemandResultDto(
 /// its brief as the project's ladder reads when the answer is built. Null on a
 /// hop, on an issue no climb filed, and on an older board's answer.
 /// </param>
+/// <param name="SplitOff">
+/// The work that left this ticket in a split, one entry a split, oldest first. A
+/// session is told it is not missing. Null where none did, or all of it has moved
+/// back, on a hop, and on an older board's answer; never an empty list.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -6884,7 +6889,8 @@ public record WorkDto(
     IReadOnlyList<WorkServedCapabilityDto>? Serving = null,
     WorkChatOriginDto? ChatOrigin = null,
     bool? KeysPickModels = null,
-    WorkClimbLevelDto? Climb = null);
+    WorkClimbLevelDto? Climb = null,
+    IReadOnlyList<WorkSplitOffDto>? SplitOff = null);
 
 /// <summary>
 /// One capability an epic serves, for the session that verifies the epic: asked
@@ -6961,6 +6967,23 @@ public record WorkShapingDto(IReadOnlyList<WorkDreamDto> Dreams);
 /// <param name="Provider">The chat service, as the workspace names it.</param>
 /// <param name="ChannelName">The channel's name when the ticket was filed, or null where it could not be named.</param>
 public record WorkChatOriginDto(string Provider, string? ChannelName);
+
+/// <summary>
+/// The work one split took off the dispatched ticket. See <see cref="WorkDto.SplitOff"/>.
+/// </summary>
+/// <param name="On">When the split was made.</param>
+/// <param name="Question">What the work that left waits for.</param>
+/// <param name="NewKey">The epic it now sits under.</param>
+/// <param name="Moved">The tickets that left, less any that are children of this ticket again.</param>
+/// <param name="Shared">Those of <paramref name="Moved"/> that had begun on this ticket's branch.</param>
+/// <param name="Hidden">How many more left that the caller cannot see.</param>
+public record WorkSplitOffDto(
+    DateTimeOffset On,
+    string Question,
+    string NewKey,
+    IReadOnlyList<string> Moved,
+    IReadOnlyList<string> Shared,
+    int Hidden = 0);
 
 /// <summary>
 /// The area and level a climb filed the dispatched issue for, with what the level

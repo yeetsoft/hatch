@@ -1,5 +1,4 @@
 ActivityReportPageTests.cs 3
-AmbitionHeaderPageTests.cs 2
 AmbitionReportDownloadTests.cs 2
 AmbitionReportPageTests.cs 3
 AssistantPanelFocusTests.cs 3
@@ -50,7 +49,9 @@ ConsoleSlashInEditorTests.cs 1
 ContributionsRunnersWorkTests.cs 1
 DeferredQuestionPageTests.cs 2
 DescriptionDropTests.cs 2
-HolidayLooksTests.cs 5
+HolidayControlTests.cs 1
+HolidayLooksTests.cs 3
+HolidayOtherPictureTests.cs 1
 HolidaysPageTests.cs 14
 IssueLeftWholePageTests.cs 6
 IssueOlderEventsPageTests.cs 4
@@ -67,7 +68,6 @@ NewIssueOneDialogTests.cs 2
 NewIssueScreeningTests.cs 1
 NewIssueShapingTests.cs 1
 NewIssueShortcutTests.cs 3
-NewIssueSideBySideTests.cs 21
 NewIssueTitleLevelPageTests.cs 6
 NewIssueWorkTests.cs 2
 NoCodeFieldTests.cs 3

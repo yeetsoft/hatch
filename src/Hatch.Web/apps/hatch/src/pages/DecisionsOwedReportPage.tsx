@@ -12,7 +12,7 @@ import { useLoaded } from '../lib/useLoaded';
 import { hasMultipleProjects } from '../lib/useProjects';
 import { useReportWindow } from '../lib/useReportWindow';
 import { useScope } from '../lib/useScope';
-import type { DecisionActor, DecisionsOwed, DecisionsOwedRow, Project } from '../types';
+import type { DecisionActor, DecisionReasonCount, DecisionsOwed, DecisionsOwedRow, Project, QuestionReason } from '../types';
 
 /** The reads this page is made of, arriving together so the table is never
     drawn with its project marks still to come. */
@@ -145,6 +145,37 @@ function WindowRow({ row, project }: { row: DecisionsOwedRow; project: Project |
   );
 }
 
+/** The five reasons, in the order the API sends them, as the column heads say them. */
+const REASON_HEADS: { reason: QuestionReason; head: string }[] = [
+  { reason: 'user-sees', head: 'A user sees it' },
+  { reason: 'money', head: 'Costs money' },
+  { reason: 'privacy-law', head: 'Privacy or law' },
+  { reason: 'hard-to-undo', head: 'Hard to undo' },
+  { reason: 'person-only', head: 'Only a person' },
+];
+
+/** What was asked for `reason`; `null` is the questions that gave none. A reason
+    the read does not list counts as none, never as a blank. */
+function reasonCount(reasons: DecisionReasonCount[], reason: QuestionReason | null): number {
+  return reasons.find((r) => r.reason === reason)?.count ?? 0;
+}
+
+function ReasonRow({ row, project }: { row: DecisionsOwedRow; project: Project | undefined }) {
+  const reasons = row.window.reasons;
+
+  return (
+    <tr>
+      <ProjectCell row={row} project={project} />
+      {REASON_HEADS.map(({ reason }) => (
+        <td key={reason} className="hatch-decisions-cell">
+          {reasonCount(reasons, reason)}
+        </td>
+      ))}
+      <td className="hatch-decisions-cell">{reasonCount(reasons, null)}</td>
+    </tr>
+  );
+}
+
 function ActorRows({ what, actors }: { what: string; actors: DecisionActor[] }) {
   if (actors.length === 0) {
     return (
@@ -252,6 +283,33 @@ export function DecisionsBody({ answer, projects, now }: BodyProps) {
       <p className="text-muted">
         Settled: the board let the question go ahead on its recommendation after it waited too long. Overturned: how many of those
         a person then overturned.
+      </p>
+
+      <h2 className="hatch-decisions-heading">Why they were asked</h2>
+
+      <Table scroll>
+        <thead>
+          <tr>
+            <th scope="col">Project</th>
+            {REASON_HEADS.map(({ reason, head }) => (
+              <th key={reason} scope="col">
+                {head}
+              </th>
+            ))}
+            <th scope="col">No reason given</th>
+          </tr>
+        </thead>
+        <tbody>
+          {answer.projects.map((r) => (
+            <ReasonRow key={r.projectId} row={r} project={projects.find((p) => p.id === r.projectId)} />
+          ))}
+          <ReasonRow row={answer.board} project={undefined} />
+        </tbody>
+      </Table>
+
+      <p className="text-muted">
+        A reason is why the question needed a person: a user sees the result, it costs money, it touches privacy or the law, it is hard
+        to undo, or only a person can do it. The columns add up to Asked above.
       </p>
 
       <h2 className="hatch-decisions-heading">Who answered and approved</h2>

@@ -109,6 +109,11 @@ public class AmbitionHeaderPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-header .hatch-stage-pill");
             await deadline.BoundAsync("waiting for the page's reads to settle", () => harness.Page!.WaitForLoadStateAsync(LoadState.NetworkIdle));
 
+            // The pass count is a read of its own and may land after the page is idle, so it is waited for by what it draws.
+            await harness.WaitForFunctionAsync(deadline, "waiting for the pass count", """
+                () => (document.querySelector('.hatch-ambition-header-facts')?.textContent ?? '').includes('1 pass so far')
+                """);
+
             var measured = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the header", MeasureScript);
             output.WriteLine($"{profileName} /issues/{ambition}: {measured}");
             await ScrollToHeaderAsync(harness, deadline);
@@ -160,9 +165,12 @@ public class AmbitionHeaderPageTests(ITestOutputHelper output)
 
             // An epic's page draws no crumb and no header, and keeps "Stories at once".
             await harness.GoToAsync(deadline, $"issues/{epic}");
-            await harness.WaitForVisibleAsync(deadline, ".hatch-issue-page");
-            Assert.False(await harness.IsVisibleAsync(deadline, ".hatch-ambition-crumb"), "an epic's page draws a crumb");
-            Assert.False(await harness.IsVisibleAsync(deadline, ".hatch-ambition-header"), "an epic's page draws a header card");
+            // A navigation can leave the old page's .hatch-issue-page up, so the epic's own title is what says its page has drawn.
+            await harness.WaitForFunctionAsync(deadline, "waiting for the epic's page", """
+                () => (document.querySelector('.hatch-issue-page')?.textContent ?? '').includes('A partner order form')
+                """);
+            await deadline.BoundAsync("an epic's page draws a crumb", () => Assertions.Expect(harness.Page!.Locator(".hatch-ambition-crumb")).ToBeHiddenAsync());
+            await deadline.BoundAsync("an epic's page draws a header card", () => Assertions.Expect(harness.Page!.Locator(".hatch-ambition-header")).ToBeHiddenAsync());
 
             harness.AssertNoPageErrors();
         }

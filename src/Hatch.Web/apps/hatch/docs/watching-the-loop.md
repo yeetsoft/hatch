@@ -588,10 +588,16 @@ ahead in the window because they
 **Overturned** counts how many of those a person has since overturned. An
 overturn made after the window ends still counts, so an old window's figure can
 rise. A settled question whose level a person then changed no longer counts as
-settled. A wait with no answer behind it reads "none", never 0. A second table names who
-answered and who approved, each marked as a person, a key, the board or
-unknown, with a count; it reads for the chosen projects together. The tables
-scroll sideways where the screen is narrow.
+settled. A wait with no answer behind it reads "none", never 0.
+
+A second table, **Why they were asked**, counts the questions asked in the
+window by the reason each gave for needing a person, in the same rows. It has
+five columns for the reasons - **A user sees it**, **Costs money**, **Privacy
+or law**, **Hard to undo** and **Only a person** - and a sixth, **No reason
+given**, for the questions that named none. The six add up to **Asked** in the
+table above. A third table names who answered and who approved, each marked as
+a person, a key, the board or unknown, with a count; it reads for the chosen
+projects together. The tables scroll sideways where the screen is narrow.
 
 **WIP** is house-wide: unlike the reports above, it carries no **Projects**
 control at all, and it ignores a scoped tab's own narrowing too - it always
