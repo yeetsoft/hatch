@@ -90,6 +90,7 @@ public class TodoKeyRefusalTests
         "IssueRunnerOmissionsController.PutOmittedRunner",
         "IssueRunnerTagsController.PutIssueRunnerTags",
         "IssueServesController.PutServes",
+        "IssueSplitWriteController.PostSplit",
         "IssueStopgapController.PutIssueStopgap",
         "IssueWaitingPullRequestController.PutWaitingPullRequest",
         "IssueWorkLogController.PostEntry",
