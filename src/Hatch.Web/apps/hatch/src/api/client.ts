@@ -759,11 +759,13 @@ export const setAssignee = (key: string, request: AssigneeRequest) =>
 
     The level is sent by name rather than as a step, so two browsers looking
     at the same card cannot move it in conflicting directions and leave the
-    answer depending on which request landed second. */
-export const setPriority = (key: string, priority: PriorityOwn) =>
+    answer depending on which request landed second. `from`, where given, is
+    the level the caller believes the issue holds: the server refuses with a 409
+    and changes nothing where it holds another. */
+export const setPriority = (key: string, priority: PriorityOwn, from?: PriorityOwn) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/priority`, {
     method: 'PUT',
-    ...asJson({ priority }),
+    ...asJson({ priority, from }),
   });
 
 /** A story's own say over whether its tasks share its branch and one pull

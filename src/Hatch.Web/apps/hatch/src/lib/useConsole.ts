@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 import type { CloseOffer } from './closeSubtree';
 import type { FilterHandle } from './consoleCommands';
+import type { PriorityOwn } from './priority';
 import type { Issue, IssueCard, Project, Status } from '../types';
 
 /**
@@ -182,6 +183,10 @@ export interface ConsoleMoves {
       under it - null for nothing - in place of the page's own dialog. A refusal
       rejects with the server's error. */
   send: (key: string, statusId: number, onOffer: (offer: CloseOffer | null) => void) => Promise<MoveResult>;
+  /** Sets `key`'s own priority through the page, which repaints and reloads
+      itself. Absent, the console writes it and then calls `reload`. A refusal
+      rejects with the server's error. */
+  setPriority?: (key: string, next: PriorityOwn) => Promise<unknown>;
   /** Catches the page up after a cascade. */
   reload: () => Promise<void>;
   /** Told which keys a cascade moved. */
@@ -215,6 +220,7 @@ export function useConsoleMoves(moves: ConsoleMoves | null): void {
   const card = moves?.card;
   const statuses = moves?.statuses;
   const offered = moves !== null;
+  const setsPriority = !!moves?.setPriority;
 
   useEffect(() => {
     if (!offered || pageKey === undefined || peekedKey === undefined || !projectsByKey) {
@@ -228,10 +234,13 @@ export function useConsoleMoves(moves: ConsoleMoves | null): void {
       statuses,
       projectsByKey,
       send: (key, statusId, onOffer) => latest.current?.send(key, statusId, onOffer) ?? Promise.resolve('moved'),
+      setPriority: setsPriority
+        ? (key, next) => latest.current?.setPriority?.(key, next) ?? Promise.resolve()
+        : undefined,
       reload: () => latest.current?.reload() ?? Promise.resolve(),
       onClosed: (offer, changed) => latest.current?.onClosed?.(offer, changed),
     });
-  }, [setMoves, offered, pageKey, peekedKey, card, statuses, projectsByKey]);
+  }, [setMoves, offered, setsPriority, pageKey, peekedKey, card, statuses, projectsByKey]);
 
   useEffect(() => () => setMoves(null), [setMoves]);
 }

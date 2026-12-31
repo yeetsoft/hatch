@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { CascadeEntry, MoveRaise, RemandedConfirmation } from './confirmations';
+import type { CascadeEntry, MoveRaise, ParkRaise, RemandedConfirmation } from './confirmations';
 import type { Issue } from '../types';
 
 /**
@@ -21,6 +21,9 @@ export interface IssueConfirmations {
   /** Say that a card was just dropped into another column, with the request
       that would put it back. Raised once the server has accepted the move. */
   moved: (move: MoveRaise) => void;
+  /** Say that a card was just parked, with the level that would bring it back.
+      Raised once the server has accepted the change. */
+  parked: (park: ParkRaise) => void;
   /** Say that a card was just remanded to a dream, with the sentence and the
       link. There is no undo to hand back: a remand has none. */
   remanded: (remand: Pick<RemandedConfirmation, 'issueKey' | 'title' | 'note' | 'dreamHref'>) => void;
@@ -30,11 +33,11 @@ export interface IssueConfirmations {
   /** Press Undo on one chicklet. The provider sends the request, so it works
       from whatever page the chicklet is showing on. */
   undo: (id: number) => void;
-  /** Press Undo on the newest move that can still be taken back. True when
+  /** Press Undo on the newest move or parking that can still be taken back. True when
       there was one, so a keyboard handler knows whether it acted and should
       keep the browser's own handling of the key from also running. */
   undoNewest: () => boolean;
-  /** Told after an undo has moved a card, so a screen drawing the board can
+  /** Told after an undo has changed a card, so a screen drawing the board can
       catch up. Returns the way to stop listening. */
   onUndone: (listener: () => void) => () => void;
 }

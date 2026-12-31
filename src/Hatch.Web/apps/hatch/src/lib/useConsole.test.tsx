@@ -33,8 +33,8 @@ vi.mock('react', () => ({
 
 import type { Issue, IssueCard, Status } from '../types';
 import { DEFAULT_FILTER } from './filter';
-import { useConsoleHost, useIssueInView } from './useConsole';
-import type { ConsoleHost } from './useConsole';
+import { useConsoleHost, useConsoleMoves, useIssueInView } from './useConsole';
+import type { ConsoleHost, ConsoleMoves, HeldMoves } from './useConsole';
 
 /** One render of the page, named as a component is so the hook may be called in it: the hook runs, then the effects it queued. */
 function Page(host: ConsoleHost | null) {
@@ -156,5 +156,53 @@ describe('useIssueInView', () => {
   it('is null where nothing is in view', () => {
     rt.context = null;
     expect(useIssueInView()).toBeNull();
+  });
+});
+
+describe('useConsoleMoves', () => {
+  const setMoves = vi.fn();
+  const projectsByKey = new Map();
+
+  const Moves = (moves: ConsoleMoves) => {
+    rt.at = 0;
+    rt.queued = [];
+    useConsoleMoves(moves);
+    rt.queued.forEach((run) => run());
+  };
+  const page = (over: Partial<ConsoleMoves> = {}): ConsoleMoves => ({
+    pageKey: null,
+    peekedKey: null,
+    projectsByKey,
+    send: vi.fn(),
+    reload: vi.fn(),
+    ...over,
+  });
+  const held = () => setMoves.mock.calls.at(-1)![0] as HeldMoves;
+
+  beforeEach(() => {
+    rt.slots = [];
+    setMoves.mockClear();
+    rt.context = { setHost: vi.fn(), setMoves, newIssue: vi.fn() };
+  });
+
+  it("offers the page's own priority path, and calls the latest of it", async () => {
+    const first = vi.fn().mockResolvedValue(undefined);
+    const second = vi.fn().mockResolvedValue(undefined);
+    Moves(page({ setPriority: first }));
+    const offered = held();
+    setMoves.mockClear();
+
+    Moves(page({ setPriority: second }));
+    await offered.setPriority!('HA-1', 'paused');
+
+    expect(setMoves).not.toHaveBeenCalled();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledWith('HA-1', 'paused');
+  });
+
+  it('offers none where the page gives none', () => {
+    Moves(page());
+
+    expect(held().setPriority).toBeUndefined();
   });
 });

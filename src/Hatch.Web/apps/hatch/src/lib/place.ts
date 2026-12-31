@@ -216,6 +216,19 @@ function reorder(
   return out;
 }
 
+/**
+ * The list with `card` in its column where its rank and tier put it, for a card
+ * that was not in the list, or is coming back to it: the first card of greater
+ * rank is the one it goes above.
+ */
+export function putBack(issues: IssueCard[], card: IssueCard): IssueCard[] {
+  const above = issues
+    .filter((i) => i.statusId === card.statusId && i.key !== card.key && i.rank > card.rank)
+    .sort((a, b) => a.rank - b.rank)[0];
+
+  return reorder(issues, card, card.statusId, null, above?.key ?? null);
+}
+
 /** Whether a failing trunk names this card as its fix. */
 const hasFix = (i: IssueCard): boolean => (i.trunkFix?.length ?? 0) > 0;
 

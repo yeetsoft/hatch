@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_FILTER } from './filter';
 import {
+  applyLevel,
   applyMove,
   everyCard,
   lotCards,
@@ -216,5 +217,148 @@ describe('parkingLot', () => {
     // Nor does another project's, with one picked.
     const picked = lot({ columnCards: [card('OTH-1', 1, { projectKey: 'OTH' })], filter: { ...DEFAULT_FILTER, project: 'AER' } })!;
     expect(picked.everything).toBe(true);
+  });
+});
+
+describe('applyLevel', () => {
+  const statuses = [...COLUMNS, status(4, 'Deferred', { isDeferred: true })];
+  const NOW = '2026-02-03T04:05:06Z';
+  const at = (key: string, rank: number, over: Partial<IssueCard> = {}): IssueCard =>
+    card(key, 1, { rank, priority: 'normal', priorityOwn: 'inherit', priorityFrom: null, expedited: false, ...over });
+  const paused = (key: string, rank: number, over: Partial<IssueCard> = {}): IssueCard =>
+    at(key, rank, {
+      priority: 'paused',
+      priorityOwn: 'paused',
+      parked: { pause: 'own', from: null, since: '2026-01-01T00:00:00Z', by: null },
+      ...over,
+    });
+  const keys = (list: IssueCard[] | undefined) => list?.map((c) => c.key);
+
+  const open = {
+    statuses,
+    issues: [at('AER-1', 1), at('AER-2', 2), at('AER-3', 3)],
+    parkedCards: [paused('AER-9', 9)],
+    parkedCounts: [count(1, 1)],
+    columnCounts: [count(1, 3)],
+  };
+  const level = (
+    board: Parameters<typeof applyLevel>[0],
+    key: string,
+    next: Parameters<typeof applyLevel>[2],
+    extra: IssueCard[] = [],
+  ) => {
+    const all = [...board.issues, ...(board.parkedCards ?? []), ...extra];
+    return applyLevel(board, all.find((c) => c.key === key)!, next, all, NOW);
+  };
+
+  it('moves a paused card into the lot and both counts with it', () => {
+    const paint = level(open, 'AER-2', 'paused')!;
+
+    expect(keys(paint.issues)).toEqual(['AER-1', 'AER-3']);
+    expect(keys(paint.parkedCards)).toEqual(['AER-2', 'AER-9']);
+    expect(paint.parkedCounts).toEqual([count(1, 2)]);
+    expect(paint.columnCounts).toEqual([count(1, 2)]);
+    expect(paint.card).toMatchObject({
+      priority: 'paused',
+      priorityOwn: 'paused',
+      expedited: false,
+      parked: { pause: 'own', from: null, since: NOW, by: null },
+    });
+  });
+
+  it('counts a parking with the lot closed, and in a column it had no parked card in', () => {
+    const paint = level({ ...open, parkedCards: undefined, parkedCounts: [] }, 'AER-2', 'paused')!;
+
+    expect(paint.parkedCards).toBeUndefined();
+    expect(paint.parkedCounts).toEqual([count(1, 1)]);
+  });
+
+  it('gives a column with no count of its cards none', () => {
+    expect(level({ ...open, columnCounts: [count(2, 4)] }, 'AER-2', 'paused')!.columnCounts).toEqual([count(2, 4)]);
+    expect(level({ ...open, columnCounts: undefined }, 'AER-2', 'paused')!.columnCounts).toBeUndefined();
+  });
+
+  it('brings a parked card back to its column at its rank', () => {
+    const board = { ...open, issues: [at('AER-1', 1), at('AER-3', 30)] };
+    const paint = level(board, 'AER-9', 'normal')!;
+
+    expect(keys(paint.issues)).toEqual(['AER-1', 'AER-9', 'AER-3']);
+    expect(paint.parkedCards).toEqual([]);
+    expect(paint.parkedCounts).toEqual([]);
+    expect(paint.columnCounts).toEqual([count(1, 4)]);
+    expect(paint.card.parked).toBeNull();
+  });
+
+  it('brings back a card the page read by key alone', () => {
+    const board = { ...open, parkedCards: undefined };
+    const paint = level(board, 'AER-9', 'low', [paused('AER-9', 9)])!;
+
+    expect(keys(paint.issues)).toEqual(['AER-1', 'AER-2', 'AER-3', 'AER-9']);
+    expect(paint.parkedCounts).toEqual([]);
+  });
+
+  it('paints nothing where the read asked nothing about parked cards', () => {
+    expect(level({ ...open, parkedCounts: undefined }, 'AER-2', 'paused')).toBeNull();
+  });
+
+  it('paints nothing where the card stays parked, or stays out of the lot', () => {
+    expect(level(open, 'AER-9', 'paused')).toBeNull();
+    expect(level(open, 'AER-2', 'expedited')).toBeNull();
+  });
+
+  it('parks nothing in a done or a deferred column', () => {
+    for (const statusId of [3, 4]) {
+      const board = { ...open, issues: [at('AER-1', 1, { statusId })] };
+      expect(level(board, 'AER-1', 'paused')).toBeNull();
+    }
+  });
+
+  it('keeps a card of a paused project parked whatever its own level', () => {
+    const board = { ...open, parkedCards: [paused('AER-9', 9, { projectPriority: 'paused' })] };
+
+    expect(level(board, 'AER-9', 'normal')).toBeNull();
+  });
+
+  it('parks a card whose inherit reaches a paused parent, and names the parent', () => {
+    const board = { ...open, issues: [at('AER-2', 2, { parentKey: 'AER-9', priorityOwn: 'low', priority: 'low' })] };
+    const paint = level(board, 'AER-2', 'inherit')!;
+
+    expect(paint.card).toMatchObject({
+      priorityOwn: 'inherit',
+      priority: 'paused',
+      priorityFrom: 'AER-9',
+      parked: { pause: 'ancestor', from: 'AER-9', since: NOW, by: null },
+    });
+  });
+
+  it('unparks on inherit with no parent, or a parent that is not paused', () => {
+    expect(level(open, 'AER-9', 'inherit')!.card).toMatchObject({ priority: 'normal', parked: null });
+
+    const board = { ...open, parkedCards: [paused('AER-9', 9, { parentKey: 'AER-1' })] };
+    expect(level(board, 'AER-9', 'inherit')!.card.parked).toBeNull();
+  });
+
+  it('says nothing of an inherit under a parent the page does not hold', () => {
+    const board = { ...open, parkedCards: [paused('AER-9', 9, { parentKey: 'AER-404' })] };
+
+    expect(level(board, 'AER-9', 'inherit')).toBeNull();
+  });
+
+  it("takes an epic's dots with it and counts the epic alone", () => {
+    const dot = at('AER-3', 3, { type: 'story', parentKey: 'AER-1' });
+    const board = { ...open, issues: [at('AER-1', 1, { type: 'epic' }), dot] };
+    const paint = applyLevel(board, board.issues[0], 'paused', board.issues, NOW, [dot])!;
+
+    expect(paint.issues).toEqual([]);
+    expect(keys(paint.parkedCards)).toContain('AER-3');
+    expect(paint.parkedCounts).toEqual([count(1, 2)]);
+  });
+
+  it('leaves a dot held past the horizon where it is', () => {
+    const past = at('AER-4', 4, { type: 'story', parentKey: 'AER-1' });
+    const board = { ...open, issues: [at('AER-1', 1, { type: 'epic' })] };
+    const paint = applyLevel(board, board.issues[0], 'paused', board.issues, NOW, [past])!;
+
+    expect(keys(paint.parkedCards)).not.toContain('AER-4');
   });
 });

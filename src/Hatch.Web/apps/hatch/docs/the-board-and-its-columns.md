@@ -297,6 +297,17 @@ lot is read and opened like any other, but it cannot be dragged, and nothing can
 be dropped there. Its status can still be set from its peek or its page. A story
 that its epic draws as a dot goes where the epic goes.
 
+Set a ticket to **Paused** from its peek or [the console](#the-console) on the
+board and its card leaves its column at once. A chicklet in the corner reads
+**AER-12 parked**, with **Undo**. **Undo**, or **⌘Z** (**Ctrl+Z**) on the board,
+puts back the level the ticket had of its own, **Inherit** included, and the
+card returns to its place. It takes back parkings and moves newest first. If
+the ticket's priority has been set again since, **Undo** changes nothing and the
+chicklet says so. Setting another level on a parked ticket brings its card back
+at once. Parking an epic or story takes what follows it out of the columns with
+the board's next read. A ticket in a done or deferred column, or already parked,
+raises no chicklet.
+
 Nothing in the lot is worked, counted or timed. No runner picks up a parked
 ticket, the column counts leave it out, its card wears no
 [age](#cards-show-their-age), the flow view draws no band or arrow for it, and
@@ -310,7 +321,7 @@ trains, opens the lot and rings the card. Moving a parent to a done or deferred
 column lists its parked children with the rest, whether the lot is open or not.
 
 A phone's stacked board has no Parking Lot: a parked card stays in its column,
-faded, with a `⏸`.
+faded, with a `⏸`. Parking one there raises the same chicklet and **Undo**.
 
 ## Narrowing the board
 

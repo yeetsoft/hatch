@@ -137,6 +137,7 @@ export function IssuePeek({
   humanBelow,
   projectsByKey,
   onExpedited,
+  onPriority,
   onMove,
   onRemand,
   onDelete,
@@ -169,6 +170,9 @@ export function IssuePeek({
   projectsByKey?: Map<string, Project>;
   /** Something on this card changed on the server: the board reloads. */
   onExpedited: () => void;
+  /** Set the card's own priority through the host, which repaints and reloads
+      itself. Absent, the peek writes it and says `onExpedited` (the Ballot). */
+  onPriority?: (key: string, next: PriorityOwn) => Promise<Issue>;
   /** Move the card to another column, the same path a drag takes. Rejects with
       the server's own sentence on a refusal. Absent where the host has no move
       path of its own (the Ballot): the status then draws as a plain pill. */
@@ -295,19 +299,19 @@ export function IssuePeek({
       if (!key) return;
       apply(key, { priorityBusy: true, priorityError: undefined });
       try {
-        const issue = await setPriority(key, next);
+        const issue = await (onPriority ? onPriority(key, next) : setPriority(key, next));
         apply(key, {
           priority: issue.priority,
           priorityOwn: issue.priorityOwn,
           priorityFrom: issue.priorityFrom,
           priorityBusy: false,
         });
-        onExpedited();
+        if (!onPriority) onExpedited();
       } catch (err) {
         apply(key, { priorityBusy: false, priorityError: message(err) });
       }
     },
-    [key, apply, onExpedited],
+    [key, apply, onExpedited, onPriority],
   );
 
   /* The board's own move path - the optimistic repaint, the request and the
