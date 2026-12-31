@@ -2387,7 +2387,9 @@ public class WorkController(
         var questions = await Questions.ForIssueAsync(db, issue.Id, ct, time, actors);
         var buildPast = await BuildPastAsync(issue, ct);
 
-        var issueDto = await IssueProjection.ToDtoAsync(db, actors, issue, claims, claimed.Now, ct, offsetMinutes);
+        // The split line is the issue page's alone, so a dispatch does not pay for it (HA-4145).
+        var issueDto = await IssueProjection.ToDtoAsync(
+            db, actors, issue, claims, claimed.Now, ct, offsetMinutes, splitLineage: false);
 
         // A runner that does not declare it reads the Specification asks for
         // the brief by `description` alone, so where the issue has a

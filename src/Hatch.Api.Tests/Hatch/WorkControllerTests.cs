@@ -20552,6 +20552,33 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task EpicFold_FoldsAWorkTicketsSecondAndThirdChildWhileItsFirstIsInTheSection()
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+
+        var parent = await h.FileAsync("work", "W", h.InProgress, rank: 256);
+        await h.SetEpicLimitAsync(parent, 1);
+        await h.FileAsync("work", "C1, already inside", h.InProgress, rank: 512, parentId: parent.Id);
+
+        var c2 = await h.FileAsync("work", "C2, waiting", h.Todo, rank: 1024, parentId: parent.Id);
+        var c3 = await h.FileAsync("work", "C3, waiting", h.Todo, rank: 2048, parentId: parent.Id);
+        var x = await h.FileAsync("work", "X, no parent", h.Todo, rank: 4096);
+
+        var sentence = $"{Key(parent)} is at its limit - 1 of 1 of its stories and bugs is in the WIP section - "
+            + "nothing more of it is pulled in until one leaves";
+
+        var queue = Value(await h.Work.GetQueue(0, null, default)).ToDictionary(e => e.Issue.Key, e => e.Blocked);
+        Assert.Equal(sentence, queue[Key(c2)]);
+        Assert.Equal(sentence, queue[Key(c3)]);
+        Assert.Null(queue[Key(x)]);
+
+        var next = Value(await h.Work.GetNextWork(0, null, null, null, null, null, false, default));
+        Assert.NotEqual(Key(c2), next.Issue.Key);
+        Assert.NotEqual(Key(c3), next.Issue.Key);
+    }
+
+    [Fact]
     public async Task EpicFold_WithALimitOfTwo_ASecondStoryLandsAndAClaimedOneStaysClearWhileAThirdFolds()
     {
         var h = await NewAsync();

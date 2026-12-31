@@ -31,8 +31,8 @@ public static class IssueProjection
     /// </remarks>
     public static async Task<IssueDto> ToDtoAsync(
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
-        CancellationToken ct, int offsetMinutes = 0) =>
-        (await ToDtosAsync(db, actors, [issue], claims, now, ct, family: true, parked: true, offsetMinutes: offsetMinutes))[issue.Id]
+        CancellationToken ct, int offsetMinutes = 0, bool splitLineage = true) =>
+        (await ToDtosAsync(db, actors, [issue], claims, now, ct, family: true, parked: true, splitLineage: splitLineage, offsetMinutes: offsetMinutes))[issue.Id]
         with
         {
             Todos = await LinkedTodos.ForAsync(db, issue, ct),
@@ -82,7 +82,7 @@ public static class IssueProjection
     public static async Task<Dictionary<long, IssueDto>> ToDtosAsync(
         HatchContext db, IActorDirectory actors, IReadOnlyList<EfHatchIssue> issues, IssueClaims claims,
         DateTimeOffset now, CancellationToken ct, bool family = false, PriorityTree? tree = null, bool parked = false,
-        int offsetMinutes = 0)
+        int offsetMinutes = 0, bool splitLineage = false)
     {
         if (issues.Count == 0) return [];
 
@@ -290,6 +290,9 @@ public static class IssueProjection
                 projects.ToDictionary(p => p.Key, p => (p.Value.Priority, p.Value.PriorityBy, p.Value.PriorityAt)))
             : [];
 
+        // Only the single issue read says where the rest of a split is: a list, a search or a dispatch asks no such thing.
+        var splitsOf = splitLineage ? await SplitLineageRead.ForAsync(db, ids, ct) : [];
+
         // Only the single read says whether human work is ready, off the family tree and its own edges.
         var gate = unmetRows is null ? null : DependencyGate.From(unmetRows, statuses, priorities);
         var today = Dispatch.DayNumber(now, offsetMinutes);
@@ -449,7 +452,8 @@ public static class IssueProjection
                 CodingPickBy: issue.CodingPickBy,
                 HumanNote: HumanNoteWrites.Of(issue),
                 Parked: parkedShown,
-                HumanWorkState: humanWorkState);
+                HumanWorkState: humanWorkState,
+                SplitLineage: SplitLineageRead.Shown(splitsOf.GetValueOrDefault(issue.Id), disclosed));
         });
     }
 

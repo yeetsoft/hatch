@@ -150,6 +150,7 @@ import { message } from '../lib/errors';
 import { agoPhrase } from '../lib/claim';
 import { DatedAt } from '../components/DatedAt';
 import { ParkedLine } from '../components/ParkedMark';
+import { SplitLineageLines } from '../components/SplitLineageLines';
 import { heldBy } from '../lib/stall';
 import { claimMessages, messageState, watchEvery, watching } from '../lib/messages';
 import { mayRefresh } from '../lib/refresh';
@@ -196,7 +197,7 @@ import { BulkMoveDialog } from '../components/BulkMoveDialog';
 import { useWipOverride } from '../lib/useWipOverride';
 import { wipLimitDraft, wipLimitHint, wipLimitLabel, wipLimitPlaceholder, wipLimitRequest } from '../lib/wip';
 import { overridden, wipRefusal } from '../lib/wipOverride';
-import { LEGAL_PARENT_TYPES, PICK_MODELS, PLAYBOOK_EFFORTS, PLAYBOOK_MODELS, RUNS_CHILDREN } from '../types';
+import { LEGAL_PARENT_TYPES, PICK_MODELS, PLAYBOOK_EFFORTS, PLAYBOOK_MODELS, runsChildren } from '../types';
 import type {
   AmbitionChange,
   AmbitionPass,
@@ -1637,6 +1638,8 @@ export function IssuePage() {
 
       {/* A block beside the subheader, which sits inside a <p>. */}
       <ParkedLine card={issue} />
+      {/* From history, so it stays once the ticket is closed and no longer parked. */}
+      <SplitLineageLines lineage={issue.splitLineage} />
 
       <IssueScopeNotice projectKey={issue.projectKey} />
 
@@ -1956,10 +1959,10 @@ export function IssuePage() {
             );
           })}
 
-          {/* Epics and reflections only - every other type's page draws nothing
+          {/* Epics, reflections and work tickets with children only - every other type's page draws nothing
               here. Retyping one to something else leaves the value in place,
               unread. */}
-          {RUNS_CHILDREN.includes(issue.type) && (
+          {runsChildren(issue.type, issue.childKeys.length > 0 || !!issue.childBeyondScope) && (
             <WipLimitField type={issue.type} limit={issue.wipLimit} onSetLimit={(limit) => void saveWipLimit(limit)} />
           )}
         </div>

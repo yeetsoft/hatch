@@ -38,6 +38,11 @@ public class QueryFilterAuditTests
             "A wait on a ticket of a board the caller cannot see still shows that the todo waits and whether it "
             + "landed, so a todo that waits on it does not read as free. The read carries no key, title or column "
             + "of it, and narrows to boards, so a list's todo is never read this way."),
+        ["IssueWipLimitController.PatchIssueWipLimit"] = (1, ListRule.LeftOut,
+            "Whether a work ticket has any child, which decides whether it takes a limit on its children at once. A child "
+            + "in a project the caller cannot see still counts, as it does in the WIP load, so a scoped read would refuse a "
+            + "limit the load then applies. What leaves is that a child exists, which the ticket already tells every reader "
+            + "of it, never its key or title. List: the read is narrowed to boards, so a list's todo is never read this way."),
         ["WorkSessions.ResolveAsync"] = (1, ListRule.LeftOut,
             "A key in a work session's purpose or a note can name a ticket of a board the caller cannot see, so "
             + "the session still says one was named rather than silently dropping it. The read carries only the "
@@ -261,6 +266,12 @@ public class QueryFilterAuditTests
             + "ancestors, read past the caller's scope because a hidden parent can pause a visible card; only "
             + "seconds worked out from them, and whether a card was paused, leave"
             + " List: the read is narrowed to boards, so a list's event never leaves it."),
+        ["ParkedRead.ForAsync"] = (1, ListRule.LeftOut,
+            "The question each parked ticket, or the ancestor that pauses it, waits for (HA-4145). A hidden parent can "
+            + "park a visible card, and a question can be asked on a ticket the caller cannot see, and either way the card "
+            + "still says it waits. What leaves of a hidden ticket is that one fact: ParkedRead.Shown sends its key and the "
+            + "question's words only where the caller may see the ticket."
+            + " List: the read is narrowed to boards, so a list's ticket never leaves it."),
         ["PauseTrail.ProjectSpansAsync"] = (2, ListRule.LeftOut,
             "When each project was paused, for the cards, issues and stays whose age leaves paused time out (HA-3747), "
             + "and for the time split, which charges parked time to no reason (HA-4130). "

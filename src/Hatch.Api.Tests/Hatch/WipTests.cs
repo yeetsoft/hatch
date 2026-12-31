@@ -477,6 +477,21 @@ public class WipTests
     }
 
     [Fact]
+    public async Task LoadUnder_CountsAWorkTicketsDirectChildrenInsideTheSection()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var parent = await h.IssueAsync("work", h.Backlog);
+        await h.IssueAsync("work", h.InProgress, parent);
+        await h.IssueAsync("bug", h.InReview, parent);
+        await h.IssueAsync("work", h.Backlog, parent);
+
+        var section = await h.LoadAsync();
+
+        Assert.Equal(2, section!.LoadUnder(parent));
+    }
+
+    [Fact]
     public async Task LoadUnder_CountsAStoryClaimedInboundFromAFeederColumn()
     {
         var h = await NewAsync();
@@ -624,6 +639,19 @@ public class WipTests
         var epics = await Wip.EpicsAsync(h.Db, [reflection], default);
 
         Assert.Equal(3, epics[reflection].Limit);
+    }
+
+    [Fact]
+    public async Task EpicsAsync_AWorkTicketsSetLimitReadsItselfTheSameAsAnEpics()
+    {
+        var h = await NewAsync();
+        var parent = await h.IssueAsync("work", h.Backlog);
+        await h.IssueAsync("work", h.Backlog, parent);
+        await h.SetWipLimitAsync(parent, 3);
+
+        var epics = await Wip.EpicsAsync(h.Db, [parent], default);
+
+        Assert.Equal(3, epics[parent].Limit);
     }
 
     [Fact]

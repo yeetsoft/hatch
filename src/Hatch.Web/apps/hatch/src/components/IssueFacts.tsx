@@ -14,7 +14,7 @@ import { MomentChip } from './MomentChip';
 import { PullRequestLink } from './PullRequestLink';
 import { TypeBadge } from './TypeBadge';
 import { WaitingPullRequestFact } from './WaitingPullRequest';
-import { LEGAL_PARENT_TYPES, RUNS_CHILDREN } from '../types';
+import { LEGAL_PARENT_TYPES, runsChildren } from '../types';
 import type { Issue, Project } from '../types';
 
 /**
@@ -142,7 +142,7 @@ export function IssueFacts({ issue, project, stopped }: { issue: Issue; project:
         </Field>
       )}
 
-      {RUNS_CHILDREN.includes(issue.type) && (
+      {runsChildren(issue.type, issue.childKeys.length > 0 || !!issue.childBeyondScope) && (
         <Field label={wipLimitLabel(issue.type)} as="div">
           {wipLimitFact(issue.wipLimit)}
         </Field>

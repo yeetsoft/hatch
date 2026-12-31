@@ -22,17 +22,30 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # What this run needs, from what the pull request changes (HA-3649).
+  # What this run needs, from what it changes (HA-3649).
   # .github/ci-scope.sh says which of the .NET and Docker jobs a change reaches,
   # and src/Hatch.Cli.Tests/CiScopeTests.cs holds it to the files the .NET tests
-  # read. A push to the trunk and a manual run skip nothing: publishing follows
-  # the trunk's run, and a trunk that was not fully tested is not one to ship.
+  # read. A manual run skips nothing.
+  #
+  # A push to the trunk skips only the image jobs (HA-4226), and only when no
+  # file that reaches the runner image differs from the commit of the last green
+  # trunk run (.github/last-green.sh). Every other job runs on every trunk push:
+  # publishing follows the trunk's run, and a trunk that was not fully tested is
+  # not one to ship. It is the last green run, not the push before: a push that
+  # breaks the image leaves a red run, and measured from that one the next push
+  # would look harmless, go green and be published. Where it cannot be told - no
+  # green run, no answer, no commit to fetch - the image jobs run.
   #
   # The merge commit is checked out on a pull request, and its first parent is
-  # the base, so two commits of history is the whole diff.
+  # the base, so two commits of history is the whole diff. A trunk push fetches
+  # the one other commit it compares with.
   changes:
     timeout-minutes: 3
     runs-on: ubuntu-latest
+    # actions: read is for listing this workflow's earlier runs.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       dotnet: ${{ steps.scope.outputs.dotnet }}
       docker: ${{ steps.scope.outputs.docker }}
@@ -46,10 +59,29 @@ jobs:
 
       - name: Decide which jobs this run needs
         id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ "$EVENT" = "pull_request" ]; then
             git diff --name-only --no-renames HEAD^1 HEAD | bash .github/ci-scope.sh >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "push" ]; then
+            # No paths means everything, so every way of not knowing runs it all.
+            paths=
+            if ! green=$(timeout 60 bash .github/last-green.sh "$GITHUB_REPOSITORY" ci.yml "$GITHUB_REF_NAME"); then
+              echo "Could not ask for the last green run: running everything."
+            elif [ -z "$green" ]; then
+              echo "No green run of $GITHUB_REF_NAME yet: running everything."
+            elif ! timeout 60 git fetch --no-tags --depth=1 origin "$green"; then
+              echo "Could not fetch $green: running everything."
+            elif ! paths=$(git diff --name-only --no-renames "$green" HEAD); then
+              paths=
+              echo "Could not compare with $green: running everything."
+            else
+              echo "Compared with the last green run's commit, $green."
+            fi
+            printf '%s\n' "$paths" | bash .github/ci-scope.sh trunk >> "$GITHUB_OUTPUT"
           else
             printf 'dotnet=true\ndocker=true\nmigrations=true\nbrowser=true\n' >> "$GITHUB_OUTPUT"
           fi

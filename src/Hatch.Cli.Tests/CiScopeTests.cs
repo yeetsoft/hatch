@@ -146,6 +146,28 @@ public sealed class CiScopeTests
             "A browser test opens each of them. Add it to the help pages listed there.");
     }
 
+    [Theory]
+    [InlineData("src/Hatch.Web/apps/hatch/src/pages/Board.tsx", false)]
+    [InlineData("src/Hatch.Api/x.cs", false)]
+    [InlineData("docs/ethos.md", false)]
+    [InlineData("src/Hatch.Web/apps/site/a.ts\nsrc/Hatch.Api/x.cs", false)]
+    [InlineData("src/Hatch.Cli/Program.cs", true)]
+    [InlineData("src/Hatch.Contracts/Dtos.cs", true)]
+    [InlineData("containers/hatch-runner/Dockerfile", true)]
+    [InlineData(".github/workflows/ci.yml", true)]
+    [InlineData("", true)]
+    public void A_trunk_push_skips_only_the_docker_jobs(string paths, bool docker)
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var scope = Run(paths, "trunk");
+
+        Assert.True(scope.Dotnet);
+        Assert.Equal(docker, scope.Docker);
+        Assert.True(scope.Migrations);
+        Assert.True(scope.Browser);
+    }
+
     [Fact]
     public void Carriage_returns_do_not_change_the_answer()
     {
@@ -273,7 +295,7 @@ public sealed class CiScopeTests
             "The runner image is built from each of them. Take them out of the .NET-only case in .github/ci-scope.sh.");
     }
 
-    private static (bool Dotnet, bool Docker, bool Migrations, bool Browser) Run(string paths)
+    private static (bool Dotnet, bool Docker, bool Migrations, bool Browser) Run(string paths, params string[] arguments)
     {
         var info = new ProcessStartInfo("/bin/bash")
         {
@@ -283,6 +305,7 @@ public sealed class CiScopeTests
             UseShellExecute = false,
         };
         info.ArgumentList.Add(Path.Combine(Root(), ".github", "ci-scope.sh"));
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
 
         using var process = Process.Start(info)!;
         process.StandardInput.Write(paths.Length == 0 ? "" : paths + "\n");

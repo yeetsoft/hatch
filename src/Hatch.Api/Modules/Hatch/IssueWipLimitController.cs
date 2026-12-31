@@ -49,8 +49,16 @@ public class IssueWipLimitController(
         var issue = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
-        if (!IssueTypeKinds.RunsChildren(issue.Type, hasChildren: false))
-            return BadRequest($"only an epic, a reflection or an ambition takes a limit on its children at once - {key} is a {issue.Type}");
+        // Only a work ticket's own children decide it, so only it is asked. Read as
+        // Wip.EpicsAsync reads it - past the project filter, so a child the caller
+        // cannot see still counts.
+        var hasChildren = issue.Type == "work"
+            && await db.Issues.IgnoreQueryFilters().BoardsOnly().AnyAsync(c => c.ParentId == issue.Id, ct);
+        if (!IssueTypeKinds.RunsChildren(issue.Type, hasChildren))
+        {
+            var what = issue.Type == "work" ? "a work ticket with none" : $"a {issue.Type}";
+            return BadRequest($"only an epic, a reflection, an ambition or a work ticket with children takes a limit on its children at once - {key} is {what}");
+        }
 
         if (request.Limit is null)
             return await IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct);

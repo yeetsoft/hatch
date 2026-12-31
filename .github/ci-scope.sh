@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Which parts of CI a pull request needs, from the paths it changes.
+# Which parts of CI a change needs, from the paths it changes.
+#
+# Usage: bash .github/ci-scope.sh [trunk]
+#
+# With no argument the answer is a pull request's. With `trunk`, for a push to
+# the trunk, only docker is worked out from the paths: the other three are true.
 #
 # Reads changed paths on standard input, one per line, and prints four lines for
 # $GITHUB_OUTPUT:
@@ -25,8 +30,8 @@
 #     projects name and checks that this script says true for it.
 #
 # migrations is the one that is off unless a path asks for it: a migration, a
-# contract step, the database's first script, the check, or CI itself. A push to
-# the trunk does not ask this script, and always runs the job.
+# contract step, the database's first script, the check, or CI itself. The trunk
+# always runs the job.
 #
 # browser fails safe too: it is off only when every path is one no screen is drawn
 # from. Those are listed below. A change to the API alone runs them, since it is
@@ -40,6 +45,11 @@
 # No third-party action, so a path filter is not one more thing to pin.
 
 set -euo pipefail
+
+case "${1:-}" in
+  '' | trunk) ;;
+  *) echo "usage: ci-scope.sh [trunk]" >&2; exit 2 ;;
+esac
 
 dotnet=false
 docker=false
@@ -128,6 +138,12 @@ done
 if [ "$seen" = false ]; then
   dotnet=true
   docker=true
+  migrations=true
+  browser=true
+fi
+
+if [ "${1:-}" = trunk ]; then
+  dotnet=true
   migrations=true
   browser=true
 fi

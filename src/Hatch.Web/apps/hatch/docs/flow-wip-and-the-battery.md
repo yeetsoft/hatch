@@ -68,7 +68,9 @@ as text: each exempt issue as a link, its title and why, ending in a count of
 however many sit past what the reader may see.
 
 An epic also carries a limit of its own, over its direct stories and bugs — how
-many of them may be in the WIP section at once. It is held beside the
+many of them may be in the WIP section at once. A work ticket that has children
+carries one too, called *Children at once* on its page; one with no children
+has no such field. It is held beside the
 section-wide limit, not instead of it, and it is off by default: an epic with no
 number set holds none of its stories back.
 
