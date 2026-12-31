@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
@@ -151,6 +152,8 @@ public class PoolExhaustionTests
         });
 
         var held = new List<AppDbContext>();
+        AppDbContext? standIn = null;
+        Task? standInOpen = null;
         try
         {
             using var client = await Task.Run(() => factory.CreateClient());
@@ -174,16 +177,36 @@ public class PoolExhaustionTests
             }
             Assert.Equal(PoolSize, held.Count);
 
+            // A caller ahead of the request, as a job's open would be: outside any
+            // tally, and waiting for the same slots. Started and not awaited; when
+            // the held contexts are given back it takes one of them.
+            var timer = factory.Services.GetRequiredService<ConnectionTimer>();
+            standIn = factoryDb.CreateDbContext();
+            standInOpen = standIn.Database.OpenConnectionAsync();
+            await PollAsync(() => timer.Waiting >= 1, "the stand-in counted as waiting for a connection");
+
             var waiting = client.GetAsync("/api/issues");
 
-            // The count of callers held for a connection, which the pressure line and the diagnostics answer carry.
-            // A count only: the length of the wait is known failure #134 and is not asserted on.
+            // The request's own open, counted under its route. The count of every
+            // caller would be satisfied by the stand-in, before the request waits.
+            await PollAsync(() => timer.WaitingFor("api/issues") >= 1, "the request counted as waiting for a connection");
+            var watch = Stopwatch.StartNew();
+
+            // The pressure line and the diagnostics answer carry the count of callers held.
             var pressure = factory.Services.GetRequiredService<ProcessPressure>();
-            await PollAsync(() => pressure.Read().Hatch!.Waiting >= 1, "a caller counted as waiting for a connection");
+            Assert.True(pressure.Read().Hatch!.Waiting >= 2, "the pressure read did not count both callers");
 
             await Task.Delay(1000);
+            watch.Stop();
             foreach (var db in held) await db.DisposeAsync();
             held.Clear();
+
+            // The stand-in is first in line, so it takes a slot as they come back.
+            // It lets go at once: with a pool of three, a slot it kept would be one
+            // the request and the host's jobs fight over for the rest of the wait.
+            await standInOpen;
+            await standIn.DisposeAsync();
+            standIn = null;
 
             using var response = await waiting;
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -193,12 +216,22 @@ public class PoolExhaustionTests
             // was full, the wall's key lookup would have found it full too.
             var row = Assert.Single(
                 factory.Services.GetRequiredService<RequestTable>().Snapshot(), r => r.Route == "api/issues" && r.Method == "GET");
-            Assert.True(row.ConnectionWaitMs >= 500, $"connectionWaitMs was {row.ConnectionWaitMs}");
+            // The request was waiting before the watch started and until after it
+            // stopped, so its wait is at least what the watch read, on any machine.
+            // Floored to two places: the table rounds, and never below this.
+            var heldMs = Math.Floor(watch.Elapsed.TotalMilliseconds * 100) / 100;
+            Assert.True(row.ConnectionWaitMs >= heldMs, $"connectionWaitMs was {row.ConnectionWaitMs}, under the {heldMs} ms the request was seen waiting");
             Assert.True(row.DbMs <= row.TotalMs, $"dbMs {row.DbMs} was over totalMs {row.TotalMs}");
         }
         finally
         {
             foreach (var db in held) await db.DisposeAsync();
+            if (standInOpen is not null)
+            {
+                try { await standInOpen; }
+                catch (Exception) { /* the case's own assertions have the say */ }
+            }
+            if (standIn is not null) await standIn.DisposeAsync();
             await FirstFirings.SettleAsync(factory.Services);
             await factory.DisposeAsync();
             await MinimalDatabases.DropAsync(hatch, quartz);

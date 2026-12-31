@@ -45,6 +45,7 @@ const render = (i: Issue, d: AssigneeDirectory) =>
       designBusy={false}
       trunkFixBusy={false}
       titleLevelBusy={false}
+      categoryBusy={false}
       onMove={() => {}}
       blocked={() => null}
       onPriority={() => {}}
@@ -54,20 +55,21 @@ const render = (i: Issue, d: AssigneeDirectory) =>
       onDesign={() => {}}
       onTrunkFix={() => {}}
       onTitleLevel={() => {}}
+      onCategory={() => {}}
     />,
   );
 
 describe('IssueStatusBar', () => {
-  it('reads Status, Priority, Pre-approval, Local model, Human work, Design, Fixes the trunk, Title level left to right, each a closed pill of the large size', () => {
+  it('reads Status, Priority, Pre-approval, Local model, Human work, Design, Fixes the trunk, Title level, Category left to right, each a closed pill of the large size', () => {
     const html = render(issue(), directory());
 
-    const at = ['>Status<', '>Priority<', '>Pre-approval<', '>Local model<', '>Human work<', '>Design<', '>Fixes the trunk<', '>Title level<'].map((label) =>
+    const at = ['>Status<', '>Priority<', '>Pre-approval<', '>Local model<', '>Human work<', '>Design<', '>Fixes the trunk<', '>Title level<', '>Category<'].map((label) =>
       html.indexOf(label),
     );
     expect(at.every((i) => i >= 0)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
 
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(8);
     expect(html).toContain('hatch-status-pill-lg');
     expect(html).toContain('hatch-priority-pill-lg');
     expect(html).toContain('hatch-preapproval-pill-lg');
@@ -78,6 +80,7 @@ describe('IssueStatusBar', () => {
     expect(html).toContain('type="checkbox"');
     expect(html).toContain('hatch-titlelevel-pill-lg');
     expect(html).toContain('Title level: Tidy. Set HA-14&#x27;s title level');
+    expect(html).toContain('hatch-category-pill-lg');
   });
 
   it('says where an inherited level came from', () => {
@@ -179,5 +182,28 @@ describe('IssueStatusBar, title level', () => {
     expect(html).toContain('Rewrite');
     expect(html).not.toContain('hatch-titlelevel-pill');
     expect(html).not.toContain('Set HA-14&#x27;s title level');
+  });
+});
+
+describe('IssueStatusBar, category', () => {
+  it('wears the category word on a pill of its own, after Title level, with the word on the label', () => {
+    const html = render(issue({ category: 'bug' }), directory());
+
+    expect(html).toContain('Category: Bug');
+    expect(html).toContain('hatch-category-pill');
+    expect(html).not.toContain('hatch-category-band');
+    expect(html.indexOf('>Title level<')).toBeLessThan(html.indexOf('>Category<'));
+    expect(html.indexOf('>Category<')).toBeLessThan(html.indexOf('hatch-category-pill'));
+  });
+
+  it('reads none where the board sent no category', () => {
+    expect(render(issue({ category: undefined }), directory())).toContain('Category: None');
+  });
+
+  it('is a button for a key holder too, since the API lets a key set it', () => {
+    const html = render(issue({ category: 'feature' }), directory('key'));
+
+    expect(html).toContain('Category: Feature');
+    expect(html).toContain('Set HA-14&#x27;s category');
   });
 });

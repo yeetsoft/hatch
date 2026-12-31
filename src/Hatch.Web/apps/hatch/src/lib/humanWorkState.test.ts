@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { blockedReasons, isBlockedHumanWork, isReadyHumanWork, readyReason, type HumanWorkSubject } from './humanWorkState';
+import {
+  blockedReasons,
+  humanWorkTitle,
+  isBlockedHumanWork,
+  isReadyHumanWork,
+  readyReason,
+  type HumanWorkSubject,
+} from './humanWorkState';
 import type { HumanWorkState, Parked } from '../types';
 
 const state = (over: Partial<HumanWorkState> = {}): HumanWorkState => ({
@@ -122,5 +129,74 @@ describe('readyReason', () => {
 
   it('says nothing for blocked work', () => {
     expect(readyReason({ humanWorkState: state({ waitsOn: ['AER-2'] }), dependsOnKeys: ['AER-2'] })).toBeNull();
+  });
+});
+
+describe('humanWorkTitle', () => {
+  const title = (over: Partial<HumanWorkState> = {}, rest: Partial<Parameters<typeof humanWorkTitle>[0]> = {}) =>
+    humanWorkTitle({ humanWork: 'human', humanWorkFrom: null, humanWorkState: state(over), ...rest });
+  const blocked = (clauses: string) => `Human work, blocked - ${clauses}. No runner picks it up.`;
+
+  it('says ready work is a person\'s to do now', () => {
+    expect(title({ ready: true })).toBe('Human work, ready - a person does this one now, and no runner picks it up');
+    expect(title({ ready: true }, { humanWorkFrom: 'AER-4' })).toBe(
+      'Human work, ready - a person does this one now, and no runner picks it up, inherited from AER-4',
+    );
+  });
+
+  it('ends a blocked title on the ancestor the value is inherited from', () => {
+    expect(title({ waitsOn: ['AER-2'] }, { humanWorkFrom: 'AER-4' })).toBe(
+      'Human work, blocked - waits on AER-2. No runner picks it up, inherited from AER-4',
+    );
+  });
+
+  it.each([
+    [parked('own'), 'paused'],
+    [parked('project'), 'its project is paused'],
+    [parked('ancestor', 'AER-4'), 'AER-4 above this is paused'],
+    [parked('ancestor'), 'a ticket above this is paused'],
+  ])('names a pause: %o', (pause, clause) => {
+    expect(title({}, { parked: pause })).toBe(blocked(clause));
+  });
+
+  it('names a start date', () => {
+    expect(title({ startsAt: '2027-01-15' })).toBe(blocked('starts on 15 Jan 2027'));
+  });
+
+  it.each([
+    [['AER-12'], 'waits on AER-12'],
+    [['AER-12', 'AER-14'], 'waits on AER-12 and AER-14'],
+    [['AER-6', 'AER-9', 'AER-42'], 'waits on AER-6, AER-9 and AER-42'],
+  ])('names the tickets waited on: %o', (waitsOn, clause) => {
+    expect(title({ waitsOn })).toBe(blocked(clause));
+  });
+
+  it('names the ancestor whose tickets they are', () => {
+    expect(title({ waitsOn: ['AER-2'], waitsOnFrom: 'AER-4' })).toBe(blocked('waits on AER-2 through AER-4 above this'));
+  });
+
+  it('names no ancestor the reader may not see', () => {
+    expect(title({ waitsOn: ['AER-2'] })).toBe(blocked('waits on AER-2'));
+  });
+
+  it('says a wait outside the reader\'s scope without a key', () => {
+    expect(title({ waitsOnBeyondScope: true })).toBe(blocked('waits on an issue in a project outside your scope'));
+  });
+
+  it('says every reason in order', () => {
+    const all = { startsAt: '2027-01-15', waitsOn: ['AER-2'], waitsOnBeyondScope: true };
+    expect(title(all, { parked: parked('own') })).toBe(
+      blocked('paused; starts on 15 Jan 2027; waits on AER-2; waits on an issue in a project outside your scope'),
+    );
+  });
+
+  it('still reads as a sentence where no reason reaches the reader', () => {
+    expect(title()).toBe('Human work, blocked. No runner picks it up.');
+  });
+
+  it.each([null, undefined])('says neither ready nor blocked for a %s state', (humanWorkState) => {
+    expect(humanWorkTitle({ humanWork: 'human', humanWorkFrom: 'AER-4', humanWorkState })).toBe(
+      'Human work - a person does this one, and no runner picks it up, inherited from AER-4',
+    );
   });
 });

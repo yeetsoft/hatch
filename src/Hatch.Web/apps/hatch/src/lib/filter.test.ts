@@ -246,8 +246,17 @@ describe('the Needs a person switch', () => {
     expect(keys(filter({ needsPerson: true }), new Map([blockedRow({ ...stuck, statusId: 2 })]))).toEqual([]);
   });
 
-  it('shows human work at once, with no rows, and not local work', () => {
-    const human = card({ key: 'AER-4', humanWork: 'human' });
+  const ready = { ready: true, startsAt: null, waitsOn: [], waitsOnFrom: null, waitsOnBeyondScope: false };
+  const waiting = { ...ready, ready: false, waitsOn: ['AER-9'] };
+
+  it('leaves out blocked human work', () => {
+    const blocked = card({ key: 'AER-4', humanWork: 'human', humanWorkState: waiting });
+
+    expect(keys(filter({ needsPerson: true }), new Map(), [blocked])).toEqual([]);
+  });
+
+  it('shows ready human work at once, with no rows, and not local work', () => {
+    const human = card({ key: 'AER-4', humanWork: 'human', humanWorkState: ready });
     const local = card({ key: 'AER-5', humanWork: 'local' });
     const agent = card({ key: 'AER-6', humanWork: 'agent' });
 
@@ -278,14 +287,16 @@ describe('the Needs a person switch', () => {
     expect(filterCards([epic], on, carried, new Map([blockedRow(story, { blockedKind: 'dependency' })]))).toEqual([]);
   });
 
-  it('draws an epic for a carried story that is human work or asks a question', () => {
+  it('draws an epic for a carried story that is ready human work or asks a question', () => {
     const epic = card({ key: 'AER-10', type: 'epic' });
     const on = filter({ needsPerson: true });
-    const human = card({ key: 'AER-11', type: 'story', parentKey: 'AER-10', humanWork: 'human' });
+    const human = card({ key: 'AER-11', type: 'story', parentKey: 'AER-10', humanWork: 'human', humanWorkState: ready });
+    const blocked = { ...human, humanWorkState: waiting };
     const asks = card({ key: 'AER-12', type: 'story', parentKey: 'AER-10', openQuestions: 1 });
 
     expect(filterCards([epic], on, new Map([['AER-10', [human]]]), null).map((c) => c.key)).toEqual(['AER-10']);
     expect(filterCards([epic], on, new Map([['AER-10', [asks]]]), null).map((c) => c.key)).toEqual(['AER-10']);
+    expect(filterCards([epic], on, new Map([['AER-10', [blocked]]]), null)).toEqual([]);
   });
 
   it('counts as filtering, and Reset and a fresh visit leave it off', () => {

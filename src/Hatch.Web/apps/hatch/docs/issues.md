@@ -20,7 +20,7 @@ A brainstorm is a round of ideas for a project, and its session files them as pi
 
 A screening is a read of waiting pitches, the project's own and those from outside, to see which are worth a look. It takes no parent and no children, so the issue page and the New issue dialog draw no Parent field and no child composer for one, and no type hangs under it. The server refuses filing a screening under anything (*a screening takes no parent*), filing anything under a screening, and retyping an issue to a screening while it has a parent or a child. Retyping one with neither works, and so does retyping while the same patch clears the parent. [The board files them](pitches#when-a-screening-is-filed), and one filed by hand is a leaf to the loop, like a parentless task.
 
-A work ticket is a size of work that holds other work, to any depth. It hangs under nothing, another work ticket, an epic or a reflection, and a work ticket, a story, a task or a bug may hang under it, so a work ticket may sit under a work ticket at any depth. The server holds filing, moving and retyping to this, and a refusal says *a work ticket*, never *a work*. Retyping looks both ways when the old type or the new one is work: a story with tasks becomes work, and back; an epic with an epic or a reflection beneath it does not become work, and neither does a task under a story or a bug; work with a work ticket beneath it becomes an epic, never a story, a task or a bug; and work under a work ticket becomes a story, a task or a bug, never an epic. It is filed from the New issue dialog, the issue page, `POST /api/issues` with `type: "work"`, or a chat message that says `type: work`, `file this as work`, `work: ...` or `a work ticket for ...`; the bare word in a message such as *make this work on phones* is just a word. `type = work` finds it in a search, and a closed one is listed in the changelog. Nothing runs one yet: the stock playbook rows name no work ticket, so the board neither breaks one down nor builds it until a row says so.
+A work ticket is a size of work that holds other work, to any depth. It hangs under nothing, another work ticket, an epic or a reflection, and a work ticket, a story, a task or a bug may hang under it, so a work ticket may sit under a work ticket at any depth. The server holds filing, moving and retyping to this, and a refusal says *a work ticket*, never *a work*. Retyping looks both ways when the old type or the new one is work: a story with tasks becomes work, and back; an epic with an epic or a reflection beneath it does not become work, and neither does a task under a story or a bug; work with a work ticket beneath it becomes an epic, never a story, a task or a bug; and work under a work ticket becomes a story, a task or a bug, never an epic. It is filed from the New issue dialog, the issue page, `POST /api/issues` with `type: "work"`, or a chat message that says `type: work`, `file this as work`, `work: ...` or `a work ticket for ...`; the bare word in a message such as *make this work on phones* is just a word. `type = work` finds it in a search, and a closed one is listed in the changelog. A work ticket with children is run as an epic is: the board carries it and what is under it, and holds it until its children are done. One with no children is moved as a story is, but the stock playbook rows name no work ticket, so nothing builds it until a row says so.
 
 A shaping is a draft of an area's next levels, for a person to read. It takes no parent and no children, so the issue page and the New issue dialog draw no Parent field and no child composer for one, and no type hangs under it. The server refuses filing a shaping under anything (*a shaping takes no parent*), filing anything under a shaping, and retyping an issue to a shaping while it has a parent or a child. Retyping one with neither works, and so does retyping while the same patch clears the parent. Nothing files a shaping yet, and no playbook row is written for one: one filed by hand is a leaf to the loop, like a parentless task.
 
@@ -731,7 +731,25 @@ nothing. A todo carries no category.
 
 A search reads it: [`category = bug`](hql#fields). It reads the ticket's own, so
 a `bug`-type ticket at `none` is not among them. `hatch show` prints it on a
-`category:` line. No page draws it.
+`category:` line.
+
+On the issue page the status band ends with a **Category** pill, after Title level,
+under its own label. It wears the category's word and a shape of its own: `✦` Feature
+in green, `✖` Bug in red and `○` None in grey. The word and the shape say the
+category too, so it never rests on colour alone. Pressed, it opens a band with one
+step for each category, each with its word and a sentence, and a press saves it and
+the pill shows it. The step for the category the ticket holds is marked and cannot be
+pressed. It works from the keyboard, and on a phone the steps stack to a column. A
+person who may edit the ticket may press it, and so may a key holder, since the API
+lets both. The history says the change in words, `None → Bug`, under a `category`
+badge.
+
+The New issue dialog has the same pill beside Type, on one row, which stacks on a
+phone. Until it is pressed it shows what the ticket will be filed with: Bug for the
+bug type, else the chosen parent's category, else None. It files no category until
+pressed, so the server's own rule decides; a press files that category in the one
+save, and the history holds no `category_changed` for it. The child composer has no
+category pill: a child takes its parent's.
 
 ## Human work
 
@@ -782,12 +800,13 @@ value, its own value and the ticket it was inherited from, beside Local
 model; the status bar and the facts say **Local** for a local ticket, naming the
 ancestor when inherited. A board card marked human wears a ◆ mark, and one marked
 local a ⌂ mark in the primary colour, each with a tooltip carrying the same source. A card
-marked human, own or inherited, also has a faint purple background, so it stands out from across the
-board; local keeps the plain one.
+that is ready human work, own or inherited, also has a faint purple background, so it stands out from across the
+board; local keeps the plain one. Blocked human work, which is paused, has a start date ahead or waits on
+an open ticket, keeps the plain background too: its mark is a hollow grey ◇ and its tooltip says why.
 
-A card with open human work anywhere beneath it, at any depth, wears a strong purple border, so an epic
-held up by a person reads so from across the board. The border goes once that work is done or deferred.
-A human card keeps only its background; a local card may wear the border.
+A card with ready human work anywhere beneath it, at any depth, wears a strong purple border, so an epic
+held up by a person reads so from across the board. The border goes once that work is done, deferred or blocked.
+A human card never wears it; a local card may.
 
 On an issue's page, the Progress section (Epics, on an ambition) and each row in it show which way to
 drill while open human work waits beneath. They wear the same purple, and the section's heading says
@@ -1206,7 +1225,7 @@ where more than 500 match, the page says so and the search needs narrowing,
 since one bulk edit takes 500 issues at most.
 
 The **Change** form is drawn above the table: type, column, parent,
-**Priority**, **Pre-approval**, **Human work**, project (with the choice to
+**Priority**, **Pre-approval**, **Human work**, **Category**, project (with the choice to
 move the issues under them too), ready date and due date.
 Every field starts at *leave alone*, and a column that one of the ticked issues
 may not move into is disabled, with a reason that names that issue. The parent
@@ -1217,7 +1236,8 @@ beside *An issue*.
 The three new fields offer the choices an issue's own page does, in the same
 words and order: Priority is Inherit, Emergency, Expedited, Normal, Low,
 Economy or Paused; Pre-approval is Inherit, None, Express or Pre-approved;
-Human work is Inherit, Human, Local or Agent. *Leave alone* sends nothing for the
+Human work is Inherit, Human, Local or Agent. **Category** is Feature, Bug or None,
+the same three words as its pill, and has no Inherit. *Leave alone* sends nothing for the
 field. Any other choice sends its name, and **Inherit** takes the issue's own
 setting off so it follows its nearest ancestor again. All three go in the same
 request as every other field chosen, so one **Apply** is one request.

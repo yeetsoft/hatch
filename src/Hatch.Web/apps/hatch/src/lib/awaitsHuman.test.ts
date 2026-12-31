@@ -42,6 +42,11 @@ const card = (key: string, statusId: number, parentKey: string | null, humanWork
   humanWork,
   humanWorkOwn: 'inherit',
   humanWorkFrom: null,
+  // Open human work is ready unless a case says otherwise; anything else carries no state.
+  humanWorkState:
+    humanWork === 'human' && statusId !== DONE && statusId !== DROPPED && statusId !== SHELVED
+      ? { ready: true, startsAt: null, waitsOn: [], waitsOnFrom: null, waitsOnBeyondScope: false }
+      : null,
   runnerTags: [],
   runnerTagsOwn: [],
   runnerTagsFrom: [],
@@ -114,6 +119,16 @@ describe('awaitingHuman', () => {
   it('terminates on a parent cycle', () => {
     const cards = [card('A', TODO, 'B'), card('B', TODO, 'A'), card('T', TODO, 'A', 'human')];
     expect(awaiting(cards)).toEqual(['A', 'B']);
+  });
+
+  it('rings nothing while all the human work beneath is blocked, and rings once one is ready', () => {
+    const blocked = (key: string) => {
+      const human = card(key, TODO, 'S', 'human');
+      return { ...human, humanWorkState: { ...human.humanWorkState!, ready: false, waitsOn: ['AER-9'] } };
+    };
+    const above = [card('E', TODO, null), card('S', TODO, 'E')];
+    expect(awaiting([...above, blocked('T'), blocked('U')])).toEqual([]);
+    expect(awaiting([...above, blocked('T'), card('U', TODO, 'S', 'human')])).toEqual(['E', 'S']);
   });
 
   it('is empty for no cards', () => {
@@ -250,7 +265,9 @@ describe('aboveHumanWork', () => {
 describe('parked human work', () => {
   const parked = { pause: 'own', from: null, since: '2026-01-01T00:00:00Z', by: null } as const;
   const epic = card('AER-1', DOING, null);
-  const story = { ...card('AER-2', TODO, 'AER-1', 'human'), parked };
+  // The server reads parked work as not ready.
+  const open = card('AER-2', TODO, 'AER-1', 'human');
+  const story = { ...open, parked, humanWorkState: { ...open.humanWorkState!, ready: false } };
   const task = card('AER-3', TODO, 'AER-2', 'human');
 
   it('marks nothing and is never named below', () => {

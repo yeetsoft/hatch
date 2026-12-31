@@ -34,17 +34,26 @@ public sealed class CiScopeTests
     [InlineData("src/Hatch.Web/packages/ui/src/index.ts", true, false)]
     [InlineData("src/Hatch.Web/package-lock.json", true, false)]
     [InlineData("src/Hatch.Web/apps/site/a.ts\ndocs/hatch.md", true, false)]
+    // A .NET file the runner image never builds: only the Docker jobs skip.
+    [InlineData("src/Hatch.Api/x.cs", true, false)]
+    [InlineData("src/Hatch.Api.Tests/E2e/E2eHarness.cs", true, false)]
+    [InlineData("src/Hatch.Cli.Tests/CiScopeTests.cs", true, false)]
+    [InlineData("containers/hatch-db/pginit.sql", true, false)]
+    [InlineData("scripts/hatch.sh", true, false)]
+    [InlineData("scripts/old-code-check.cs", true, false)]
+    [InlineData("docs/ethos.md\nsrc/Hatch.Api/x.cs", true, false)]
     // Anything else runs everything.
     [InlineData(".github/workflows/ci.yml", true, true)]
     [InlineData(".github/ci-scope.sh", true, true)]
-    [InlineData("src/Hatch.Api/x.cs", true, true)]
     [InlineData("src/Hatch.Cli/Hatch.Cli.csproj", true, true)]
     [InlineData("containers/hatch-runner/Dockerfile", true, true)]
     [InlineData("containers/hatch-runner/README.md", true, true)]
-    [InlineData("scripts/old-code-check.cs", true, true)]
+    [InlineData("src/Hatch.Contracts/Dtos.cs", true, true)]
+    [InlineData(".hatch/dependencies.json", true, true)]
+    [InlineData("src/Hatch.slnx", true, true)]
     [InlineData("Makefile", true, true)]
     [InlineData(".gitignore", true, true)]
-    [InlineData("docs/ethos.md\nsrc/Hatch.Api/x.cs", true, true)]
+    [InlineData("src/Hatch.Api/x.cs\nsrc/Hatch.Cli/Program.cs", true, true)]
     [InlineData("src/Hatch.Web/apps/site/a.ts\nMakefile", true, true)]
     // A path git quoted, because it is not ASCII, matches no list.
     [InlineData("\"src/Hatch.Web/apps/site/caf\\303\\251.ts\"", true, true)]
@@ -205,6 +214,63 @@ public sealed class CiScopeTests
         {
             Assert.True(File.Exists(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar))), $"{path} is gone: drop it from NamedButNotRead.");
         }
+    }
+
+    [Fact]
+    public void Every_path_the_runner_image_builds_from_runs_the_docker_jobs()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var root = Root();
+        var paths = new SortedSet<string>(StringComparer.Ordinal);
+        var reference = new Regex("<ProjectReference\\s+Include=\"([^\"]+)\"", RegexOptions.CultureInvariant);
+
+        // The projects the image publishes: the CLI and, through it, what it references.
+        var projects = new SortedSet<string>(StringComparer.Ordinal);
+        var pending = new Queue<string>();
+        pending.Enqueue("src/Hatch.Cli/Hatch.Cli.csproj");
+        while (pending.Count > 0)
+        {
+            var project = pending.Dequeue();
+            if (!projects.Add(project)) continue;
+
+            var file = Path.Combine(root, project.Replace('/', Path.DirectorySeparatorChar));
+            var folder = Path.GetDirectoryName(file)!;
+            foreach (Match match in reference.Matches(File.ReadAllText(file)))
+            {
+                var target = Path.GetFullPath(Path.Combine(folder, match.Groups[1].Value.Replace('\\', Path.DirectorySeparatorChar)));
+                pending.Enqueue(Path.GetRelativePath(root, target).Replace(Path.DirectorySeparatorChar, '/'));
+            }
+        }
+
+        foreach (var project in projects)
+        {
+            paths.Add(project);
+            paths.Add($"{project[..project.LastIndexOf('/')]}/probe.cs");
+        }
+
+        // What the Dockerfile copies from the repository, other than the whole of it.
+        var dockerfile = Path.Combine(root, "containers", "hatch-runner", "Dockerfile");
+        foreach (var line in File.ReadAllLines(dockerfile))
+        {
+            if (!line.StartsWith("COPY ", StringComparison.Ordinal) || line.Contains("--from=", StringComparison.Ordinal)) continue;
+
+            var source = line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1];
+            if (source != ".") paths.Add(source);
+        }
+
+        paths.Add("containers/hatch-runner/Dockerfile");
+
+        // The guard has to find something, or an empty read would pass it.
+        Assert.Contains("src/Hatch.Cli/Hatch.Cli.csproj", paths);
+        Assert.Contains("src/Hatch.Contracts/Hatch.Contracts.csproj", paths);
+        Assert.Contains("containers/hatch-runner/entrypoint.sh", paths);
+
+        var skipped = paths.Where(path => !Run(path).Docker).ToList();
+        Assert.True(
+            skipped.Count == 0,
+            $".github/ci-scope.sh would skip the Docker jobs for a change to: {string.Join(", ", skipped)}. " +
+            "The runner image is built from each of them. Take them out of the .NET-only case in .github/ci-scope.sh.");
     }
 
     private static (bool Dotnet, bool Docker, bool Migrations, bool Browser) Run(string paths)

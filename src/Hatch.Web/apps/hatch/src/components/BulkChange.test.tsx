@@ -99,6 +99,16 @@ describe('BulkChange', () => {
     expect(words(selectFor('Human work'))).toEqual(['— leave alone —', 'Inherit', 'Human', 'Local', 'Agent']);
   });
 
+  it('offers Category, starting at leave alone, with the issue page\'s three words', () => {
+    const html = render([card(1)]);
+    const match = html.match(/Category<\/span>[\s\S]*?<select[\s\S]*?<\/select>/);
+    expect(match).not.toBeNull();
+    const words = [...match![0].matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]);
+    expect(words).toEqual(['— leave alone —', 'Feature', 'Bug', 'None']);
+    expect(match![0]).toContain(`value="${KEEP}"`);
+    expect(render([card(1)], { ...EMPTY_FORM, category: 'bug' })).toContain('Apply to 1');
+  });
+
   it('has something to apply once any one of the three is chosen', () => {
     expect(render([card(1)], { ...EMPTY_FORM, priority: 'paused' })).toContain('Apply to 1');
     expect(render([card(1)], { ...EMPTY_FORM, preApproval: 'inherit' })).toContain('Apply to 1');
