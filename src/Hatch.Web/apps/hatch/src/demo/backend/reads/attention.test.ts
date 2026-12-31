@@ -32,6 +32,25 @@ describe('GET /api/attention', () => {
     expect([body.conflicts, body.failingBuilds, body.trunkBuilds, body.reviewsHeldBack]).toEqual([[], [], [], 0]);
   });
 
+  it('leaves out a parked card and its question, by its own pause or its project’s', async () => {
+    const own = { ...attentionState, issues: attentionState.issues.map((issue) => (issue.key === 'R-1' ? { ...issue, priorityOwn: 'paused' as const } : issue)) };
+    const { body } = await readFrom<Attention>(own, '/api/attention');
+    expect([body.reviews.length, body.inReviewWithoutPullRequest, body.questions.map((question) => question.id)]).toEqual([0, 1, [1]]);
+
+    const project = { ...attentionState, project: { ...attentionState.project, priority: 'paused' as const, priorityAt: null } };
+    const { body: all } = await readFrom<Attention>(project, '/api/attention');
+    expect([all.reviews.length, all.inReviewWithoutPullRequest, all.questions.length]).toEqual([0, 0, 0]);
+  });
+
+  it('keeps the question on a paused issue in a done column', async () => {
+    const done = {
+      ...attentionState,
+      issues: attentionState.issues.map((issue) => (issue.key === 'R-3' ? { ...issue, statusId: COLUMN.done, priorityOwn: 'paused' as const } : issue)),
+    };
+    const { body } = await readFrom<Attention>(done, '/api/attention');
+    expect(body.questions.map((question) => question.id)).toEqual([2, 1]);
+  });
+
   it('names no standing train: the demo has nothing approved, so its one train is empty', async () => {
     const { body } = await readFrom<Attention>(attentionState, '/api/attention');
     expect(body.standingTrains).toEqual([]);

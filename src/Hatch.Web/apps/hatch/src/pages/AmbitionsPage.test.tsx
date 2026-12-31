@@ -569,6 +569,17 @@ describe('the Waiting on you tile', () => {
     expect(strip(b)).toContain('Holding 2 open issues. The oldest has waited 9 hours.');
   });
 
+  it('leaves the time a question was parked out of both waits', () => {
+    const b = ballot(
+      node('AER-1', 'ambition', {
+        questions: [question(1, 'AER-1', { askedAt: '2026-11-20T03:00:00Z', parkedSeconds: 7 * 3600 })],
+      }),
+    );
+
+    expect(strip(b)).toContain('The oldest has waited 2 hours.');
+    expect(strip(b)).toContain('<span class="text-muted">2 hours</span>');
+  });
+
   it('says the oldest was just asked under a minute', () => {
     const b = ballot(node('AER-1', 'ambition', { questions: [question(1, 'AER-1', { askedAt: '2026-11-20T11:59:30Z' })] }));
 

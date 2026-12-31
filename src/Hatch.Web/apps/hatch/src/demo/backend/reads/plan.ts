@@ -8,6 +8,7 @@ import { cardOf, inBoardOrder } from '../cards';
 import { numbersOf } from '../filters';
 import { get, json, notFound, type Route } from '../router';
 import type { DemoState } from '../state';
+import { isParked, pausedFor } from './boardHealth';
 import { isOpen } from './columns';
 import { byKey, childIndexOf, rollupOf, rollupOver, subtreeOf, type ChildIndex } from './rollup';
 
@@ -77,9 +78,14 @@ function ballotOf(state: DemoState, projectIds: number[]): Ballot {
     .filter((question) => question.answers.length === 0)
     .filter((question) => {
       const issue = byKeyMap.get(question.issueKey);
-      return issue !== undefined && (projectIds.length === 0 || projectIds.includes(issue.projectId));
+      return issue !== undefined && !isParked(state, issue) && (projectIds.length === 0 || projectIds.includes(issue.projectId));
     })
-    .sort(oldestFirst);
+    .sort(oldestFirst)
+    .map((question) => {
+      const asked = Date.parse(question.askedAt);
+      const issue = byKeyMap.get(question.issueKey)!;
+      return { ...question, parkedSeconds: Math.floor(pausedFor(state, issue, asked, state.now.getTime()) / 1000) };
+    });
 
   // Every issue that holds a question, and every issue above one.
   const wanted = new Set<string>();

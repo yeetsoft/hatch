@@ -719,7 +719,10 @@ does with this reading.
 
 The control at the right of the bar is board-wide, not per person. At rest it
 reads **Clear**; the moment anything needs a person or the loop is stuck, it
-lights and opens a panel in two groups.
+lights and opens a panel in two groups. A
+[parked](questions-and-decisions#parked-tickets) ticket is in none of its lists
+or its number; rows about a project, a trunk or a goose finding are not about one
+ticket and stay.
 
 Where the top bar is short of room the control is the robot alone in a square,
 with no word and no counts. While anything waits, one dot sits at its top right, in the colour of

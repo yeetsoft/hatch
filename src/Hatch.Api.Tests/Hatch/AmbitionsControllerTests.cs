@@ -802,6 +802,22 @@ public class AmbitionsControllerTests
     }
 
     [Fact]
+    public async Task Decisions_LeaveOutAQuestionOnAParkedTicket_AndCountItWhenItComesBack()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition", "a");
+        var epic = await h.FileAsync("epic", "e", parentId: ambition.Id);
+        var story = await h.FileAsync("story", "s", parentId: epic.Id);
+        await h.AskAsync(story, "counted?", level: QuestionLevels.HoldName);
+
+        await h.SetPriorityAsync(epic, PriorityLevels.Paused);
+        Assert.Equal(0, Assert.Single(await h.ReadAsync()).Decisions);
+
+        await h.SetPriorityAsync(epic, null);
+        Assert.Equal(1, Assert.Single(await h.ReadAsync()).Decisions);
+    }
+
+    [Fact]
     public async Task AnIssueWithBothAHoldAndBuildQuestions_CountsOnlyTheHoldOne()
     {
         var h = await NewAsync();
@@ -1005,6 +1021,13 @@ public class AmbitionsControllerTests
             var row = Assert.Single(await ReadAsync());
 
             Assert.Equal((stage, why), (row.Stage, row.StageWhy));
+        }
+
+        /// <summary>Sets an issue's own priority, straight to the row.</summary>
+        public async Task SetPriorityAsync(EfHatchIssue issue, int? priority)
+        {
+            issue.Priority = priority;
+            await Db.SaveChangesAsync();
         }
 
         /// <summary>The same controller over another context - one a reader's scope has been put on.</summary>

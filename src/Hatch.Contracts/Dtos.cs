@@ -3399,6 +3399,10 @@ public record CommentCreateRequest(
 /// <see cref="QuestionSettling.Forecast"/>. Filled only for an unanswered question; null on one
 /// already answered.
 /// </param>
+/// <param name="ParkedSeconds">
+/// How long the question's issue was paused since the question was asked, which a wait leaves out.
+/// Filled by the Ballot alone; 0 elsewhere.
+/// </param>
 public record QuestionDto(
     long Id,
     string IssueKey,
@@ -3416,7 +3420,8 @@ public record QuestionDto(
     DateTimeOffset? SettledAt = null,
     string? SettledOn = null,
     DateTimeOffset? OverturnedAt = null,
-    QuestionSettleDto? Settle = null);
+    QuestionSettleDto? Settle = null,
+    long ParkedSeconds = 0);
 
 /// <summary>
 /// When an open question will settle, and on which option, or why it never will - what
@@ -3560,7 +3565,10 @@ public record WaitingDto(IReadOnlyList<WaitingItemDto> Items);
 /// <param name="Title">The ticket's title, or a few words naming the thing where there is no ticket.</param>
 /// <param name="Do">What to do, in one sentence.</param>
 /// <param name="Why">Why it waits, in one sentence.</param>
-/// <param name="Since">When it began to wait.</param>
+/// <param name="Since">
+/// When it began to wait, moved forward by the time its ticket was paused since then, so parked time is not
+/// counted as waited. A row about no ticket carries its own time.
+/// </param>
 /// <param name="Minutes">About how long it takes a person.</param>
 /// <param name="Holds">
 /// How many open tickets cannot move until it clears: its own, the open ones under it, and every open

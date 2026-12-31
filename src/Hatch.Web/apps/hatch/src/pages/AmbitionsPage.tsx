@@ -192,6 +192,13 @@ export function AmbitionsBody({
   );
 }
 
+/** When a question's wait is counted from: when it was asked, moved forward by
+    the time its issue was paused since. */
+function waitingSince(question: Question): string {
+  const at = Date.parse(question.askedAt);
+  return Number.isNaN(at) ? question.askedAt : new Date(at + (question.parkedSeconds ?? 0) * 1000).toISOString();
+}
+
 /** Every question at `hold` on an ambition's tree, with the ambition's title.
     The ballot already orders roots, children and each node's questions, so
     this walks it as it comes: a node's own questions, then each child. */
@@ -286,7 +293,7 @@ export function DecisionsTile({
     );
   }
 
-  const asked = lines.map(({ question }) => Date.parse(question.askedAt)).filter((t) => !Number.isNaN(t));
+  const asked = lines.map(({ question }) => Date.parse(waitingSince(question))).filter((t) => !Number.isNaN(t));
   const oldest = asked.length === 0 ? null : waitedWords(new Date(Math.min(...asked)).toISOString(), now);
   const age = oldest === null ? '' : oldest === 'just asked' ? ' The oldest was just asked.' : ` The oldest has waited ${oldest}.`;
 
@@ -304,7 +311,7 @@ export function DecisionsTile({
               <strong>{ambition}</strong>
               <span className="hatch-plan-key">{question.issueKey}</span>
               <span>{firstLine(question.body)}</span>
-              <span className="text-muted">{waitedWords(question.askedAt, now)}</span>
+              <span className="text-muted">{waitedWords(waitingSince(question), now)}</span>
             </Link>
           </li>
         ))}

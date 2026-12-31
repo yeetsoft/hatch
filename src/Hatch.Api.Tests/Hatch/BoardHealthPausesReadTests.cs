@@ -31,11 +31,12 @@ public class BoardHealthPausesReadTests
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset - the statements come from a real Postgres. Run `make test-api-db`.");
 
-        // The bars' read and the kept wait history's, two statements each.
-        Assert.Equal(4, await TrailReadsAsync(inFlight: false, questions: 1));
-        Assert.Equal(4, await TrailReadsAsync(inFlight: false, questions: 10));
+        // The bars' read, the kept wait history's and (HA-4128) the one that takes paused time off what waits on a
+        // person, two statements each, however many questions wait.
+        Assert.Equal(6, await TrailReadsAsync(inFlight: false, questions: 1));
+        Assert.Equal(6, await TrailReadsAsync(inFlight: false, questions: 10));
         // And the normals', for the issue in flight.
-        Assert.Equal(6, await TrailReadsAsync(inFlight: true, questions: 1));
+        Assert.Equal(8, await TrailReadsAsync(inFlight: true, questions: 1));
     }
 
     private static async Task<int> TrailReadsAsync(bool inFlight, int questions = 0)

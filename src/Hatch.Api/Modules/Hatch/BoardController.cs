@@ -445,9 +445,7 @@ public class BoardController(
         var candidates = issues.Concat(past).Where(Candidate).ToList();
 
         // A card in a paused project is paused too, as the dispatcher reads it.
-        bool PausedNow(CardRow i) =>
-            priorities.Effective(i.Id).Level == PriorityLevels.Paused
-            || priorities.ProjectLevel(i.Id) == ProjectPriorities.Paused;
+        bool PausedNow(CardRow i) => priorities.IsPaused(i.Id);
 
         // A paused card shows no age, and one that was paused leaves that time
         // out of it. Leaving time out only makes a card younger, so the trail is
