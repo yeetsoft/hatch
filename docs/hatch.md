@@ -5971,7 +5971,7 @@ none for a set already there), `remanded` (`POST /issues/{key}/remand` shelved
 this issue into a [dream](#dream) - payload `{ dreamId, to, toId, root }`, the
 column named and numbered as `status_changed` does, `root` true on the issue
 the remand was made from; written on the root and on every descendant that
-moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut` and `second`, `from` and `to` the keys the work left and reached, and on `original` and `cut` also `question`, `epic`, `moved` and `shared`, and on `new` also `setAside`, how many tickets moved; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
+moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut`, `second` and `made` (a key's own claim held the ticket this role lands on), `from` and `to` the keys the work left and reached, and on `original` and `cut` also `question`, `epic`, `moved` and `shared`, and on `new` also `setAside`, how many tickets moved; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
 had already gone quiet past its terms and is taking it over — payload
 `{ from, heardAt }`, the previous holder and when it was last heard from,
 written immediately before the `claim_taken` for the runner taking over),
@@ -6719,7 +6719,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
 | `/issues/{key}/split` | GET | [What a split would move](#what-a-split-would-move). `?blocked=…&stays=…`, both repeatable; writes nothing |
-| `/issues/{key}/split` | POST | [What a split writes](#what-a-split-writes). A person only; `{ blocked, stays, questionId, question, title, stamp, notWaiting, whole }` |
+| `/issues/{key}/split` | POST | [What a split writes](#what-a-split-writes). `{ blocked, stays, questionId, question, title, stamp, notWaiting, whole }`. A key may call it across the line of a claim it already holds; `403` otherwise, `409` for `whole` or a second split of a ticket it already moved |
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
 | `/issues/{key}/questions` | GET | `?open=false` for the answered ones too |
@@ -6916,10 +6916,17 @@ both.
 ### What a split writes
 
 `POST /api/issues/{key}/split` makes the split the read shows, in one transaction.
-It is a person's: a key is `403`. The body is the read's `blocked` and `stays`,
-the `stamp` the person saw, and one question: `questionId` (an open question on the
-split ticket or on a ticket that moves) or `question` (words). `title`,
-`notWaiting` and `whole` are optional.
+The body is the read's `blocked` and `stays`, the `stamp` the caller saw, and one
+question: `questionId` (an open question on the split ticket or on a ticket that
+moves) or `question` (words). `title`, `notWaiting` and `whole` are optional.
+
+A key may call it, but only across the line of a claim it already holds: it is let
+in where it holds a live claim on the split ticket or on one under it, or one of
+those is marked local by `hatch start`. Any other key is `403`, before anything
+else about the request is even read. A key never raises anything: `whole`, sent by
+a key or read true on a plan a key asked about, is `409` - ask the question
+instead - and a key is refused a second split of a ticket it already moved, also
+`409`.
 
 The project row is locked first, so two splits of one epic queue. The plan is read
 again under the lock: a `stamp` that differs, or a named ticket that has since
@@ -6957,7 +6964,11 @@ moved, is a `409` and nothing is written, as is a plan with a `refusal`. Then:
   reached. (`split` is a to-do cut in two, and is another thing.) On a ticket work
   left, `original` and `cut`, it also carries `question`, `epic` (the new epic's
   key), `moved` (the keys that left this ticket) and `shared` (those that had begun
-  on its branch).
+  on its branch). Where a key's own claim let it make the split, one more event,
+  role `made`, lands on the ticket that claim held - the increment's own record
+  that it did something: a stall mark on that claim is declined the way one on a
+  claim that spent nothing is, and a dropped release of it is recorded `worked`
+  rather than `dropped`.
 - **What a session is told.** `GET /api/issues/{key}/work` reads those events as
   `splitOff`, one entry a split, oldest first:
   `{ on, question, newKey, moved, shared, hidden }`. A ticket that is its child
