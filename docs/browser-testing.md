@@ -111,6 +111,19 @@ alone passed 30 of 30 both before and after this change - it needs the wide Chro
 CI now runs beside it to reproduce the crash at all, which a local measurement did not
 attempt; the pull request's own `e2e` checks are the evidence for that condition.
 
+**A CSS `filter` must not ease to or from `none`.** That is what crashed the phone case of
+`DreamsScopeTests` (HA-4219). In Playwright 1.63's Linux WebKit, when the compositor samples
+the `none` end of a running filter transition it gets an empty filter and dereferences a null
+pointer in `WPEWebProcess`. It does so only when it runs ahead of the page's main thread, so
+it needs a busy machine. Every button had `transition: all`, and the gradient Post button
+brightens on hover, so a tap started one. Buttons now ease everything but `filter`
+(`base.css`, `Button.css`, held by `buttonFilterCss.test.ts`). The board's spotlight dim
+(`.hatch-card.hatch-spot-dim`) still eases a blur from `none`; no case hovers it in WebKit.
+
+To name a WebKit crash, run the lanes in Playwright's image with `ulimit -c unlimited`, and
+open the `core` file it leaves with `gdb`. The library is stripped, so read the fault from
+the disassembly and the source paths left in its assertion strings.
+
 `make test-api API_FILTER=<fragment>` and `make test-api-db API_FILTER=<fragment>`
 narrow the API suite the same way, to the classes whose full name contains the
 fragment; a coding session runs the tests its change needs this way and leaves the
