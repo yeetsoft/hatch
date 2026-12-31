@@ -2931,6 +2931,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("WaitingPrWhy")
                         .HasColumnType("text");
 
+                    b.Property<long?>("WaitsForQuestionId")
+                        .HasColumnType("bigint");
+
                     b.Property<int?>("WipLimit")
                         .HasColumnType("integer");
 
@@ -2950,6 +2953,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasFilter("\"Priority\" = 2");
 
                     b.HasIndex("StopgapCauseId");
+
+                    b.HasIndex("WaitsForQuestionId")
+                        .HasFilter("\"WaitsForQuestionId\" IS NOT NULL")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("ActivityAt", "Id")
                         .IsDescending()
@@ -7259,6 +7266,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasForeignKey("StopgapCauseId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchComment", "WaitsForQuestion")
+                        .WithMany()
+                        .HasForeignKey("WaitsForQuestionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("FiledFrom");
 
                     b.Navigation("Parent");
@@ -7268,6 +7280,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Status");
 
                     b.Navigation("StopgapCause");
+
+                    b.Navigation("WaitsForQuestion");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchIssueBreakdown", b =>

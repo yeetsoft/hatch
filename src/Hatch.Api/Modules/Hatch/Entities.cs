@@ -2514,6 +2514,14 @@ public class EfHatchIssue
     public Guid? PrioritySetBy { get; set; }
 
     /// <summary>
+    /// The question a parked ticket waits for, or null. It may be on this ticket or on one below it.
+    /// Cleared when the ticket is paused, so an old question is never shown for a new pause; lifting the
+    /// pause leaves it. Cleared by the database where the question's comment is deleted.
+    /// </summary>
+    public long? WaitsForQuestionId { get; set; }
+    public EfHatchComment? WaitsForQuestion { get; set; }
+
+    /// <summary>
     /// A gate-passer, not a sort key - the opposite shape from
     /// <see cref="Priority"/>. An issue at <see cref="PreApprovalLevels.Express"/>
     /// or above is carried past a column marked <see cref="EfHatchStatus.ExpressSkips"/>
@@ -5895,6 +5903,14 @@ public class EfHatchIssueEvent
     /// whether this was the issue the remand was made from.
     /// </summary>
     public const string Remanded = "remanded";
+
+    /// <summary>
+    /// A split made this ticket, or moved it, or cut it in two. Written on every ticket the split touched.
+    /// The payload is `{ role, from, to, ... }`, `role` one of `original`, `new`, `moved`, `cut` and `second`,
+    /// and `from` and `to` the keys of the ticket the work left and the one it reached. (`split` is a
+    /// to-do cut in two, and is another thing.)
+    /// </summary>
+    public const string SplitOff = "split_off";
 
     /// <summary>
     /// A runner took the lease on this issue - see
