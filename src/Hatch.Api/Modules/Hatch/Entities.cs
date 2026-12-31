@@ -4560,6 +4560,29 @@ public class EfHatchTrunkBuild
     /// from the saved row, never rebuilt from a clock.
     /// </summary>
     public DateTimeOffset? FailingSince { get; set; }
+
+    /// <summary>
+    /// Why <see cref="FixIssueId"/> was named, as one of <see cref="TrunkFixReasons"/> (<c>filed</c>, <c>elected</c> or
+    /// <c>ticked</c>); null where none is named, or where it was named before this was kept. Only an <c>elected</c> issue is
+    /// let go by the clock: a bug filed for the trunk, or an issue a person named, is not.
+    /// </summary>
+    [MaxLength(16)]
+    public string? FixWhy { get; set; }
+
+    /// <summary>When <see cref="FixIssueId"/> was named, by the board's clock; null where none is named or it was named before this was kept.</summary>
+    public DateTimeOffset? FixNamedAt { get; set; }
+
+    /// <summary>
+    /// True once an elected issue was let go because no runner worked it (<see cref="TrunkFixReasons.Quiet"/>): no
+    /// other issue is elected for this outage, so the next failing call files a bug. Cleared when a build passes.
+    /// </summary>
+    public bool ElectionClosed { get; set; }
+
+    /// <summary>
+    /// When the people who can act were told that the named issue has had no runner on it
+    /// (<see cref="TrunkFixQuiet.Window"/>); null until they were. Cleared when the fix is named or let go.
+    /// </summary>
+    public DateTimeOffset? FixQuietToldAt { get; set; }
 }
 
 /// <summary>
