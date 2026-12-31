@@ -3,6 +3,7 @@
    column - is read off the sample's own questions and events here. */
 
 import type { Issue, IssueCard, Parked, Question } from '../../types';
+import { humanWorkStateOf } from './humanWorkState';
 import type { DemoState } from './state';
 
 /** The questions on `key` nobody has answered. */
@@ -115,6 +116,7 @@ export function cardOf(state: DemoState, issue: Issue): IssueCard {
     createdBy: issue.createdBy,
     projectPriority: state.project.priority,
     parked: parkedOf(state, issue),
+    humanWorkState: humanWorkStateOf(state, issue),
   };
 }
 
