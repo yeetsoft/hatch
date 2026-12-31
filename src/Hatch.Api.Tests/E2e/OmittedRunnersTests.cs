@@ -190,9 +190,10 @@ public class OmittedRunnersTests(ITestOutputHelper output)
             await deadline.BoundAsync("waiting for the added row", () => added.WaitForAsync());
             Assert.Contains(AddedReason, await deadline.BoundAsync("reading the added row", () => added.InnerTextAsync()));
             Assert.Equal(1, await deadline.BoundAsync("counting the added Lift", () => added.GetByRole(AriaRole.Button, new() { Name = "Lift", Exact = true }).CountAsync()));
-            Assert.Equal("", await deadline.BoundAsync("reading the runner input", () => runnerInput.InputValueAsync()));
-            Assert.Equal("", await deadline.BoundAsync("reading the reason input", () => reasonInput.InputValueAsync()));
-            Assert.Equal("0/200", await deadline.BoundAsync("reading the counter", () => p.Locator(".hatch-omission-add .text-muted").InnerTextAsync()));
+            // The inputs are cleared after the add resolves, which can be after the row draws: wait for them, do not read them once.
+            await deadline.BoundAsync("waiting for the runner input to clear", () => Assertions.Expect(runnerInput).ToHaveValueAsync(""));
+            await deadline.BoundAsync("waiting for the reason input to clear", () => Assertions.Expect(reasonInput).ToHaveValueAsync(""));
+            await deadline.BoundAsync("waiting for the counter to reset", () => Assertions.Expect(p.Locator(".hatch-omission-add .text-muted")).ToHaveTextAsync("0/200"));
 
             // 6. A blank reason is accepted, and reads as none.
             await deadline.BoundAsync("typing the runner", () => runnerInput.FillAsync(ReasonlessRunner));
