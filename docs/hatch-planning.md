@@ -20,8 +20,10 @@ A planning session leaves the plan **on the ticket**, not in a chat log:
   criteria — what "done" means, in a form somebody else could check. The
   description is the person's own words and stays as written; a session never
   edits it.
-- `POST /api/issues` with `parentKey: "AER-12"` for each story or task the
-  work breaks into. An epic takes stories; a story takes tasks.
+- `POST /api/issues` with `parentKey: "AER-12"` for each piece the work breaks
+  into. New work is a work ticket (`"type":"work"`); one too big to build in one
+  go takes smaller work tickets beneath it, at any depth. An epic still takes
+  stories, and a story tasks.
   A story only a person can do is filed with `humanWork: "human"` on that same
   call, so pre-approval cannot close it as finished with no code. A key may send
   `human` or `local` and nothing else: `agent` and `inherit` are refused, since a key can

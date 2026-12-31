@@ -91,7 +91,7 @@ public static class Prompt
             lines.Add("");
             lines.Add($"The next increment reads a brief of at most {limit.ToString("N0", CultureInfo.InvariantCulture)} characters; this one is {Briefs.Length(issue).ToString("N0", CultureInfo.InvariantCulture)}.");
             lines.Add("The board sends a longer brief back for another analysis session, so write");
-            lines.Add("the brief under that - and where the plan will not fit, cut it into child tasks");
+            lines.Add($"the brief under that - and where the plan will not fit, cut it into child {ChildNoun(issue.Type)}");
             lines.Add("that each do.");
             lines.Add("");
         }
@@ -183,7 +183,7 @@ public static class Prompt
             lines.Add($"Its brief was {sentBack.Length} characters, over the {sentBack.Limit} a move");
             lines.Add("here is spawned on, and it was sent back rather than analysed.");
             lines.Add(sentBack.CanTakeChildren
-                ? "Cut it into child tasks, each under the limit, rather than trimming it in place."
+                ? $"Cut it into child {ChildNoun(issue.Type)}, each under the limit, rather than trimming it in place."
                 : $"A {issue.Type} takes no children, so write the Specification as the slice it keeps");
             if (!sentBack.CanTakeChildren) lines.Add("and file the excess as new sibling tasks under the same parent.");
             if (!sentBack.CanTakeChildren) lines.Add("The limit measures the Specification where there is one, so a short one brings it under; leave the description alone.");
@@ -1506,7 +1506,7 @@ public static class Prompt
             : SharedPullRequest(key, sharedStory, to, offersNoCode)),
         "## When you cannot decide",
         "",
-        ..YoursToDecide(isCheck),
+        ..YoursToDecide(isCheck, issueType),
         "```",
         $"hatch ask {key} \"the question, in one sentence\" \\",
         "    --recommend \"The one you would take: what it means, and what it costs\" \\",
@@ -1729,6 +1729,12 @@ public static class Prompt
     ];
 
     /// <summary>
+    /// What a ticket of this type is cut into: a work ticket takes work tickets, and
+    /// every other type that takes children is cut into tasks.
+    /// </summary>
+    private static string ChildNoun(string? issueType) => issueType == "work" ? "work tickets" : "tasks";
+
+    /// <summary>
     /// What a session decides for itself, said before it is told how to ask. An
     /// open question stops the ticket until a person answers, so a question the
     /// session could have settled costs hours of a stopped ticket and buys
@@ -1736,7 +1742,7 @@ public static class Prompt
     /// kept settling the same way. A check files nothing and orders nothing, so
     /// it is not told to.
     /// </summary>
-    private static string[] YoursToDecide(bool isCheck) =>
+    private static string[] YoursToDecide(bool isCheck, string? issueType) =>
     [
         "Most calls are yours. Ask only when the brief, the ticket's answers and the",
         "repository leave it open and one reason holds, given as `--reason`: `user-sees`",
@@ -1753,7 +1759,7 @@ public static class Prompt
         {
             "Never ask whether to wait for another ticket: use `hatch depends`. Where part",
             "of the work needs a key, site, file or device this runner lacks, land the rest",
-            "and file that part as a task, human work if only a person can do it, even where",
+            $"and file that part as a {(issueType == "work" ? "work ticket" : "task")}, human work if only a person can do it, even where",
             "the Specification says to ask, unless it is the point.",
         }),
         "",
