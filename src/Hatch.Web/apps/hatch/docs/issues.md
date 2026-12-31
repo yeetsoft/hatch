@@ -877,7 +877,7 @@ naming the repository first where more than one trunk is named. Ticking and
 unticking change the page with no reload, and the attention row for the failing
 trunk links to the issue while it is ticked and offers *File a bug* again once it
 is not. An unticked box is disabled, and its hover title says why, on an epic or
-an ambition, on an issue in a finished or deferred column, and where no trunk of
+an ambition, on a work ticket with a child, on an issue in a finished or deferred column, and where no trunk of
 the project is failing. A ticked box is never disabled for those reasons, so a
 finished issue can be let go. A key holder sees the state as words with no box,
 since the route is a person's.
