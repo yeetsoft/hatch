@@ -13,6 +13,7 @@
 import { restorePoint } from './place';
 import type { CloseOffer } from './closeSubtree';
 import type { Lifetime } from './confirmationLifetime';
+import type { PriorityOwn } from './priority';
 import type { Board, IssueMoveRequest } from '../types';
 
 /** A column named on a chicklet. The name is kept, because the chicklet is read
@@ -81,6 +82,24 @@ export interface MovedConfirmation extends Chicklet {
 }
 
 /**
+ * A card that setting its priority to Paused parked. It has a move's states,
+ * and its Undo puts back the level the card had of its own.
+ */
+export interface ParkedConfirmation extends Chicklet {
+  kind: 'parked';
+  /** The level of its own the card had before the parking, `inherit` included. */
+  restore: PriorityOwn;
+  state: MoveState;
+  /** What the chicklet says once it has settled. Null while it says `parked`. */
+  note: string | null;
+}
+
+/** The two kinds with an Undo on them. */
+export type UndoableConfirmation = MovedConfirmation | ParkedConfirmation;
+
+const undoable = (c: Confirmation): c is UndoableConfirmation => c.kind === 'moved' || c.kind === 'parked';
+
+/**
  * A card, and the open work under it, remanded to a dream. Nothing here can be
  * taken back - a remand posts a dream and writes a link row, and neither has an
  * undo - so it has no state, and `canUndo` and `newestUndoable` pass over it.
@@ -93,7 +112,7 @@ export interface RemandedConfirmation extends Chicklet {
   dreamHref: string;
 }
 
-export type Confirmation = FiledConfirmation | MovedConfirmation | RemandedConfirmation;
+export type Confirmation = FiledConfirmation | MovedConfirmation | ParkedConfirmation | RemandedConfirmation;
 
 /** What raising a move takes: everything but what the stack owns. */
 export type MoveRaise = Pick<MovedConfirmation, 'issueKey' | 'title' | 'from' | 'to' | 'restore'>;
@@ -127,6 +146,14 @@ export function raiseMove(stack: Confirmation[], move: MoveRaise, id: number, li
   return [{ ...move, ...unsettled, id, kind: 'moved', lifetime, left: lifetime }, ...stack];
 }
 
+/** What raising a parking takes: everything but what the stack owns. */
+export type ParkRaise = Pick<ParkedConfirmation, 'issueKey' | 'title' | 'restore'>;
+
+/** A card just parked, on the front of the stack, ready to be taken back. */
+export function raisePark(stack: Confirmation[], park: ParkRaise, id: number, lifetime: Lifetime): Confirmation[] {
+  return [{ ...park, id, kind: 'parked', state: 'moved', note: null, lifetime, left: lifetime }, ...stack];
+}
+
 /** A remand that went through, on the front of the stack. */
 export function raiseRemand(
   stack: Confirmation[],
@@ -144,8 +171,8 @@ export function dismiss(stack: Confirmation[], id: number): Confirmation[] {
 }
 
 /**
- * A move chicklet's new state and what it now says. A filed chicklet, and an id
- * that is not in the stack, are left as they were.
+ * A move or a parking chicklet's new state and what it now says. Any other
+ * kind, and an id that is not in the stack, are left as they were.
  *
  * Every state but `undoing` gives the chicklet a full life again: what it now
  * says - back where it was, or why not - is news, and has to be readable for as
@@ -154,14 +181,14 @@ export function dismiss(stack: Confirmation[], id: number): Confirmation[] {
  */
 export function settle(stack: Confirmation[], id: number, state: MoveState, note: string | null): Confirmation[] {
   return stack.map((c) =>
-    c.id === id && c.kind === 'moved' ? { ...c, state, note, left: state === 'undoing' ? c.left : c.lifetime } : c,
+    c.id === id && undoable(c) ? { ...c, state, note, left: state === 'undoing' ? c.left : c.lifetime } : c,
   );
 }
 
 /** Whether time is passing for this chicklet: it leaves at some point, and is not
     waiting on a request. */
 export function counting(c: Confirmation): boolean {
-  return c.left !== null && !(c.kind === 'moved' && c.state === 'undoing');
+  return c.left !== null && !(undoable(c) && c.state === 'undoing');
 }
 
 /**
@@ -206,21 +233,21 @@ export function clockHeld(signals: ClockSignals): boolean {
 
 /** Whether pressing Undo on this chicklet would do anything. A `failed` one
     can be pressed again; one in flight, or settled, cannot. */
-export function canUndo(c: Confirmation): c is MovedConfirmation {
-  return c.kind === 'moved' && (c.state === 'moved' || c.state === 'failed');
+export function canUndo(c: Confirmation): c is UndoableConfirmation {
+  return undoable(c) && (c.state === 'moved' || c.state === 'failed');
 }
 
 /**
- * What the keyboard takes back: the newest move chicklet that has not been
- * undone, so each press walks one further back through the stack. A chicklet
+ * What the keyboard takes back: the newest move or parking chicklet that has
+ * not been undone, so each press walks one further back through the stack. A chicklet
  * that has closed is no longer in the stack, so its move is out of reach.
  *
  * While the newest one is still in flight the answer is that there is nothing -
  * a second keystroke must wait for the first rather than reach past it and
  * undo a move the operator has not seen the end of.
  */
-export function newestUndoable(stack: Confirmation[]): MovedConfirmation | null {
-  const newest = stack.find((c) => c.kind === 'moved' && (c.state === 'undoing' || canUndo(c)));
+export function newestUndoable(stack: Confirmation[]): UndoableConfirmation | null {
+  const newest = stack.find((c) => undoable(c) && (c.state === 'undoing' || canUndo(c)));
   return newest && canUndo(newest) ? newest : null;
 }
 

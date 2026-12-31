@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { moveIssue } from '../api/client';
+import { moveIssue, setPriority } from '../api/client';
 import { appHref } from '../lib/basename';
 import { scopedDreamHref } from '../lib/remand';
 import { scopedPath } from '../lib/scope';
@@ -19,12 +19,18 @@ import {
   newestUndoable,
   raise,
   raiseMove,
+  raisePark,
   raiseRemand,
   settle,
   undoneNote,
   withCascade,
 } from '../lib/confirmations';
-import type { Confirmation, MovedConfirmation, RemandedConfirmation } from '../lib/confirmations';
+import type {
+  Confirmation,
+  MovedConfirmation,
+  ParkedConfirmation,
+  RemandedConfirmation,
+} from '../lib/confirmations';
 import { readLifetime } from '../lib/confirmationLifetime';
 import { HttpError, message } from '../lib/errors';
 import { currentPlatform, undoShortcutLabel } from '../lib/shortcuts';
@@ -46,7 +52,9 @@ const TICK_MS = 250;
  * that opens the issue in a new tab, and they stack rather than replace one
  * another. A drop into another column raises one too, saying from where to
  * where, with an Undo on it: a card dragged one lane too far should cost a
- * keystroke, not a hunt for where it came from.
+ * keystroke, not a hunt for where it came from. A card paused from the board
+ * leaves its column, so it raises one too, saying it is parked, with the same
+ * Undo.
  *
  * Each stays for the lifetime the operator chose on the Settings page - 15
  * seconds unless they said otherwise, or until closed if they said Never - and
@@ -162,6 +170,16 @@ export function ConfirmationsProvider({ children }: { children: ReactNode }) {
     [change],
   );
 
+  const parked = useCallback<IssueConfirmations['parked']>(
+    (park) => {
+      nextId.current += 1;
+      const id = nextId.current;
+      const lifetime = readLifetime();
+      change((prev) => raisePark(prev, park, id, lifetime));
+    },
+    [change],
+  );
+
   const remanded = useCallback<IssueConfirmations['remanded']>(
     (remand) => {
       nextId.current += 1;
@@ -185,7 +203,29 @@ export function ConfirmationsProvider({ children }: { children: ReactNode }) {
 
       change((prev) => settle(prev, id, 'undoing', null));
 
+      // A 409 is the server saying the card is not as this chicklet left it -
+      // somebody changed it since. That is final, and the sentence says what it
+      // holds now. Anything else is a failure that may pass: the button stays so
+      // it can be pressed again.
+      const refuse = (err: unknown) => {
+        const refused = err instanceof HttpError && err.status === 409;
+        change((prev) => settle(prev, id, refused ? 'refused' : 'failed', message(err)));
+      };
+
       void (async () => {
+        if (target.kind === 'parked') {
+          try {
+            const issue = await setPriority(target.issueKey, target.restore, 'paused');
+            // Its project or an ancestor may still pause it.
+            const note = issue.parked ? 'priority put back, still parked' : 'no longer parked';
+            change((prev) => settle(prev, id, 'undone', note));
+            listeners.current.forEach((listener) => listener());
+          } catch (err) {
+            refuse(err);
+          }
+          return;
+        }
+
         try {
           // The card first, and alone gating the rest: if it is not where this
           // chicklet left it, nothing under it is touched either.
@@ -207,12 +247,7 @@ export function ConfirmationsProvider({ children }: { children: ReactNode }) {
           change((prev) => settle(prev, id, 'undone', undoneNote(target, stayed)));
           listeners.current.forEach((listener) => listener());
         } catch (err) {
-          // A 409 is the server saying the card is not where this chicklet
-          // left it - somebody moved it since. That is final, and the sentence
-          // names where it is now. Anything else is a failure that may pass:
-          // the button stays so it can be pressed again.
-          const refused = err instanceof HttpError && err.status === 409;
-          change((prev) => settle(prev, id, refused ? 'refused' : 'failed', message(err)));
+          refuse(err);
         }
       })();
     },
@@ -234,8 +269,8 @@ export function ConfirmationsProvider({ children }: { children: ReactNode }) {
   // Steady across renders, so a surface holding any of these in a dependency
   // list is not re-running on every keystroke elsewhere.
   const value = useMemo(
-    () => ({ confirm, moved, remanded, cascaded, undo, undoNewest, onUndone }),
-    [confirm, moved, remanded, cascaded, undo, undoNewest, onUndone],
+    () => ({ confirm, moved, parked, remanded, cascaded, undo, undoNewest, onUndone }),
+    [confirm, moved, parked, remanded, cascaded, undo, undoNewest, onUndone],
   );
 
   return (
@@ -293,6 +328,7 @@ export function ConfirmationStack({
         {stack.map((c) => (
           <Chicklet key={c.id} c={c} onDismiss={onDismiss}>
             {c.kind === 'moved' && <MoveLine c={c} onUndo={onUndo} />}
+            {c.kind === 'parked' && <ParkLine c={c} onUndo={onUndo} />}
             {c.kind === 'remanded' && <RemandLine c={c} />}
           </Chicklet>
         ))}
@@ -361,19 +397,39 @@ export function Chicklet({
 /**
  * What a move chicklet says under the title: the move, until it has been taken
  * back or has failed to be, and then the sentence that says which.
+ */
+function MoveLine({ c, onUndo }: { c: MovedConfirmation; onUndo: (id: number) => void }) {
+  return <UndoLine c={c} said={`${c.from.name} → ${c.to.name}${cascadeClause(c)}`} onUndo={onUndo} />;
+}
+
+/** The same for a parking: `AER-12 parked`, until it has settled. */
+function ParkLine({ c, onUndo }: { c: ParkedConfirmation; onUndo: (id: number) => void }) {
+  return <UndoLine c={c} said={`${c.issueKey} parked`} onUndo={onUndo} />;
+}
+
+/**
+ * The line, and the Undo on it.
  *
  * The tooltip names the shortcut for the operator's platform, and
  * `aria-keyshortcuts` names both, because the board answers either modifier.
  * Only a failed undo keeps the button: the other endings are final.
  */
-function MoveLine({ c, onUndo }: { c: MovedConfirmation; onUndo: (id: number) => void }) {
+function UndoLine({
+  c,
+  said,
+  onUndo,
+}: {
+  c: MovedConfirmation | ParkedConfirmation;
+  said: string;
+  onUndo: (id: number) => void;
+}) {
   const settled = c.note !== null && c.state !== 'undoing';
   const undoing = c.state === 'undoing';
 
   return (
     <span className="hatch-confirmation-move">
       <span className={c.state === 'moved' || undoing ? undefined : 'hatch-confirmation-note'}>
-        {settled ? c.note : `${c.from.name} → ${c.to.name}${cascadeClause(c)}`}
+        {settled ? c.note : said}
       </span>
       {(c.state === 'moved' || c.state === 'failed' || undoing) && (
         <button

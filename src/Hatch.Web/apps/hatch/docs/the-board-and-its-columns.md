@@ -297,6 +297,17 @@ lot is read and opened like any other, but it cannot be dragged, and nothing can
 be dropped there. Its status can still be set from its peek or its page. A story
 that its epic draws as a dot goes where the epic goes.
 
+Set a ticket to **Paused** from its peek or [the console](#the-console) on the
+board and its card leaves its column at once. A chicklet in the corner reads
+**AER-12 parked**, with **Undo**. **Undo**, or **⌘Z** (**Ctrl+Z**) on the board,
+puts back the level the ticket had of its own, **Inherit** included, and the
+card returns to its place. It takes back parkings and moves newest first. If
+the ticket's priority has been set again since, **Undo** changes nothing and the
+chicklet says so. Setting another level on a parked ticket brings its card back
+at once. Parking an epic or story takes what follows it out of the columns with
+the board's next read. A ticket in a done or deferred column, or already parked,
+raises no chicklet.
+
 A card in the lot says why it is parked. Its first mark is a `⏸` and a few
 words: the time it has been parked (`12d`) where the ticket was paused itself,
 `with AER-12` where a ticket above it was, and `with its project` where its
@@ -331,7 +342,8 @@ name and count of each column that has any, and a tap on a card opens the issue.
 A card there wears the same `⏸` mark and words. A group with more cards than the
 page loads has **Show all**. It stays open through **Back** and follows the
 filters and the console as the strip does. The **Full board** on a phone draws
-the strip and cells.
+the strip and cells. Parking a card on the stacked board moves it into that
+section and raises the same chicklet and **Undo**.
 
 A paused card in a done column is not parked: it stays there, faded, with the
 bare `⏸`, as the card under the cursor in a drag is drawn.

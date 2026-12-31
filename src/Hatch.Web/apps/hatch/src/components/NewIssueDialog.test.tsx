@@ -42,6 +42,7 @@ vi.mock('./AttachmentDropZone', () => ({
 const CONFIRMATIONS: IssueConfirmations = {
   confirm: () => undefined,
   moved: () => undefined,
+  parked: () => undefined,
   remanded: () => undefined,
   cascaded: () => undefined,
   undo: () => undefined,

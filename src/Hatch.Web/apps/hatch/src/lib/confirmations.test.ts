@@ -12,6 +12,7 @@ import {
   newestUndoable,
   raise,
   raiseMove,
+  raisePark,
   raiseRemand,
   settle,
   undoneNote,
@@ -575,5 +576,60 @@ describe('a remanded chicklet', () => {
     expect(settle(stack, 2, 'undone', 'x')).toEqual(stack);
     expect(age(stack, 4_000)[0].left).toBe(11_000);
     expect(age(stack, LIFE)).toEqual([]);
+  });
+});
+
+describe('a parking', () => {
+  const park = (key: string) => ({ issueKey: key, title: `title ${key}`, restore: 'inherit' as const });
+
+  it('goes on the front, ready to be taken back, with all its life left', () => {
+    const [c] = raisePark(stacked('filed'), park('AER-12'), 7, LIFE);
+
+    expect(c).toEqual({
+      id: 7,
+      kind: 'parked',
+      issueKey: 'AER-12',
+      title: 'title AER-12',
+      restore: 'inherit',
+      state: 'moved',
+      note: null,
+      lifetime: LIFE,
+      left: LIFE,
+    });
+    expect(canUndo(c)).toBe(true);
+  });
+
+  it('settles as a move does, and holds its time while the undo is in flight', () => {
+    const stack = age(raisePark([], park('AER-1'), 1, LIFE), 1_000);
+    const flying = settle(stack, 1, 'undoing', null);
+
+    expect(counting(flying[0])).toBe(false);
+    expect(flying[0].left).toBe(LIFE - 1_000);
+    expect(settle(flying, 1, 'undone', 'no longer parked')[0]).toMatchObject({ note: 'no longer parked', left: LIFE });
+  });
+
+  /* The keyboard walks both kinds, newest first. */
+  it('is taken back in turn with moves', () => {
+    let stack = raiseMove(raisePark(stacked('moved'), park('AER-12'), 2, LIFE), drop('AER-13'), 3, LIFE);
+    const undone: number[] = [];
+
+    for (let next = newestUndoable(stack); next; next = newestUndoable(stack)) {
+      undone.push(next.id);
+      stack = settle(stack, next.id, 'undone', 'done');
+    }
+
+    expect(undone).toEqual([3, 2, 1]);
+  });
+
+  it('holds the keyboard while its own undo is in flight', () => {
+    const stack = settle(raisePark(stacked('moved'), park('AER-12'), 2, LIFE), 2, 'undoing', null);
+
+    expect(newestUndoable(stack)).toBeNull();
+  });
+
+  it('is no place for a close offer to attach to', () => {
+    const stack = raisePark([], park('AER-1'), 1, LIFE);
+
+    expect(withCascade(stack, 'AER-1', [entry('AER-5', 1, 1024)])).toBe(stack);
   });
 });

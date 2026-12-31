@@ -54,10 +54,18 @@ public class IssueExpediteController(
     /// </summary>
     [HttpPut("{key}/priority")]
     [RequireRole(PersonRole.User)]
-    public Task<ActionResult<IssueDto>> PutIssuePriority(string key, PriorityRequest request, CancellationToken ct) =>
-        PriorityLevels.TryParseOwn(request.Priority, out var level)
-            ? SetAsync(key, level, ct)
-            : Task.FromResult<ActionResult<IssueDto>>(BadRequest(UnknownPriority(request.Priority)));
+    public Task<ActionResult<IssueDto>> PutIssuePriority(string key, PriorityRequest request, CancellationToken ct)
+    {
+        if (!PriorityLevels.TryParseOwn(request.Priority, out var level)) return Refuse(request.Priority);
+
+        int? from = null;
+        if (request.From is not null && !PriorityLevels.TryParseOwn(request.From, out from)) return Refuse(request.From);
+
+        return SetAsync(key, level, ct, expects: request.From is not null, from);
+
+        Task<ActionResult<IssueDto>> Refuse(string? name) =>
+            Task.FromResult<ActionResult<IssueDto>>(BadRequest(UnknownPriority(name)));
+    }
 
     /// <summary>
     /// The 400's sentence, shared with <c>POST /issues</c> so a priority named
@@ -86,12 +94,18 @@ public class IssueExpediteController(
     /// pressed twice on a card two people are looking at leaves one trail
     /// entry and not three.
     /// </remarks>
-    private async Task<ActionResult<IssueDto>> SetAsync(string key, int? level, CancellationToken ct)
+    private async Task<ActionResult<IssueDto>> SetAsync(
+        string key, int? level, CancellationToken ct, bool expects = false, int? from = null)
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
         var issue = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
+
+        if (expects && from != issue.Priority)
+            return Conflict(
+                $"{IssueKey.Format(projectKey, number)} has been set to {PriorityLevels.OwnName(issue.Priority)} since, " +
+                "so nothing changed");
 
         if (level != issue.Priority)
         {

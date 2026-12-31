@@ -19,6 +19,7 @@ vi.mock('./TypeControl', () => ({
 const CONFIRMATIONS: IssueConfirmations = {
   confirm: () => undefined,
   moved: () => undefined,
+  parked: () => undefined,
   remanded: () => undefined,
   cascaded: () => undefined,
   undo: () => undefined,
