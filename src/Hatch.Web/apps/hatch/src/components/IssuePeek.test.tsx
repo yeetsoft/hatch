@@ -129,6 +129,19 @@ describe('IssuePeek', () => {
     expect(html).toContain('Open the issue');
   });
 
+  it('says the category of a feature or a bug, and nothing for none or absent', () => {
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
+      navigator: {},
+      location: { pathname: '/' },
+    });
+
+    expect(render(noop, { category: 'bug' })).toMatch(/hatch-peek-category bug[^>]*>.*Bug/);
+    expect(render(noop, { category: 'feature' })).toMatch(/hatch-peek-category feature[^>]*>.*Feature/);
+    expect(render(noop, { category: 'none' })).not.toContain('hatch-peek-category');
+    expect(render()).not.toContain('hatch-peek-category');
+  });
+
   it('draws the effective level and its source for a card set to inherit', () => {
     vi.stubGlobal('window', {
       matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),

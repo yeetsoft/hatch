@@ -29,6 +29,19 @@ describe('MoreFilters', () => {
     expect(html).toContain('title="More filters"');
   });
 
+  it('draws the Category group above Assignee, with any, feature, bug and none', () => {
+    const html = render();
+    expect(html).toContain('aria-label="Category"');
+    expect(html.indexOf('aria-label="Category"')).toBeLessThan(html.indexOf('aria-label="Assignee"'));
+    for (const word of ['Any', 'Feature', 'Bug', 'None']) expect(html).toContain(`<span>${word}</span>`);
+  });
+
+  it('is lit for the category alone, and the tooltip names it', () => {
+    const html = render({ ...DEFAULT_FILTER, category: 'bug' });
+    expect(html).toContain('hatch-facet--lit');
+    expect(html).toContain('title="More filters - Category: Bug"');
+  });
+
   it('is lit for the assignee alone', () => {
     const html = render({ ...DEFAULT_FILTER, assignee: 'unassigned' });
     expect(html).toContain('hatch-facet--lit');
