@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -55,6 +56,87 @@ public class QuestionSettleJobDatabaseTests
         Assert.Equal(asked.Count, events.Count);
         Assert.Equal(asked.Count, events.Select(e => e.IssueId).Distinct().Count());
         Assert.All(events, e => Assert.Equal(DecisionsReport.BoardName, e.Actor));
+    }
+
+    public enum Order { SweepFirst, AnswerFirst, AtOnce }
+
+    [SkippableTheory]
+    [InlineData(Order.SweepFirst)]
+    [InlineData(Order.AnswerFirst)]
+    [InlineData(Order.AtOnce)]
+    public async Task APersonsAnswerRacingTheSweep_MarksTheTicketOnce_ByWhicheverCameFirst(Order order)
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
+        var connection = await HatchDatabase.PrepareAsync();
+
+        await using var seed = Context(connection);
+        var world = await QuestionSettleWorld.SeedAsync(seed, Now, 60, 1440, QuestionLevels.BuildName);
+        var issue = await world.IssueAsync();
+        var question = await world.AskHumanWorkAsync(issue, Now.AddHours(-2));
+        var time = new FakeTimeProvider(Now);
+        var person = new AnsweringActor("Ada", ActorKind.Person, MaySetHumanWork: true);
+
+        async Task SweepAsync()
+        {
+            await using var db = Context(connection);
+            await new QuestionSettleJob(db, time, NullLogger<QuestionSettleJob>.Instance).RunAsync(default);
+        }
+
+        async Task AnswerAsync()
+        {
+            await using var db = Context(connection);
+            await new QuestionAnswers(db, time).WriteWithEffectAsync(
+                issue.Id, question.Id, HumanWorkAsks.MakeHumanWork, person, via: null, default);
+        }
+
+        switch (order)
+        {
+            case Order.SweepFirst:
+                await SweepAsync();
+                await AnswerAsync();
+                break;
+            case Order.AnswerFirst:
+                await AnswerAsync();
+                await SweepAsync();
+                break;
+            default:
+                // Both are started while a third connection holds the question's row lock. Neither may get past it
+                // (so each takes that lock), and once it is let go they come one after the other.
+                await using (var holder = new Npgsql.NpgsqlConnection(connection))
+                {
+                    await holder.OpenAsync();
+                    await using var hold = await holder.BeginTransactionAsync();
+                    await using (var lockRow = new Npgsql.NpgsqlCommand(
+                        "SELECT 1 FROM hatch.\"Comments\" WHERE \"Id\" = @id FOR UPDATE", holder, hold))
+                    {
+                        lockRow.Parameters.AddWithValue("id", question.Id);
+                        await lockRow.ExecuteScalarAsync();
+                    }
+
+                    var both = Task.WhenAll(SweepAsync(), AnswerAsync());
+                    await Task.Delay(TimeSpan.FromSeconds(2));
+                    Assert.False(both.IsCompleted, "the sweep and the answer should wait on the question's row lock");
+
+                    await hold.CommitAsync();
+                    await both;
+                }
+                break;
+        }
+
+        await using var read = Context(connection);
+        Assert.True((await read.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id)).HumanWork);
+        var marks = await read.IssueEvents.AsNoTracking()
+            .Where(e => e.IssueId == issue.Id && e.Kind == EfHatchIssueEvent.HumanWorkChanged).ToListAsync();
+        var mark = Assert.Single(marks);
+        // Whoever came first did it: the board where the sweep did, the person where their answer did.
+        var row = await read.Comments.AsNoTracking().SingleAsync(c => c.Id == question.Id);
+        Assert.Contains(mark.Actor, new[] { DecisionsReport.BoardName, "Ada" });
+        if (order == Order.SweepFirst) Assert.Equal(DecisionsReport.BoardName, mark.Actor);
+        if (order == Order.AnswerFirst) Assert.Equal("Ada", mark.Actor);
+        // Answered first, the sweep finds it answered and settles nothing.
+        if (order == Order.AnswerFirst) Assert.Null(row.SettledAt);
+        // Whichever came first, the person's answer is on the question.
+        Assert.Single(await read.Comments.AsNoTracking().Where(c => c.AnswersId == question.Id).ToListAsync());
     }
 
     [SkippableFact]
