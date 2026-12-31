@@ -489,7 +489,8 @@ public class ReportsController(
                 row.Window.MedianWaitSeconds, row.Window.P90WaitSeconds,
                 row.Window.AnsweredBy.Select(a => new DecisionActorDto(a.Name, a.Kind, a.Count)).ToList(),
                 row.Window.Approved,
-                row.Window.ApprovedBy.Select(a => new DecisionActorDto(a.Name, a.Kind, a.Count)).ToList()));
+                row.Window.ApprovedBy.Select(a => new DecisionActorDto(a.Name, a.Kind, a.Count)).ToList(),
+                row.Window.Reasons.Select(r => new DecisionReasonDto(r.Reason, r.Count)).ToList()));
 
     private static ReworkRowDto ReworkRowOf(ReworkReport.Row row) =>
         new(row.ProjectId, row.Key, ReworkPeriodOf(row.Current), ReworkPeriodOf(row.Previous));

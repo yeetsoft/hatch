@@ -292,6 +292,31 @@ public class ReportsControllerDecisionsTests
     }
 
     [Fact]
+    public async Task ReasonsAsked_AreReadThroughTheRoute_ForAProjectAndTheBoard()
+    {
+        var h = await NewAsync();
+        var aer = await AddIssueAsync(h, h.ProjectId);
+        var ops = await AddIssueAsync(h, h.OtherId);
+        foreach (var (issue, reason) in new (EfHatchIssue, string?)[]
+                 { (aer, "money"), (aer, "money"), (aer, null), (ops, "person-only"), (ops, "user-sees") })
+            (await AskAsync(h, issue, Now.AddDays(-1))).Reason = reason;
+
+        await h.Db.SaveChangesAsync();
+
+        var decisions = Value(await h.Reports.GetDecisions(null, null, null, default));
+
+        string?[] order = [.. QuestionReasons.All, null];
+        var project = decisions.Projects.Single(p => p.Key == "AER").Window;
+        Assert.Equal(order, project.Reasons.Select(r => r.Reason));
+        Assert.Equal([0, 2, 0, 0, 0, 1], project.Reasons.Select(r => r.Count));
+        Assert.Equal(project.Asked, project.Reasons.Sum(r => r.Count));
+
+        var board = decisions.Board.Window;
+        Assert.Equal([1, 2, 0, 0, 1, 1], board.Reasons.Select(r => r.Count));
+        Assert.Equal(board.Asked, board.Reasons.Sum(r => r.Count));
+    }
+
+    [Fact]
     public async Task ProjectsAreInKeyOrder_AndProjectId_NarrowsThemAndTheBoard()
     {
         var h = await NewAsync();

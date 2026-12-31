@@ -31,10 +31,11 @@ public class QuestionSetAsideTests
     // ---- the helper ----
 
     [Fact]
-    public async Task TheNewQuestion_HasTheSameWordsOptionsAndUndo_AndNoLevelTheBoardSet()
+    public async Task TheNewQuestion_HasTheSameWordsOptionsUndoAndReason_AndNoLevelTheBoardSet()
     {
         var w = await NewAsync();
         var old = await w.AskAsync(level: QuestionLevels.BuildName);
+        old.Reason = QuestionReasons.Money;
         old.SettledAt = Now.AddHours(-1);
         old.SettledOn = "per-node";
         old.OnAnswer = EfHatchComment.OnAnswerHumanWork;
@@ -47,6 +48,7 @@ public class QuestionSetAsideTests
         Assert.Equal((w.Parked.Id, EfHatchComment.Question, "splitter", ActorKind.Key, Now),
             (read.IssueId, read.Kind, read.Author, read.AuthorKind, read.CreatedAt));
         Assert.Equal((old.Body, old.Options, old.Undo), (read.Body, read.Options, read.Undo));
+        Assert.Equal(QuestionReasons.Money, read.Reason);
         Assert.Equal((old.OnAnswer, old.OnAnswerOption), (read.OnAnswer, read.OnAnswerOption));
         Assert.True(Questions.ReadOptions(read.Options)!.Single(o => o.Recommended).Recommended);
         Assert.Null(read.Level);
