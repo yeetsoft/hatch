@@ -56,6 +56,7 @@ internal static class IssueCardProjection
                 i.InboxAt,
                 i.NoCode,
                 i.CreatedBy,
+                i.Category,
                 i.CreatedAt,
                 i.ActivityAt,
                 Claim = new ClaimSnapshot(
@@ -171,6 +172,7 @@ internal static class IssueCardProjection
                 Contribution: contributions.GetValueOrDefault(i.Id),
                 TrunkFix: trunkFixes.GetValueOrDefault(i.Id),
                 CreatedBy: i.CreatedBy,
+                Category: Categories.Name(i.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope,

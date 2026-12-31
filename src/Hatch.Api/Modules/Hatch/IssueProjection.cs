@@ -424,6 +424,7 @@ public static class IssueProjection
                 SpecificationWrittenByKind: issue.SpecificationWrittenByKind,
                 TitleLevel: TitleLevels.Name(issue.TitleLevel),
                 TitleStandIn: issue.TitleStandIn,
+                Category: Categories.Name(issue.Category),
                 LeftWholeReason: issue.LeftWholeReason,
                 LeftWholeName: issue.LeftWholeName,
                 Stopgap: issue.Stopgap,

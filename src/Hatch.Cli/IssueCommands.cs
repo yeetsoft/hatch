@@ -249,6 +249,11 @@ public sealed class IssueCommands(Cli cli)
         if (issue.TitleLevel is { Length: > 0 } titleLevel)
             cli.Say.Line($"title level:  {titleLevel} - {TitleLevelAllows(titleLevel)}");
 
+        // Said for none too, so a reader sees the ticket has one to set. Said
+        // only where the board sent it: an older board sends none.
+        if (issue.Category is { Length: > 0 } category)
+            cli.Say.Line($"category:     {category}");
+
         // Said only where the board sent true: false is the ordinary issue and
         // a board older than this command sends nothing, and neither needs a
         // line. The mark is no level, so it sits beside the level's line and

@@ -74,7 +74,8 @@ public class BoardController(
         string CreatedBy,
         DateTimeOffset CreatedAt,
         bool StoryOnEpic,
-        DateTimeOffset ActivityAt);
+        DateTimeOffset ActivityAt,
+        int Category);
 
     /// <summary>
     /// The projection itself, as an expression tree so it translates to SQL -
@@ -118,7 +119,8 @@ public class BoardController(
         i.CreatedBy,
         i.CreatedAt,
         i.Type == "story" && i.Project!.StoriesOnEpics && i.Parent != null && i.Parent.Type == "epic",
-        i.ActivityAt);
+        i.ActivityAt,
+        i.Category);
 
     /// <summary>
     /// The WIP section as the board draws it, with what each project that has a
@@ -590,6 +592,7 @@ public class BoardController(
                 Contribution: contributions.GetValueOrDefault(i.Id),
                 TrunkFix: trunkFixes.GetValueOrDefault(i.Id),
                 CreatedBy: i.CreatedBy,
+                Category: Categories.Name(i.Category),
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope,
