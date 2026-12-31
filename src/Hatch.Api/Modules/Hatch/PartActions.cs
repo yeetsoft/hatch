@@ -691,7 +691,7 @@ public sealed class AskQuestion : TicketAction
 
         // At the strictest level, so nothing builds or merges until it is answered. No effect is stored on an answer.
         var asked = QuestionAsks.Stage(
-            host.Db, issue.Id, actorName, ActorKind.Person, question.Trim(), Questions.WriteOptions(offered), undo: null,
+            host.Db, issue.Id, actorName, ActorKind.Person, question.Trim(), Questions.WriteOptions(offered), undo: null, reason: null,
             QuestionLevels.HoldName, now);
 
         // The message needs the question's id, which it has once saved: still inside the press's own transaction.

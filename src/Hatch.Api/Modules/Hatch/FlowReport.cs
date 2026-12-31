@@ -25,11 +25,12 @@ public static class FlowReport
     /// wrote that first answer; the kind is null on a note the board wrote or an
     /// older row that kept none. <paramref name="SettledAt"/> is when the board let the work go
     /// ahead on it, and <paramref name="OverturnedAt"/> when a person overturned it.
+    /// <paramref name="Reason"/> is why the asker said it was a person's, or null where none was given.
     /// </summary>
     public sealed record Question(
         long IssueId, long Id, DateTimeOffset AskedAt, DateTimeOffset? AnsweredAt, DateTimeOffset? LapsedAt = null,
         string? AnsweredBy = null, string? AnsweredByKind = null,
-        DateTimeOffset? SettledAt = null, DateTimeOffset? OverturnedAt = null);
+        DateTimeOffset? SettledAt = null, DateTimeOffset? OverturnedAt = null, string? Reason = null);
 
     /// <summary>One work-log session against an issue.</summary>
     public sealed record Session(long IssueId, DateTimeOffset EndedAt, bool IsError);
