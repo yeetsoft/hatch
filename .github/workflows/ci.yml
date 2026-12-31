@@ -101,7 +101,10 @@ jobs:
     # which is the one failure mode this service exists to prevent.
     services:
       postgres:
-        image: postgres:18
+        # Docker Hub's official image, through Google's cache of it. Not Amazon's
+        # public registry: its data quota is per address, hosted runners share
+        # addresses, and pulls failed there with "Data limit exceeded".
+        image: mirror.gcr.io/library/postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636 # ethos:allow - the image registry's name, not a site host
         env:
           POSTGRES_USER: hatch
           POSTGRES_PASSWORD: hatch
@@ -348,8 +351,7 @@ jobs:
   # On a push to the trunk the base is the previous trunk tip, so a green trunk
   # means the merge itself was safe.
   #
-  # Pulls postgres:18 anonymously like the api job, so known failure #30 (Docker
-  # Hub's 429) reaches it too.
+  # Pulls the same pinned Postgres digest as the api job.
   #
   # A pull request runs it only when it changes a migration, a contract step, the
   # check itself or CI (`migrations` in .github/ci-scope.sh). The trunk always
@@ -368,7 +370,7 @@ jobs:
       HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@localhost:5432/hatch_test
     services:
       postgres:
-        image: postgres:18
+        image: mirror.gcr.io/library/postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636 # ethos:allow - the image registry's name, not a site host
         env:
           POSTGRES_USER: hatch
           POSTGRES_PASSWORD: hatch
@@ -710,7 +712,7 @@ jobs:
       E2E_SHARDS: 8
     services:
       postgres:
-        image: postgres:18
+        image: mirror.gcr.io/library/postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636 # ethos:allow - the image registry's name, not a site host
         env:
           POSTGRES_USER: hatch
           POSTGRES_PASSWORD: hatch
@@ -1122,8 +1124,16 @@ jobs:
       - name: hatch image workflow
         run: artifacts/hatch/linux-x64/hatch image workflow > /tmp/hatch-runner-image.yml
 
+      - name: Download actionlint
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/actionlint.tar.gz \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz # ethos:allow - GitHub's own release host, not a site host
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+
       - name: actionlint the handed-out workflow
-        run: docker run --rm -v /tmp:/lint -w /lint rhysd/actionlint:latest -color hatch-runner-image.yml
+        run: /tmp/actionlint -color /tmp/hatch-runner-image.yml
 
       # The handed-out workflow builds through docker/build-push-action, not
       # docker build: render the Dockerfile it would, and pass the action the

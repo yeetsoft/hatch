@@ -67,7 +67,6 @@ NewIssueOneDialogTests.cs 2
 NewIssueScreeningTests.cs 1
 NewIssueShapingTests.cs 1
 NewIssueShortcutTests.cs 3
-NewIssueSideBySideTests.cs 21
 NewIssueTitleLevelPageTests.cs 6
 NewIssueWorkTests.cs 2
 NoCodeFieldTests.cs 3
