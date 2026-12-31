@@ -128,8 +128,10 @@ export interface Project {
   questionClockAwayEasyMinutes?: number | null;
   /** How many minutes a hard question waits while every owner is away, or null where the usual wait applies. See ProjectDto.QuestionClockAwayHardMinutes. */
   questionClockAwayHardMinutes?: number | null;
-  /** The level a question settles to, 'build' or 'merge', or null where both waits are null. See ProjectDto.QuestionClockLevel. */
+  /** The level an easy question settles to, 'build' or 'merge', or null where every wait is null. See ProjectDto.QuestionClockLevel. */
   questionClockLevel?: 'build' | 'merge' | null;
+  /** The level a hard question settles to, 'build' or 'merge', or null where questionClockLevel is. See ProjectDto.QuestionClockHardLevel. */
+  questionClockHardLevel?: 'build' | 'merge' | null;
   /** Who last changed the question clock, a clear included, or null until the first write. See ProjectDto.QuestionClockBy. */
   questionClockBy?: string | null;
   /** When the question clock was last changed, or null until the first write. See ProjectDto.QuestionClockAt. */
@@ -2356,11 +2358,14 @@ export interface ProjectAgentAllowanceWriteRequest {
   perDay: number;
 }
 
-/** A write to a project's question clock; all three null clears it. See ProjectQuestionClockWriteRequest (Hatch.Contracts). */
+/** A write to a project's question clock; everything null clears it. See ProjectQuestionClockWriteRequest (Hatch.Contracts). */
 export interface ProjectQuestionClockWriteRequest {
   easyMinutes: number | null;
   hardMinutes: number | null;
+  /** The level for an easy question, and for a hard one too where hardLevel is left out. */
   level: 'build' | 'merge' | null;
+  /** The level for a hard question. */
+  hardLevel?: 'build' | 'merge' | null;
   /** The away pair; the write is the whole setting, so leaving these out clears them. */
   awayEasyMinutes?: number | null;
   awayHardMinutes?: number | null;

@@ -4667,6 +4667,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<int?>("QuestionClockEasyMinutes")
                         .HasColumnType("integer");
 
+                    b.Property<string>("QuestionClockHardLevel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<int?>("QuestionClockHardMinutes")
                         .HasColumnType("integer");
 

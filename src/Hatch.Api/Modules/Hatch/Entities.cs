@@ -595,12 +595,21 @@ public class EfHatchProject
     public int? QuestionClockAwayHardMinutes { get; set; }
 
     /// <summary>
-    /// The level a question settles to when its wait runs out: <c>build</c> or
-    /// <c>merge</c> (see <c>QuestionLevels</c>). Null only where both waits are
+    /// The level an easy question settles to when its wait runs out: <c>build</c> or
+    /// <c>merge</c> (see <c>QuestionLevels</c>). A hard one settles to it too where
+    /// <see cref="QuestionClockHardLevel"/> is null. Null only where every wait is
     /// null. Written only by <see cref="ProjectsController.PutQuestionClock"/>.
     /// </summary>
     [MaxLength(16)]
     public string? QuestionClockLevel { get; set; }
+
+    /// <summary>
+    /// The level a hard question settles to where it differs from
+    /// <see cref="QuestionClockLevel"/>, or null to use that one. Written only by
+    /// <see cref="ProjectsController.PutQuestionClock"/>.
+    /// </summary>
+    [MaxLength(16)]
+    public string? QuestionClockHardLevel { get; set; }
 
     /// <summary>
     /// Who last changed the question clock, a clear included, as a name rather
