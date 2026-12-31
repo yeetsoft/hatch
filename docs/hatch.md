@@ -4417,6 +4417,13 @@ Two workflows that both fail a `build` job still show one `build` row. A run no
 workflow claims counts at its app's newest run of that name. Where the workflow
 runs cannot be read, every failed run counts, as before.
 
+A check from a workflow run whose event is `schedule` does not count, whether
+it failed, passed or is still running: GitHub puts a scheduled run's checks on
+the newest commit of the trunk, and a nightly job tests the world on that day,
+not the commit. A run started by hand still counts, and so does a run whose
+event cannot be read. Where only scheduled checks are left, the verdict is
+`none`. Commit statuses are not workflow runs and count as before.
+
 **One verdict per issue per repository**, unique on `(IssueId, Canonical)`, for
 the reason the [merge check](#merge-check) is: a passing repository must not
 overwrite a failing one. An issue's build failed if any of its rows says so.
@@ -4480,7 +4487,9 @@ of a repository's trunk rather than an issue's branch — a trunk build is
 nobody's issue, so it is not keyed on one. `Verdict` is the same four
 ([above](#build-check)), by the same rules: a check run or a commit status
 fails the same way, a pending build carries whatever has already failed, and a
-runner asks about `none` again until ten minutes after `ShaSince`.
+runner asks about `none` again until ten minutes after `ShaSince`. It counts
+checks by the same rule as a build check, so a failed scheduled run never reads
+as a broken trunk.
 
 **One verdict per repository per trunk**, unique on `(Canonical, Trunk)`: two
 projects may bind one repository with different base branches, and a single
