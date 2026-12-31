@@ -272,7 +272,8 @@ public class BoardCardMarksTests(ITestOutputHelper output)
         // The marks row holds only what the tile cannot say.
         string Marks(string title) => string.Join(",", byTitle[title].GetProperty("marks").EnumerateArray().Select(m => m.GetString()));
         Assert.Equal("↓", Marks(Cards[5]));
-        Assert.Equal("⏸", Marks(Cards[6]));
+        // A parked card's pause says how long it has been parked: minutes, for a card just filed.
+        Assert.Matches(@"^⏸ (<1m|\d+m)$", Marks(Cards[6]));
         Assert.Equal("?", Marks(Cards[1]));
         foreach (var bare in new[] { Cards[0], Cards[2], Cards[3], Cards[4] })
             Assert.Equal("", Marks(bare));
