@@ -247,13 +247,14 @@ export function actionHeadWords(a: GooseAction, now: Date): string {
     : `${a.issueKey ?? 'A ticket'} asked whether it is human work, ${ago}`;
 }
 
-/** Where the action stands: a pause is standing or ended; a question is open or answered, and by whom. */
+/** Where the action stands: a pause is standing or ended; a question is open, answered or settled by the board, and by whom. */
 export function actionStateWords(a: GooseAction, now: Date): string {
   if (a.kind === 'pause') {
     if (a.state === 'standing') return 'Standing';
     return a.endedAt ? `Ended ${agoWords(a.endedAt, now)}` : 'Ended';
   }
   if (a.state === 'open') return 'Open';
+  if (a.state === 'settled') return `Settled "${a.answer ?? ''}" by ${a.answeredBy ?? 'Hatch'}`;
   const answer = `Answered "${a.answer ?? ''}"`;
   return a.answeredBy ? `${answer} by ${a.answeredBy}` : answer;
 }

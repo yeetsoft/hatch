@@ -1,6 +1,7 @@
 import { Menu } from '@hatch/ui';
 import type { Assignee } from '../types';
 import { UNASSIGNED, assigneeToken } from '../lib/assignee';
+import { CATEGORIES } from '../lib/category';
 import { filedBySummary } from '../lib/filter';
 import type { CardFilter } from '../lib/filter';
 import { facetClass } from '../lib/facet';
@@ -24,9 +25,20 @@ export function assigneeOptions(assignees: Assignee[]): FacetOption[] {
 }
 
 /**
+ * The category choices, "any" first: feature, bug and none, as the one table
+ * (lib/category.ts) words them.
+ */
+export function categoryOptions(): FacetOption[] {
+  return [
+    { value: '', text: 'Any' },
+    ...CATEGORIES.map((category) => ({ value: category.name, text: category.word })),
+  ];
+}
+
+/**
  * The "…" button at the end of the desktop filter row: a popover holding the
  * filters used too seldom to earn room in a row that must fit one line - today
- * the Assignee and Filed by. The button is lit while any filter behind it is set, so a
+ * the Category, Assignee and Filed by. The button is lit while any filter behind it is set, so a
  * filtered board never looks unfiltered, and its tooltip names what is set.
  *
  * Assignee is radio rows and not a native <select>: a native picker opened inside a panel
@@ -49,10 +61,13 @@ export function MoreFilters({
   const options = assigneeOptions(assignees);
   const chosen = options.find((option) => option.value === filter.assignee);
   const names = filedBy.map((f) => f.name);
+  const categories = categoryOptions();
+  const categorySet = filter.category !== '';
   const assigneeSet = filter.assignee !== '';
   const filedBySet = filter.filedBy !== null;
-  const set = assigneeSet || filedBySet;
+  const set = categorySet || assigneeSet || filedBySet;
   const named = [
+    categorySet && `Category: ${categories.find((o) => o.value === filter.category)?.text ?? filter.category}`,
     assigneeSet && `Assignee: ${chosen?.text ?? filter.assignee}`,
     filedBySet && `Filed by: ${filedBySummary(filter.filedBy, names.length)}`,
   ].filter(Boolean);
@@ -72,6 +87,20 @@ export function MoreFilters({
         </button>
       )}
     >
+      <p className="hatch-more-filters-title">Category</p>
+      <div className="hatch-types-panel" role="group" aria-label="Category">
+        {categories.map((option) => (
+          <label key={option.value} className="hatch-types-row">
+            <input
+              type="radio"
+              name="hatch-filter-category"
+              checked={option.value === filter.category}
+              onChange={() => onChange({ ...filter, category: option.value })}
+            />
+            <span>{option.text}</span>
+          </label>
+        ))}
+      </div>
       <p className="hatch-more-filters-title">Assignee</p>
       <div className="hatch-types-panel" role="group" aria-label="Assignee">
         {options.map((option) => (

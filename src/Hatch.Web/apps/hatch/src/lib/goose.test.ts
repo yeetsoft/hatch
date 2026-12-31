@@ -408,6 +408,13 @@ describe('what the board did', () => {
     expect(actionStateWords(question({ state: 'answered', answer: 'No' }), NOW)).toBe('Answered "No"');
   });
 
+  it('says the board settled a question, and on what', () => {
+    expect(
+      actionStateWords(question({ state: 'settled', answer: 'Make it human work', answeredBy: 'Hatch' }), NOW),
+    ).toBe('Settled "Make it human work" by Hatch');
+    expect(actionPressWords(question({ state: 'settled', answer: 'Make it human work', answeredBy: 'Hatch' }))).toBeNull();
+  });
+
   it('names the press only while something is left to press', () => {
     expect(actionPressWords(action())).toBe("Lift pause on the runner's page");
     expect(actionPressWords(question())).toBe('Answer on the ticket');

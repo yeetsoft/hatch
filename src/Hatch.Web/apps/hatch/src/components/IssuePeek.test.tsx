@@ -129,6 +129,19 @@ describe('IssuePeek', () => {
     expect(html).toContain('Open the issue');
   });
 
+  it('says the category of a feature or a bug, and nothing for none or absent', () => {
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
+      navigator: {},
+      location: { pathname: '/' },
+    });
+
+    expect(render(noop, { category: 'bug' })).toMatch(/hatch-peek-category bug[^>]*>.*Bug/);
+    expect(render(noop, { category: 'feature' })).toMatch(/hatch-peek-category feature[^>]*>.*Feature/);
+    expect(render(noop, { category: 'none' })).not.toContain('hatch-peek-category');
+    expect(render()).not.toContain('hatch-peek-category');
+  });
+
   it('draws the effective level and its source for a card set to inherit', () => {
     vi.stubGlobal('window', {
       matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
@@ -351,7 +364,7 @@ describe('IssuePeek human work below', () => {
   it('lists the cards first, before the title and the meta row', () => {
     stubWindow();
     const html = render(noop, {}, below(2));
-    expect(html).toContain('Human work below');
+    expect(html).toContain('Human work ready below');
     expect(html).toContain('href="/issues/AER-10"');
     expect(html).toContain('href="/issues/AER-11"');
     const at = html.indexOf('hatch-humanbelow');
@@ -362,8 +375,8 @@ describe('IssuePeek human work below', () => {
 
   it('draws no heading when there is none beneath', () => {
     stubWindow();
-    expect(render()).not.toContain('Human work below');
-    expect(render(noop, {}, [])).not.toContain('Human work below');
+    expect(render()).not.toContain('Human work ready below');
+    expect(render(noop, {}, [])).not.toContain('Human work ready below');
   });
 
   it('folds past five into a line to the peeked card', () => {
@@ -371,6 +384,30 @@ describe('IssuePeek human work below', () => {
     const html = render(noop, {}, below(6));
     expect(html).toContain('and 1 more');
     expect(html).toContain('href="/issues/AER-1"');
+  });
+});
+
+describe('IssuePeek, the Ready or Blocked strip', () => {
+  const blocked = { ready: false, startsAt: null, waitsOn: ['AER-7'], waitsOnFrom: null, waitsOnBeyondScope: false };
+
+  it('leads a blocked human card, before the human work below and the title', () => {
+    stubWindow();
+    const html = render(noop, { humanWork: 'human', humanWorkState: blocked }, [
+      card({ key: 'AER-10', humanWork: 'human' }),
+    ]);
+    const at = html.indexOf('hatch-humanstate');
+    expect(at).toBeGreaterThan(-1);
+    expect(html).toContain('hatch-humanstate--blocked hatch-humanstate--compact');
+    expect(html).toContain('Waits on 1 ticket that is not done.');
+    expect(at).toBeLessThan(html.indexOf('hatch-humanbelow'));
+    expect(at).toBeLessThan(html.indexOf('hatch-peek-title'));
+    // The page's own Depends on section is not in a dialog to go to.
+    expect(html).not.toContain('#depends-on');
+  });
+
+  it('draws none on an agent card', () => {
+    stubWindow();
+    expect(render(noop, { humanWork: 'agent', humanWorkState: null })).not.toContain('hatch-humanstate');
   });
 });
 

@@ -349,7 +349,11 @@
    caught halfway, as the word goes, would be measured as what the bar needs
    (lib/useBarMeter.ts). */
 .hatch-topbar .hatch-topbar-new {
-  transition-property: color, background-color, border-color, box-shadow, filter;
+  transition:
+    color var(--transition),
+    background-color var(--transition),
+    border-color var(--transition),
+    box-shadow var(--transition);
 }
 
 /* The plus alone: a square at the bar's facet height, and 44px under a finger. */
@@ -4994,6 +4998,66 @@ button.hatch-card-stories:focus-visible {
   flex-wrap: wrap;
 }
 
+/* The peek's category, read only: the issue page's pill without its press
+   cursor, and at the badge's size so the row stays one line. */
+.hatch-category-pill.hatch-peek-category {
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--t-small);
+  cursor: default;
+}
+
+/* The strip above the status bar on open human work, and at the head of its
+   peek. Built the way the status bar under it is: a tinted ground, a line, and
+   a 4px leading edge in the state's colour. Ready wears the person colour,
+   blocked the danger one; the glyph and the word carry the meaning as well, so
+   it is never colour alone. */
+.hatch-humanstate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-5);
+  background: color-mix(in srgb, var(--state-color) 10%, var(--card));
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--state-color);
+  border-radius: var(--r);
+}
+.hatch-humanstate--ready { --state-color: var(--flow-person); --state-ink: var(--on-flow-person); }
+.hatch-humanstate--blocked { --state-color: var(--danger); --state-ink: var(--on-accent); }
+.hatch-humanstate-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.hatch-humanstate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  padding: var(--sp-1-5) var(--sp-4);
+  border-radius: var(--r-pill);
+  background: var(--state-color);
+  color: var(--state-ink);
+  font-size: var(--t-section);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.hatch-humanstate-lead { font-size: var(--t-meta); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.hatch-humanstate-link { margin-left: auto; font-size: var(--t-label); white-space: nowrap; }
+.hatch-humanstate-why { margin: 0; color: var(--muted); font-size: var(--t-body); }
+.hatch-humanstate-reason { margin: 0; font-size: var(--t-meta); font-weight: 600; }
+.hatch-humanstate .hatch-progress-list { margin: 0; }
+.hatch-humanstate .hatch-progress-row { border-top-color: color-mix(in srgb, var(--state-color) 25%, var(--line)); }
+/* The row for a ticket the reader's scope does not hold: muted, no key, no count. */
+.hatch-humanstate-beyond { color: var(--muted); font-weight: 400; }
+/* In the peek the strip is one size down. */
+.hatch-humanstate--compact { padding: var(--sp-2-5) var(--sp-3); }
+.hatch-humanstate--compact .hatch-humanstate-pill { font-size: var(--t-body); padding: var(--sp-1) var(--sp-3); }
+.hatch-humanstate--compact .hatch-humanstate-lead { font-size: var(--t-body); }
+/* A phone: the pill on its own line, then the sentence, then the rows. */
+@media (max-width: 40rem) {
+  .hatch-humanstate-pill { flex: 0 0 100%; justify-content: flex-start; }
+  .hatch-humanstate-link { margin-left: 0; }
+}
+@media (pointer: coarse) {
+  .hatch-humanstate .hatch-progress-row { min-height: 44px; }
+}
+
 /* The open human work beneath the peeked card: the person wash and a leading
    edge in the person colour, as the issue page's bars do. The heading and the
    ◆ carry the meaning as well, so it is not colour alone. */
@@ -5229,6 +5293,12 @@ button.hatch-card-stories:focus-visible {
   border: none;
   margin: 0;
   padding: 0;
+}
+
+/* A legend is not a flex item, so the column's gap does not reach it. */
+.hatch-question-waits__level legend {
+  padding: 0;
+  margin-bottom: var(--sp-2);
 }
 
 .hatch-question-waits__level label {
@@ -6823,7 +6893,7 @@ input.hatch-inline-title-input {
   padding-left: var(--sp-2);
 }
 
-/* An issue page's Progress section with open human work somewhere beneath it:
+/* An issue page's Progress section with ready human work somewhere beneath it:
    the same purple rule and wash a board card wears, so a person reading the
    page sees which way to drill. The ground is opaque and the wash sits over it,
    as on .hatch-card.human - --person-bg is translucent, so a row washed inside
@@ -6837,7 +6907,7 @@ input.hatch-inline-title-input {
   background-image: linear-gradient(var(--person-bg), var(--person-bg));
 }
 
-/* A child row that is open human work, or has some beneath it. Padded in and
+/* A child row that is ready human work, or has some beneath it. Padded in and
    pulled back out by the same amount, so its columns line up with the rows that
    wear nothing. */
 .hatch-progress-row.hatch-progress-row--human {
@@ -6848,8 +6918,8 @@ input.hatch-inline-title-input {
   box-shadow: inset 3px 0 0 var(--flow-person);
 }
 
-/* The words on a marked row: "human work" where it is the work, "human work
-   below" where it is the way to it. Sized as .hatch-meter-waiting is, drawn in
+/* The words on a row: "human work · ready" where it is the work, "human work
+   ready below" where it is the way to it. Sized as .hatch-meter-waiting is, drawn in
    the hue of .hatch-card-humanwork. */
 .hatch-human-chip {
   padding: 0 var(--sp-1-5);
@@ -6861,7 +6931,14 @@ input.hatch-inline-title-input {
   white-space: nowrap;
 }
 
-/* "- human work below" in a section's title, which is bold: plain weight so
+/* "human work · blocked": nobody can start it yet, so it is grey and unfilled. */
+.hatch-human-chip--blocked {
+  background: none;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+}
+
+/* "- human work ready below" in a section's title, which is bold: plain weight so
    the section's name stays the heading. */
 .hatch-human-below {
   font-weight: 400;

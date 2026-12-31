@@ -48,3 +48,47 @@ public sealed record SplitCutDto(string Key, string Title, IReadOnlyList<string>
 public sealed record SplitWaiterDto(string Key, string Title, string WaitsOn);
 
 public sealed record SplitStuckDto(string Key, string Title, string Why);
+
+/// <summary>
+/// What a person asks the split to do. The plan is read again inside the write, so
+/// <paramref name="Stamp"/> is how it knows the board still looks as the person saw it.
+/// </summary>
+/// <param name="Blocked">The tickets that cannot be finished, each under the split one and open, as the read takes them.</param>
+/// <param name="Stays">Tickets a person kept back, each under the split one, as the read takes them.</param>
+/// <param name="QuestionId">An open question the new ticket waits for, on the split ticket or one below it; null where <paramref name="Question"/> asks a new one or none is wanted.</param>
+/// <param name="Question">A new question to ask, in a sentence, or null.</param>
+/// <param name="Title">What the new ticket is called, or null for the title the plan offered.</param>
+/// <param name="Stamp">The plan's <see cref="SplitPlanDto.Stamp"/> the person saw; a write whose plan now differs is refused.</param>
+/// <param name="NotWaiting">Tickets elsewhere that should not wait on the new ticket, though they waited on what moved.</param>
+/// <param name="Whole">The plan said nothing would stay, so the split ticket itself carries on as the new one and nothing is made.</param>
+public sealed record SplitRequest(
+    string[]? Blocked,
+    string[]? Stays,
+    long? QuestionId,
+    string? Question,
+    string? Title,
+    string Stamp,
+    string[]? NotWaiting,
+    bool Whole);
+
+/// <summary>
+/// What a split did.
+/// </summary>
+/// <param name="Key">The ticket that was split.</param>
+/// <param name="NewKey">The ticket the work moved to. With <paramref name="Whole"/> it is <paramref name="Key"/>.</param>
+/// <param name="Title">What the new ticket is called.</param>
+/// <param name="Moved">The keys of the tickets that moved whole, in board order. Empty with <paramref name="Whole"/>.</param>
+/// <param name="Second">The tickets cut in two, each with the second half's key.</param>
+/// <param name="QuestionId">The question the new ticket waits for, or null.</param>
+/// <param name="Whole">Nothing was made: the split ticket itself is the parked one.</param>
+public sealed record SplitResultDto(
+    string Key,
+    string NewKey,
+    string Title,
+    IReadOnlyList<string> Moved,
+    IReadOnlyList<SplitSecondDto> Second,
+    long? QuestionId,
+    bool Whole);
+
+/// <summary>A story cut in two: the one that stays, and the second half made for what moved.</summary>
+public sealed record SplitSecondDto(string Key, string NewKey);

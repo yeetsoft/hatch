@@ -11,7 +11,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// Once a minute, settles the questions that have waited past their project's time: moves each to the
 /// project's question-clock level, stamps <see cref="EfHatchComment.SettledAt"/> and <see cref="EfHatchComment.SettledOn"/>, writes one
 /// <see cref="EfHatchIssueEvent.QuestionLevelChanged"/> event with the board as the actor, and queues the
-/// question's chat message again at its new level. What counts as settling is
+/// question's chat message again at its new level. Where the question carries a stored action and the board
+/// settles on the option that holds it, the action is done in the same save (<see cref="EfHatchComment.OnAnswer"/>). What counts as settling is
 /// <see cref="QuestionSettling.Decide"/>; this reads the facts, and writes. It then puts right the chat message
 /// of each open question whose clock no longer says what the message does, as when its ticket was parked
 /// or came back.
@@ -154,7 +155,7 @@ public class QuestionSettleJob(
         db.ChangeTracker.Clear();
 
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-        await LockAsync(id, ct);
+        await QuestionRowLock.AcquireAsync(db, id, ct);
 
         var now = time.GetUtcNow();
         if (await QuestionSettleRead.ReadAsync(db, now, id, ct, actors) is not { } read) return;
@@ -165,6 +166,19 @@ public class QuestionSettleJob(
         row.SettledAt = now;
         row.SettledWaitMinutes = settling.WaitMinutes;
         row.SettledOn = settling.Option;
+
+        // The stored action decides what settling does, as it does for an answer: no word of the question is read.
+        // The board settles the question and does not answer it, so it stays a decision to look back on.
+        var humanWork = false;
+        if (row.OnAnswer == EfHatchComment.OnAnswerHumanWork
+            && row.OnAnswerOption is { } place
+            && Questions.ReadOptions(row.Options) is { } offered
+            && place >= 0 && place < offered.Count
+            && string.Equals(settling.Option, offered[place].Label, StringComparison.Ordinal))
+        {
+            var issue = await db.Issues.FirstAsync(i => i.Id == read.IssueId, ct);
+            humanWork = HumanWorkWrites.Stage(issue, true, DecisionsReport.BoardName, now, questionId: id);
+        }
 
         db.IssueEvents.Add(new EfHatchIssueEvent
         {
@@ -190,7 +204,7 @@ public class QuestionSettleJob(
             var content = QuestionChatContent.Build(
                 links, id, IssueKey.Format(read.ProjectKey, read.Number), read.IssueTitle, read.Body,
                 Questions.ReadOptions(read.Options), settling.Level,
-                settle: QuestionSettleNotes.Settled(settling, now));
+                settle: QuestionSettleNotes.Settled(settling, now, humanWork));
             await chatOutbox.QueueAsync(ChatMessageKind.Question, $"comment:{id}", read.ProjectId, content, ct);
         }
 
@@ -198,19 +212,6 @@ public class QuestionSettleJob(
         if (transaction is not null) await transaction.CommitAsync(ct);
 
         db.ChangeTracker.Clear();
-    }
-
-    /// <summary>
-    /// Held to the end of the transaction. An answer's insert, a level change and another sweep's lock on
-    /// this row each wait here, then read what this wrote.
-    /// </summary>
-    private async Task LockAsync(long id, CancellationToken ct)
-    {
-        if (db.Database.IsNpgsql())
-        {
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT 1 FROM hatch.\"Comments\" WHERE \"Id\" = {id} FOR UPDATE", ct);
-        }
     }
 
     /// <summary>
@@ -271,7 +272,7 @@ public class QuestionSettleJob(
         db.ChangeTracker.Clear();
 
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-        await LockAsync(id, ct);
+        await QuestionRowLock.AcquireAsync(db, id, ct);
 
         if (await QuestionSettleRead.ReadAsync(db, time.GetUtcNow(), id, ct, actors) is not { } read) return;
         if (QuestionSettling.Forecast(read.Facts, read.Clock) is not { } forecast) return;

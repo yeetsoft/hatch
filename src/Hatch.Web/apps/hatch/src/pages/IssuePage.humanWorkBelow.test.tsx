@@ -85,6 +85,16 @@ const card = (key: string, statusId: number, parentKey: string | null, humanWork
   projectPriority: 'normal',
 });
 
+/** An open human-work card as the server sends it: ready, or waiting on a ticket. */
+const ready = (key: string, statusId: number, parentKey: string | null): IssueCard => ({
+  ...card(key, statusId, parentKey, 'human'),
+  humanWorkState: { ready: true, startsAt: null, waitsOn: [], waitsOnFrom: null, waitsOnBeyondScope: false },
+});
+const blocked = (key: string, statusId: number, parentKey: string | null): IssueCard => ({
+  ...card(key, statusId, parentKey, 'human'),
+  humanWorkState: { ready: false, startsAt: null, waitsOn: ['AER-9'], waitsOnFrom: null, waitsOnBeyondScope: false },
+});
+
 /** The page's list of human work for issue `E`, over `beneath` and the issue itself. */
 const render = (beneath: IssueCard[], scopeKeys: string[] = []): string =>
   renderToStaticMarkup(
@@ -98,12 +108,12 @@ const rowCount = (html: string) => (html.match(/class="hatch-humanbelow-row"/g) 
 describe('HumanWorkAtop: the page\'s list of human work', () => {
   const under = (taskStatus: number, humanWork: HumanWork = 'human') => [
     card('S', TODO, 'E'),
-    card('T', taskStatus, 'S', humanWork),
+    taskStatus === TODO && humanWork === 'human' ? ready('T', TODO, 'S') : card('T', taskStatus, 'S', humanWork),
   ];
 
   it('lists a human task two levels down, its key linked and its title beside it', () => {
     const html = render(under(TODO));
-    expect(html).toContain('Human work below');
+    expect(html).toContain('Human work ready below');
     expect(html).toContain('href="/issues/T"');
     expect(html).toContain('T title');
     expect(rowCount(html)).toBe(1);
@@ -121,12 +131,16 @@ describe('HumanWorkAtop: the page\'s list of human work', () => {
     expect(render(under(statusId, humanWork))).toBe('');
   });
 
+  it('draws nothing when the human work is all blocked', () => {
+    expect(render([blocked('S', TODO, 'E'), blocked('T', TODO, 'S')])).toBe('');
+  });
+
   it('draws nothing when there is no human work', () => {
     expect(render([card('S', TODO, 'E'), card('T', TODO, 'S')])).toBe('');
   });
 
   it('shows five rows and a line for the rest, linking to the Progress section', () => {
-    const tasks = ['A', 'B', 'C', 'D', 'F', 'G'].map((k) => card(`T${k}`, TODO, 'E', 'human'));
+    const tasks = ['A', 'B', 'C', 'D', 'F', 'G'].map((k) => ready(`T${k}`, TODO, 'E'));
     const html = render(tasks);
     expect(rowCount(html)).toBe(6);
     expect(html).toContain('and 1 more');
@@ -135,7 +149,7 @@ describe('HumanWorkAtop: the page\'s list of human work', () => {
   });
 
   it('keeps the scope in the address before the fragment', () => {
-    const tasks = ['A', 'B', 'C', 'D', 'F', 'G'].map((k) => card(`T${k}`, TODO, 'E', 'human'));
+    const tasks = ['A', 'B', 'C', 'D', 'F', 'G'].map((k) => ready(`T${k}`, TODO, 'E'));
     expect(render(tasks, ['AER'])).toContain('href="/issues/E?scope=AER#progress"');
   });
 });

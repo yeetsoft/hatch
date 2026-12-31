@@ -145,6 +145,16 @@ public class IssueThreadController(
         if (undo is not null && !QuestionUndo.IsValid(undo))
             return BadRequest($"\"{undo}\" is not a grade of undo - it is \"{QuestionUndo.Easy}\", \"{QuestionUndo.Hard}\", or nothing at all");
 
+        // Why the question is a person's belongs to the asking in the same way, and is refused in the same ways.
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim().ToLowerInvariant();
+        if (reason is not null && kind != EfHatchComment.Question)
+            return BadRequest($"only a \"{EfHatchComment.Question}\" says why it is a person's - leave reason out");
+        if (reason is not null && !QuestionReasons.IsValid(reason))
+            return BadRequest(
+                $"\"{reason}\" is not a reason a question is a person's - it is "
+                + string.Join(", ", QuestionReasons.All.Select(r => $"\"{r}\""))
+                + ", or nothing at all");
+
         if (kind == EfHatchComment.Draft) return await PostDraftAsync(key, body, ct);
 
         if (kind == EfHatchComment.Answer)
@@ -203,7 +213,7 @@ public class IssueThreadController(
         if (kind == EfHatchComment.Question)
         {
             comment = QuestionAsks.Stage(
-                db, issueId, actor, authorKind, body, Questions.WriteOptions(Trimmed(request.Options)), undo, level: null, now);
+                db, issueId, actor, authorKind, body, Questions.WriteOptions(Trimmed(request.Options)), undo, reason, level: null, now);
         }
         else
         {
