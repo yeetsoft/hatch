@@ -89,6 +89,8 @@ the next heading of the same level and stop.
   who may call each?
   - [What a split would move](#what-a-split-would-move) - What would move if an
     epic were split at its blocker?
+  - [What a split writes](#what-a-split-writes) - What does a split change, and
+    what does it leave alone?
 - [The battery](#the-battery) - How much Claude is left, and when does it
   come back?
 - [What is waiting on you](#what-is-waiting-on-you) - Has the loop stopped on
@@ -5944,7 +5946,7 @@ none for a set already there), `remanded` (`POST /issues/{key}/remand` shelved
 this issue into a [dream](#dream) - payload `{ dreamId, to, toId, root }`, the
 column named and numbered as `status_changed` does, `root` true on the issue
 the remand was made from; written on the root and on every descendant that
-moved, beside its `status_changed`), `claim_taken`, `claim_lapsed` (a take found a lease that
+moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut` and `second`, `from` and `to` the keys the work left and reached; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
 had already gone quiet past its terms and is taking it over — payload
 `{ from, heardAt }`, the previous holder and when it was last heard from,
 written immediately before the `claim_taken` for the runner taking over),
@@ -6692,6 +6694,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
 | `/issues/{key}/split` | GET | [What a split would move](#what-a-split-would-move). `?blocked=…&stays=…`, both repeatable; writes nothing |
+| `/issues/{key}/split` | POST | [What a split writes](#what-a-split-writes). A person only; `{ blocked, stays, questionId, question, title, stamp, notWaiting, whole }` |
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
 | `/issues/{key}/questions` | GET | `?open=false` for the answered ones too |
@@ -6884,6 +6887,55 @@ deferred.
 A `400` names a `blocked` or `stays` key that is not under the split ticket (a
 hidden one reads the same), a `blocked` one that is not open, or one named in
 both.
+
+### What a split writes
+
+`POST /api/issues/{key}/split` makes the split the read shows, in one transaction.
+It is a person's: a key is `403`. The body is the read's `blocked` and `stays`,
+the `stamp` the person saw, and one question: `questionId` (an open question on the
+split ticket or on a ticket that moves) or `question` (words). `title`,
+`notWaiting` and `whole` are optional.
+
+The project row is locked first, so two splits of one epic queue. The plan is read
+again under the lock: a `stamp` that differs, or a named ticket that has since
+moved, is a `409` and nothing is written, as is a plan with a `refusal`. Then:
+
+- **The new epic** is filed in the same project, under the same parent, of the same
+  type and in the same column, filed from the split ticket, at the bottom of the
+  column. It copies the settings the tickets below inherit and the limits on the
+  original, each with who set it, and is set to Paused.
+- **A moved ticket** changes only its parent, to the new epic or to the second half
+  of a story cut in two. A priority of its own goes back to inherit, so the pause
+  reaches it; one already Paused stays. What it waits on is unchanged.
+- **A story cut in two** gets a second story under the new epic, copied the same
+  way. It waits on what the story waits on, and on the story itself where the
+  story shares one branch and a moved task has begun.
+- **The question** on the split ticket is set aside and asked again on the new
+  epic; on a ticket that moves it stays and the new epic points at it; words are
+  a new question on the new epic. The new epic points at it with
+  `WaitsForQuestionId`.
+- **Waiting.** The new epic waits on whatever the split ticket still waits on, and
+  whatever waited on the split ticket waits on both, less the `notWaiting` ones. A
+  ticket elsewhere that waits on a moved ticket gets one comment naming what it
+  waits for and the question.
+- **Texts.** The split ticket's Specification gains a `## Split off` section: the
+  date, the question, the new epic and the tickets that moved. The new epic's opens
+  with what it waits for and its tickets, then the original's text under
+  `## From KEY` (its description where it has no Specification). The board writes
+  both, so neither reads as a person's edit, and no description changes.
+- **History.** A `split_off` event, with the actor, on the split ticket, the new
+  epic, every moved ticket and each story cut and its second half. The payload is
+  `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut` and
+  `second`, and `from` and `to` the keys of the ticket the work left and the one it
+  reached. (`split` is a to-do cut in two, and is another thing.)
+
+With `whole: true`, allowed only where the plan says `whole`, nothing is made: the
+split ticket itself is paused and points at the question.
+
+Before it commits, every ticket that moved, and each new one, is read again as the
+dispatcher reads it. One that does not read as paused rolls everything back, with a
+`409` naming it. The answer is a `SplitResultDto`: `{ key, newKey, title, moved,
+second, questionId, whole }`.
 
 ## The battery
 
