@@ -509,7 +509,11 @@ public sealed class SecondTrySweepTests : IDisposable
         Assert.Equal(1, request.ProjectId);
         Assert.Equal("bug", request.Type);
         Assert.Equal("Nightly run failing: Runner image", request.Title);
-        Assert.Equal(PriorityLevels.NormalName, request.Priority);
+        Assert.Null(request.Priority);
+        Assert.Null(request.LocalModel);
+        Assert.Null(request.TitleLevel);
+        Assert.Null(request.Design);
+        Assert.Null(request.HumanWork);
         Assert.Null(request.StatusId);
         Assert.Null(request.PreApproval);
         Assert.Equal("Run: https://example.test/repo/actions/runs/7\n\nit broke\nline two", request.Specification);

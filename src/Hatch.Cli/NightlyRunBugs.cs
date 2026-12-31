@@ -105,10 +105,11 @@ public static class NightlyRunBugs
 
     private static async Task FileAsync(Runtime runtime, int projectId, Case @case, string body, CancellationToken ct)
     {
+        // The board refuses any level a key names, priority included, so none is sent: no priority reads as normal.
         var created = await runtime.QuietBoard.CreateIssueAsync(
             new IssueCreateRequest(
                 projectId, "bug", TitleFor(@case.Name), null, null, null, null,
-                Priority: PriorityLevels.NormalName, Specification: body),
+                Specification: body),
             ct);
         if (created is null) return;
 
