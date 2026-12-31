@@ -1210,6 +1210,42 @@ ahead on the recommended option before you were asked, and the question keeps
 waiting, now as a [look back](questions-and-decisions#looking-back) on the
 Ballot, until you keep it or overturn it.
 
+## Splitting an epic
+
+An epic with one ticket stuck can be split, so the rest finishes. The stuck
+tickets, and whatever waits on them, move under a new epic that is paused and
+carries the question that has to be settled first. What is done, and what is
+free to go on, stays where it was and can close.
+
+A person splits an epic once the read of what would move looks right (see
+[the API reference](api-reference#issues)). A session cannot yet. The read says
+which tickets move, which stay, and which story is cut in two: a story with
+done work and stuck work gets a second story under the new epic for the stuck
+part.
+
+What the split does, in one step or not at all:
+
+- The new epic is filed beside the original, in the same column and under the
+  same parent, filed from it, and paused. It carries the original's settings,
+  so the tickets under it behave as they did.
+- A moved ticket changes nothing but its parent. A priority of its own goes back
+  to inherit, so the pause reaches it.
+- The question goes with the work. One asked on the epic is set aside and asked
+  again on the new epic. One asked on a ticket that moves stays there. Typed
+  words become a new question.
+- The new epic waits on whatever the original still waits on, and whatever
+  waited on the original waits on both, except the tickets you name. A ticket
+  elsewhere that waits on a moved one gets one comment saying so.
+- The original's Specification gains a `## Split off` section naming the date,
+  the question, the new epic and the tickets that moved. The new epic's opens
+  with what it waits for, then carries the original's text. Neither reads as
+  somebody's edit, and no description changes.
+- Every ticket the split touched shows a `split_off` event in its history.
+
+If the board changed since you looked, or two people split the same epic at
+once, the second is refused and asks you to read the plan again. When nothing
+would stay, the epic itself is paused instead and nothing new is made.
+
 ## Import and bulk edit
 
 **Manage → Import** reads a directory of `.md` files, previews what each one
