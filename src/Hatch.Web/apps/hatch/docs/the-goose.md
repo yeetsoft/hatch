@@ -191,7 +191,7 @@ off meant both.
 A person is told once a project's ready work has sat unclaimed - once while a
 runner that could take it sits idle, and once while no live runner can take it
 at all. Both read the same board the dispatcher does and add no rule of their
-own about what is ready: a row the board's own scan calls clear, or parked
+own about what is ready: a row the board's own scan calls clear, or held back
 only behind higher-ranking work, that is not a hop and is not the merge
 train's. Ready work filed as the bug for another finding is left out of both,
 so a finding does not watch its own fix.
@@ -254,7 +254,7 @@ AER-12's own limit is full (2 of 2)"*. The evidence gives:
 - how many counted tickets a runner could move, and how many are being worked.
 
 A ticket whose priority is paused never appears: a paused ticket frees its
-slot, so it is not counted against the limit at all. Nor does parked work - human
+slot, so it is not counted against the limit at all. Nor does exempt work - human
 work, a ticket held for a person, one with a question that holds it, or one no live
 runner could take - since it frees its slot the same way.
 

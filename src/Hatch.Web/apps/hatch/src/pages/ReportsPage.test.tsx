@@ -99,7 +99,7 @@ describe('ReportsPage', () => {
     );
 
     expect(html).toContain('WIP');
-    expect(html).toContain('How full each slice was, how much was parked, and how many runners sat idle.');
+    expect(html).toContain('How full each slice was, how much was exempt, and how many runners sat idle.');
     expect(html).toContain('href="/reports/wip"');
   });
 

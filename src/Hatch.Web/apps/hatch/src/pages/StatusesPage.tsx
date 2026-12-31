@@ -148,7 +148,7 @@ export function StatusesPage() {
             <div className="hatch-statuses-legend-row">
               <dt>Deferred</dt>
               <dd className="text-muted">
-                Parked work. Not drawn on the board and not dragged into - the issue page is the only way in.
+                Shelved work. Not drawn on the board and not dragged into - the issue page is the only way in.
               </dd>
             </div>
             <div className="hatch-statuses-legend-row">

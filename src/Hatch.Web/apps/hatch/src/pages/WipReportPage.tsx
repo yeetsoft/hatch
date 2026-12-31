@@ -47,7 +47,7 @@ export function WipReportBody({ answer, offsetMinutes, now, locale, onFrame }: B
 }
 
 /**
- * How full each WIP slice was, how much was parked, and how many runners sat
+ * How full each WIP slice was, how much was exempt, and how many runners sat
  * idle, over a window.
  *
  * House-wide: no project narrows it, and there is no Projects control - the
@@ -68,7 +68,7 @@ export function WipReportPage() {
     <div className="hatch-page">
       <PageHeader
         title="WIP"
-        description="How full each slice was, how much was parked, and how many runners sat idle."
+        description="How full each slice was, how much was exempt, and how many runners sat idle."
         className="hatch-timeline-header"
         actions={
           <ReportWindowControls

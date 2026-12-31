@@ -42,7 +42,7 @@ const REPORTS: { to: string; title: string; answers: string }[] = [
   {
     to: '/reports/wip',
     title: 'WIP',
-    answers: 'How full each slice was, how much was parked, and how many runners sat idle.',
+    answers: 'How full each slice was, how much was exempt, and how many runners sat idle.',
   },
   {
     to: '/reports/time-split',

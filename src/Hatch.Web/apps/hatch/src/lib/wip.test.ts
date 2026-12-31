@@ -133,7 +133,7 @@ describe('wipBlocked', () => {
   });
 
   it('names why a deferred column is blocked', () => {
-    expect(wipBlocked(SHELVED)).toContain('parked work');
+    expect(wipBlocked(SHELVED)).toContain('shelved work');
   });
 
   it('names why a done column is blocked', () => {
@@ -147,7 +147,7 @@ describe('agentFilesBlocked', () => {
   });
 
   it('names why a deferred column is blocked', () => {
-    expect(agentFilesBlocked(SHELVED)).toContain('parked work');
+    expect(agentFilesBlocked(SHELVED)).toContain('shelved work');
   });
 
   it('names why a done column is blocked', () => {
@@ -161,7 +161,7 @@ describe('implementationBlocked', () => {
   });
 
   it('names why a deferred column is blocked', () => {
-    expect(implementationBlocked(SHELVED)).toContain('parked work');
+    expect(implementationBlocked(SHELVED)).toContain('shelved work');
   });
 
   it('names why a done column is blocked', () => {
@@ -175,7 +175,7 @@ describe('protectedBlocked', () => {
   });
 
   it('names why a deferred column is blocked', () => {
-    expect(protectedBlocked(SHELVED)).toContain('parked work');
+    expect(protectedBlocked(SHELVED)).toContain('shelved work');
   });
 
   it('names why a done column is blocked', () => {
@@ -193,7 +193,7 @@ describe('mergesPullRequestBlocked', () => {
   });
 
   it('names why a deferred column is blocked even when protected', () => {
-    expect(mergesPullRequestBlocked({ ...SHELVED, isProtected: true })).toContain('parked work');
+    expect(mergesPullRequestBlocked({ ...SHELVED, isProtected: true })).toContain('shelved work');
   });
 
   it('names why a done column is blocked even when protected', () => {
@@ -467,7 +467,7 @@ describe('meterText', () => {
 
   it('joins what is parked alongside what is on the way', () => {
     const w = wip({ slices: [wipSlice({ limit: 5, claimedInbound: 1, parked: 8 }), wipSlice({ types: ['epic'], limit: null })] });
-    expect(meterText(w, [3, 0])).toBe('WIP 3 of 5 (1 on the way, 8 parked)');
+    expect(meterText(w, [3, 0])).toBe('WIP 3 of 5 (1 on the way, 8 exempt)');
   });
 });
 
@@ -477,11 +477,11 @@ describe('parkedWords', () => {
   });
 
   it('names the parked half alone', () => {
-    expect(parkedWords(wipSlice({ claimedInbound: 0, parked: 8 }))).toBe('8 parked');
+    expect(parkedWords(wipSlice({ claimedInbound: 0, parked: 8 }))).toBe('8 exempt');
   });
 
   it('joins both halves, on the way first', () => {
-    expect(parkedWords(wipSlice({ claimedInbound: 1, parked: 8 }))).toBe('1 on the way, 8 parked');
+    expect(parkedWords(wipSlice({ claimedInbound: 1, parked: 8 }))).toBe('1 on the way, 8 exempt');
   });
 });
 

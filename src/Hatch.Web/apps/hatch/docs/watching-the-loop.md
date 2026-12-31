@@ -440,7 +440,7 @@ hour, day, week or month, at the level a stakeholder reads - epics, or the
 stories under them; **Rework** shows how much work came back, per project,
 beside the window before; **Decisions owed** shows how many questions and pull
 requests waited on a person, and who answered them; **WIP** shows how full
-each work-in-progress slice was, how much of it was parked, the limit, and how
+each work-in-progress slice was, how much of it was exempt, the limit, and how
 many runners sat idle; **Where the time went** shows how finished tickets'
 time split between an agent working and each kind of waiting. Cumulative flow carries its own **Projects**
 control (drawn only where there is more than one project) - a checkbox per
@@ -459,8 +459,8 @@ the two instants dragged, whichever way the drag went, and **Length** reads
 nothing, and **Escape**, or releasing off the chart, cancels. **Earlier**,
 **Today**, **Later** and **Length** still work on the result. A ticket counts as in
 flight while it stands in any
-column after the first that is neither done nor parked - the first column is
-where work waits, a done column is where it ended, and a parked one is a
+column after the first that is neither done nor deferred - the first column is
+where work waits, a done column is where it ended, and a deferred one is a
 siding, so a stretch in any of the three is a gap in the drawing.
 
 The Timeline has three controls. The window - **Earlier**, **Today**, **Later**
@@ -595,12 +595,12 @@ control at all, and it ignores a scoped tab's own narrowing too - it always
 reads every project together. It opens on the last seven days, with the same
 **Earlier**, **Today**, **Later** and **Length** controls as the other
 reports, kept in the address bar. A block draws one slice: its load as a solid
-area, what was parked stacked above it and hatched, the limit as a dashed
+area, what was exempt stacked above it and hatched, the limit as a dashed
 line (labelled "N per runner × M runners" where it is a multiple), and beneath
 it a strip of how many runners sat idle - all sharing one time axis, stepped
 rather than smoothed, so a step holds its value flat until the next one.
 Hovering a step, or moving keyboard focus to one with ←/→, shows the same
-card: load, parked, the limit and idle runners; a step at its limit says so.
+card: load, exempt, the limit and idle runners; a step at its limit says so.
 A tap does what a hover does. Dragging across the ruler frames the window the
 same way Cumulative flow's does. A window with no slice set up at all says so
 in place of the chart.
@@ -608,8 +608,8 @@ in place of the chart.
 A footnote under the chart says what is read today rather than at each
 instant: the WIP columns, the limits and whether a runner could take an issue
 all come from today's settings, declarations and omissions - not the
-window's own. The no-runner and every-child-parked reasons, a stall's
-let-go, and a pause are not rebuilt either, so parked work here can be fewer
+window's own. The no-runner and every-child-exempt reasons, a stall's
+let-go, and a pause are not rebuilt either, so exempt work here can be fewer
 than the board shows now.
 
 **Where the time went** reads the tickets that finished in the window, from

@@ -147,7 +147,7 @@ public sealed class BoardCommandsTests
 
         Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
 
-        Assert.Equal("WIP: 3 of 5 stories and bugs across In Progress, In Review · 8 parked", h.Said.Split('\n').Last());
+        Assert.Equal("WIP: 3 of 5 stories and bugs across In Progress, In Review · 8 exempt", h.Said.Split('\n').Last());
     }
 
     /// <summary>Each listed issue follows the line, indented, in the order given.</summary>
@@ -161,17 +161,17 @@ public sealed class BoardCommandsTests
 
         Assert.Equal(
             [
-                "WIP: 3 of 5 stories and bugs across In Progress, In Review · 2 parked",
+                "WIP: 3 of 5 stories and bugs across In Progress, In Review · 2 exempt",
                 "  HA-7  held for a person",
                 "  HA-9  no live runner can take it",
             ],
             h.Said.Split('\n').TakeLast(3));
     }
 
-    /// <summary>The parked count comes after the full or over wording.</summary>
+    /// <summary>The exempt count comes after the full or over wording.</summary>
     [Theory]
-    [InlineData(5, "WIP: 5 of 5 stories and bugs across In Progress, In Review - full · 2 parked")]
-    [InlineData(6, "WIP: 6 of 5 stories and bugs across In Progress, In Review - over the limit · 2 parked")]
+    [InlineData(5, "WIP: 5 of 5 stories and bugs across In Progress, In Review - full · 2 exempt")]
+    [InlineData(6, "WIP: 6 of 5 stories and bugs across In Progress, In Review - over the limit · 2 exempt")]
     public async Task ParkedCount_ComesLastOnTheLine(int load, string line)
     {
         using var h = new CliHarness();
@@ -193,13 +193,13 @@ public sealed class BoardCommandsTests
 
         Assert.Equal(
             [
-                "WIP: 3 of 5 stories and bugs across In Progress, In Review · 8 parked",
+                "WIP: 3 of 5 stories and bugs across In Progress, In Review · 8 exempt",
                 "  HA-7  held for a person",
             ],
             h.Said.Split('\n').TakeLast(2));
     }
 
-    /// <summary>A slice with no limit prints no line at all, whatever it has parked.</summary>
+    /// <summary>A slice with no limit prints no line at all, whatever it has exempt.</summary>
     [Fact]
     public async Task AnUnlimitedSliceWithParkedWork_PrintsNothing()
     {
@@ -210,16 +210,16 @@ public sealed class BoardCommandsTests
 
         Assert.DoesNotContain("WIP", h.Said);
         Assert.DoesNotContain("HA-7", h.Said);
-        Assert.DoesNotContain("parked", h.Said);
+        Assert.DoesNotContain("exempt", h.Said);
     }
 
-    /// <summary>The epic slice's parked lines follow its own line and come before any DECISIONS line.</summary>
+    /// <summary>The epic slice's exempt lines follow its own line and come before any DECISIONS line.</summary>
     [Fact]
     public async Task EpicParkedLines_FollowTheEpicLineBeforeDecisions()
     {
         using var h = new CliHarness();
         var wip = WipBoard(5, 3, 0, epicLimit: 2, epicLoad: 1, epicParked: 1,
-            epicParkedIssues: [new("HA-1", "One", "every open child is parked")])
+            epicParkedIssues: [new("HA-1", "One", "every open child is exempt")])
             with { Projects = [new WipProjectDto("HA", 3, 2, ["HA-1", "HA-2", "HA-3"], [])] };
         h.Wire.Json("GET", "/api/board", WithWip(wip));
 
@@ -228,8 +228,8 @@ public sealed class BoardCommandsTests
         Assert.Equal(
             [
                 "WIP: 3 of 5 stories and bugs across In Progress, In Review",
-                "WIP: 1 of 2 epics across In Progress, In Review · 1 parked",
-                "  HA-1  every open child is parked",
+                "WIP: 1 of 2 epics across In Progress, In Review · 1 exempt",
+                "  HA-1  every open child is exempt",
                 "DECISIONS: HA owes 3 of 2 - answer HA-1, HA-2, HA-3",
             ],
             h.Said.Split('\n').TakeLast(4));

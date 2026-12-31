@@ -16,7 +16,7 @@ import type { IssueCard, IssueType, Status, Wip, WipSection, WipSlice, WipSliceS
     sentence: the box is disabled before a request is ever sent, so nobody
     reads the refusal at all. */
 export function wipBlocked(status: Status): string | null {
-  if (status.isDeferred) return 'Deferred columns are parked work, never work in progress';
+  if (status.isDeferred) return 'Deferred columns are shelved work, never work in progress';
   if (status.isTerminal) return 'Done columns are shipped work, never work in progress';
   return null;
 }
@@ -25,7 +25,7 @@ export function wipBlocked(status: Status): string | null {
     ticked - the same two reasons wipBlocked gives, read against the
     question this flag asks instead: not "in progress" but "born here". */
 export function agentFilesBlocked(status: Status): string | null {
-  if (status.isDeferred) return 'Deferred columns are parked work, never where new work is born';
+  if (status.isDeferred) return 'Deferred columns are shelved work, never where new work is born';
   if (status.isTerminal) return 'Done columns are shipped work, never where new work is born';
   return null;
 }
@@ -35,7 +35,7 @@ export function agentFilesBlocked(status: Status): string | null {
     question this flag asks instead: not "in progress" but "where code is
     written". */
 export function implementationBlocked(status: Status): string | null {
-  if (status.isDeferred) return 'Deferred columns are parked work, never where code is written';
+  if (status.isDeferred) return 'Deferred columns are shelved work, never where code is written';
   if (status.isTerminal) return 'Done columns are shipped work, never where code is written';
   return null;
 }
@@ -44,7 +44,7 @@ export function implementationBlocked(status: Status): string | null {
     the same two reasons wipBlocked gives, read against this flag's own
     question: not "in progress" but "who may move work in". */
 export function protectedBlocked(status: Status): string | null {
-  if (status.isDeferred) return 'Deferred columns are parked work, never protected';
+  if (status.isDeferred) return 'Deferred columns are shelved work, never protected';
   if (status.isTerminal) return 'Done columns are shipped work, never protected';
   return null;
 }
@@ -53,7 +53,7 @@ export function protectedBlocked(status: Status): string | null {
     the same two reasons above, plus the one this flag adds on top: it may
     not be ticked until Protected is. */
 export function mergesPullRequestBlocked(status: Status): string | null {
-  if (status.isDeferred) return 'Deferred columns are parked work, never merged';
+  if (status.isDeferred) return 'Deferred columns are shelved work, never merged';
   if (status.isTerminal) return 'Done columns are shipped work, never merged';
   if (!status.isProtected) return 'Tick Protected first';
   return null;
@@ -213,7 +213,7 @@ export function preview(wip: Wip, card: IssueCard | null): number[] {
 export function parkedWords(slice: WipSlice): string | null {
   const words: string[] = [];
   if (slice.claimedInbound > 0) words.push(`${slice.claimedInbound} on the way`);
-  if (slice.parked > 0) words.push(`${slice.parked} parked`);
+  if (slice.parked > 0) words.push(`${slice.parked} exempt`);
   return words.length > 0 ? words.join(', ') : null;
 }
 
