@@ -91,6 +91,15 @@ describe('boardSearch', () => {
     expect(search({ assignee: 'person:nobody' }).q).toBe('');
   });
 
+  it('writes the category straight after the types, and nothing for any', () => {
+    expect(search({ category: '' }).q).toBe('');
+    expect(search({ category: 'bug' }).q).toBe('category = bug');
+    expect(search({ category: 'none' }).q).toBe('category = none');
+    expect(search({ project: 'AER', types: ['task'], category: 'feature', query: 'cert' }, cards, null).q).toBe(
+      'project = AER and type = task and category = feature and title ~ "cert"',
+    );
+  });
+
   it('writes one filer as equal and several as a list, quoted', () => {
     expect(search({ filedBy: null }).q).toBe('');
     expect(search({ filedBy: ['Britta Perry'] }).q).toBe('creator = "Britta Perry"');

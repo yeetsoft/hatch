@@ -18,6 +18,7 @@ AttentionUnelectedDriversTests.cs 2
 AttentionWaitingOnARunnerTests.cs 2
 BallotAnswersInPlaceTests.cs 3
 BoardBacklogOnDemandTests.cs 1
+BoardCategoryTests.cs 2
 BoardDoneOnDemandTests.cs 1
 BoardDreamCloudTests.cs 11
 BoardEscapeBandingTests.cs 1
@@ -37,7 +38,6 @@ BoardTouchDragTests.cs 3
 BulkClosedParentTests.cs 1
 BulkLevelsTests.cs 6
 BulkTicksTests.cs 3
-CategoryPageTests.cs 8
 ChatPageTests.cs 7
 ChildBulkStatusTests.cs 16
 ChildComposerPillTests.cs 5
