@@ -1,7 +1,7 @@
 import { Badge, Button, Text } from '@hatch/ui';
 import { StatusPill } from './StatusPill';
 import { TypeBadge } from './TypeBadge';
-import { isOverridden, isReviewPlaybook, isUncheckedEdit, limitNotes, playbookLabel, transitionLabel } from '../lib/playbooks';
+import { ANY_OPEN_COLUMN, isOverridden, isReviewPlaybook, isUncheckedEdit, limitNotes, playbookLabel, transitionLabel } from '../lib/playbooks';
 import { hasMultipleProjects } from '../lib/useProjects';
 import type { Playbook, Project, Status } from '../types';
 
@@ -47,7 +47,9 @@ export function PlaybookRow({
           onClick={onEdit}
           aria-label={`Edit ${transitionLabel(playbook)}`}
         >
-          {isReviewPlaybook(playbook) ? (
+          {playbook.splits ? (
+            <Text tone="muted" as="span">{ANY_OPEN_COLUMN}</Text>
+          ) : isReviewPlaybook(playbook) ? (
             <>
               {fromStatus ? <StatusPill status={fromStatus} /> : <strong>{playbook.fromStatusName}</strong>}{' '}
               <Text tone="muted" as="span">review playbook</Text>
@@ -65,6 +67,7 @@ export function PlaybookRow({
         {playbook.worksOutChanges && <Badge tone="muted">works out changes</Badge>}
         {playbook.shapesAmbition && <Badge tone="muted">shapes an ambition</Badge>}
         {playbook.designs && <Badge tone="muted">designs</Badge>}
+        {playbook.splits && <Badge tone="muted">splits</Badge>}
         {playbook.unreachableReason && <Badge tone="danger">{playbook.unreachableReason}</Badge>}
         {isOverridden(playbook) && <Badge tone="muted">the operator&apos;s own wording</Badge>}
         {limitNotes(playbook).map((n) => (

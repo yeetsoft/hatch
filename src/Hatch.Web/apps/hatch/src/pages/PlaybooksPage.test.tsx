@@ -38,6 +38,7 @@ const BASE: Playbook = {
   worksOutChanges: false,
   shapesAmbition: false,
   designs: false,
+  splits: false,
   quietLimitSeconds: null,
   unreachableReason: null,
   maxRunSeconds: null,
@@ -159,6 +160,8 @@ describe('PlaybooksTable', () => {
       );
     expect(draw([{ ...BASE, designs: true }])).toContain('>designs<');
     expect(draw([BASE])).not.toContain('>designs<');
+    expect(draw([{ ...BASE, splits: true }])).toContain('>splits<');
+    expect(draw([BASE])).not.toContain('>splits<');
   });
 
   it('draws no toggle with no project filter', () => {

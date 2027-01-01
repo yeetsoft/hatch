@@ -388,6 +388,7 @@ describe('coverage', () => {
       worksOutChanges: false,
       shapesAmbition: false,
       designs: false,
+      splits: false,
       defaultPrompt: null,
       updatedAt: '2026-01-01T00:00:00Z',
       projectId: 9,

@@ -843,6 +843,10 @@ public class HatchContext : DbContext, IModuleContext
             // reason as ShapesAmbition above.
             e.Property(p => p.Designs).HasDefaultValue(false);
 
+            // Matches AddPlaybookSplits' own defaultValue, for the same
+            // reason as Designs above.
+            e.Property(p => p.Splits).HasDefaultValue(false);
+
             // jsonb rather than text, the same reason EfHatchComment.Options is:
             // the stored shape is a list, not a scalar, and the day somebody
             // asks "which rows deny Bash" that is a query against this column

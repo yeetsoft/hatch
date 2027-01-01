@@ -280,7 +280,7 @@ const PLAYBOOK_DEFAULTS: Omit<Playbook, PlaybookAlways> = {
   answersQuestions: false,
   worksOutChanges: false,
   shapesAmbition: false,
-  designs: false,
+  designs: false, splits: false,
   quietLimitSeconds: null,
   unreachableReason: null,
   maxRunSeconds: null,

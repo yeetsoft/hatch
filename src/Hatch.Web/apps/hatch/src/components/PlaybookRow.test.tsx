@@ -30,6 +30,7 @@ const BASE: Playbook = {
   worksOutChanges: false,
   shapesAmbition: false,
   designs: false,
+  splits: false,
   quietLimitSeconds: null,
   unreachableReason: null,
   maxRunSeconds: null,
@@ -412,6 +413,22 @@ describe('PlaybookRow', () => {
     expect(show({ ...BASE, designs: true })).toContain('>designs<');
     expect(show(BASE)).not.toContain('>designs<');
     expect(show({ ...BASE, shapesAmbition: true })).not.toContain('>designs<');
+  });
+
+  it('shows the splits badge, and Any open column in place of the two pills, on a flagged row only', () => {
+    const show = (playbook: Playbook) =>
+      renderToStaticMarkup(
+        <PlaybookRow playbook={playbook} projects={ONE_PROJECT} statuses={STATUSES} onEdit={noop} onDelete={noop} />,
+      );
+    const flagged = show({ ...BASE, splits: true });
+    expect(flagged).toContain('>splits<');
+    expect(flagged).toContain('Any open column');
+    expect(flagged).toContain('aria-label="Edit Any open column"');
+    expect(flagged).not.toContain('hatch-playbook-arrow');
+    expect(flagged).not.toContain('can never run');
+    expect(show(BASE)).not.toContain('>splits<');
+    expect(show(BASE)).not.toContain('Any open column');
+    expect(show({ ...BASE, designs: true })).not.toContain('>splits<');
   });
 
   it('shows the note badge only when passed a note', () => {

@@ -648,6 +648,22 @@ public class ColumnsTests
         Assert.Null(Columns.UnreachableReason(board, 2, 2, false, ""));
     }
 
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 2)]
+    [InlineData(2, 1)]
+    [InlineData(1, 3)]
+    [InlineData(3, 1)]
+    [InlineData(99, 1)]
+    [InlineData(1, 99)]
+    public void UnreachableReason_ARowThatSplits_IsNeverMarked_OnAnyEdge(int from, int to)
+    {
+        var board = AmbitionBoard();
+
+        Assert.Null(Columns.UnreachableReason(board, from, to, false, "", splits: true));
+        Assert.Null(Columns.UnreachableReason(board, from, to, false, "story", splits: true));
+    }
+
     [Fact]
     public void UnreachableReason_ADesigningRowOnTheEdgeADispatchTakes_IsNotMarked()
     {

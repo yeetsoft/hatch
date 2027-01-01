@@ -3362,6 +3362,8 @@ export interface Playbook {
   shapesAmbition: boolean;
   /** True for the row a session designs a ticket on before it is broken down - flows, pictures and a direction in its Specification. */
   designs: boolean;
+  /** True for the row a session splits a ticket on - what stays, and what is parked until an answer comes. The board reads neither of its columns. */
+  splits: boolean;
   /** Seconds a claim under this row may go without a word, or null to inherit the server's lapse. */
   quietLimitSeconds: number | null;
   /** The server's sentence for a row the dispatcher can never pick; null when reachable. */
@@ -3433,6 +3435,7 @@ export interface PlaybookCreateRequest {
   worksOutChanges?: boolean;
   shapesAmbition?: boolean;
   designs?: boolean;
+  splits?: boolean;
   projectId?: string;
 }
 
@@ -3460,6 +3463,7 @@ export interface PlaybookPatchRequest {
   worksOutChanges?: boolean;
   shapesAmbition?: boolean;
   designs?: boolean;
+  splits?: boolean;
   projectId?: string;
 }
 
