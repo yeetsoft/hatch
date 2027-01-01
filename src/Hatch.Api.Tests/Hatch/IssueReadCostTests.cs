@@ -1,4 +1,5 @@
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
@@ -42,12 +43,29 @@ public class IssueReadCostTests
     }
 
     /// <summary>
+    /// A ticket marked to be split (HA-4160) costs one statement more than the pinned read: the words of the
+    /// question the mark names. An unmarked one costs what it did, which the test above pins.
+    /// </summary>
+    [SkippableFact]
+    public async Task AMarkedIssueRead_CostsOneStatementMore()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the counts come from a real Postgres. Run `make test-api-db`, " +
+            "or point the variable at a scratch database that may be dropped.");
+
+        var marked = await MeasureAsync(ReadCostSeed.Issues, markedToBeSplit: true);
+
+        Assert.Equal(PinnedStatements + 1, marked.Cost.Statements);
+    }
+
+    /// <summary>
     /// Seeds a board of <paramref name="issues"/> issues and measures
     /// <c>GET /api/issues/{key}</c> for one task under an epic - under a story,
     /// which is under an epic, so the read's ancestor walk crosses every tier
     /// the board has.
     /// </summary>
-    private static async Task<ReadCounter.Measured> MeasureAsync(int issues)
+    private static async Task<ReadCounter.Measured> MeasureAsync(int issues, bool markedToBeSplit = false)
     {
         var (connectionString, _) = await ReadCostSeed.SeedAsync(ReadCostSeed.Small, Now, issues);
 
@@ -57,6 +75,19 @@ public class IssueReadCostTests
             .OrderBy(i => i.Id)
             .FirstAsync();
         var key = IssueKey.Format(task.Project!.Key, task.Number);
+
+        if (markedToBeSplit)
+        {
+            var question = new EfHatchComment
+            {
+                IssueId = task.Id, Author = ReadCostSeed.Actor, AuthorKind = ActorKind.Person, Body = "where does it come apart?",
+                Kind = EfHatchComment.Question, CreatedAt = Now,
+            };
+            setup.Comments.Add(question);
+            await setup.SaveChangesAsync();
+            await setup.Issues.Where(i => i.Id == task.Id).ExecuteUpdateAsync(s => s
+                .SetProperty(i => i.SplitAskedAt, Now).SetProperty(i => i.SplitAskedQuestionId, question.Id));
+        }
 
         var time = new FakeTimeProvider(Now);
 
@@ -68,6 +99,7 @@ public class IssueReadCostTests
 
             var result = await controller.GetIssue(key, default);
             Assert.True(result.Value is not null, "the read was refused - a refusal costs nothing and would be written down as a cheap read");
+            if (markedToBeSplit) Assert.Equal("where does it come apart?", result.Value!.SplitAskedQuestion);
         });
     }
 }

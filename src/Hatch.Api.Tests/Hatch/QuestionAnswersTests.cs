@@ -39,6 +39,49 @@ public class QuestionAnswersTests
     }
 
     [Fact]
+    public async Task AnAnswerToTheQuestionAMarkToSplitNames_EndsTheMark_ForAnswered()
+    {
+        var h = await NewAsync();
+        var question = await h.AskAsync();
+        var issue = await h.Db.Issues.SingleAsync(i => i.Id == h.Issue.Id);
+        issue.SplitAskedAt = Now.AddHours(-1);
+        issue.SplitAskedQuestionId = question.Id;
+        await h.Db.SaveChangesAsync();
+
+        await h.Answers.WriteAsync(h.Issue.Id, question.Id, "one change", new AnsweringActor("Ada", ActorKind.Person), null, default);
+
+        var row = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == h.Issue.Id);
+        Assert.Null(row.SplitAskedAt);
+        Assert.Null(row.SplitAskedQuestionId);
+        var ended = await h.Db.IssueEvents.SingleAsync(e => e.Kind == EfHatchIssueEvent.SplitUnasked);
+        Assert.Equal("Ada", ended.Actor);
+        Assert.Equal("{\"reason\":\"answered\"}", ended.Payload);
+    }
+
+    [Fact]
+    public async Task AnAnswerToAnotherQuestion_LeavesTheMark_AndAnAnswerWithNoMarkWritesNoSplitEvent()
+    {
+        var h = await NewAsync();
+        var marked = await h.AskAsync();
+        var other = await h.AskAsync();
+        var issue = await h.Db.Issues.SingleAsync(i => i.Id == h.Issue.Id);
+        issue.SplitAskedAt = Now.AddHours(-1);
+        issue.SplitAskedQuestionId = marked.Id;
+        await h.Db.SaveChangesAsync();
+
+        await h.Answers.WriteAsync(h.Issue.Id, other.Id, "one change", new AnsweringActor("Ada", ActorKind.Person), null, default);
+
+        Assert.NotNull((await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == h.Issue.Id)).SplitAskedAt);
+        Assert.Empty(await h.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.SplitUnasked).ToListAsync());
+
+        issue.SplitAskedAt = null;
+        issue.SplitAskedQuestionId = null;
+        await h.Db.SaveChangesAsync();
+        await h.Answers.WriteAsync(h.Issue.Id, marked.Id, "and this", new AnsweringActor("Ada", ActorKind.Person), null, default);
+        Assert.Empty(await h.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.SplitUnasked).ToListAsync());
+    }
+
+    [Fact]
     public async Task AKeysAnswer_IsWrittenAsAKeys()
     {
         var h = await NewAsync();

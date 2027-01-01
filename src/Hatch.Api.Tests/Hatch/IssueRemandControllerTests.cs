@@ -67,6 +67,31 @@ public class IssueRemandControllerTests
     }
 
     [Fact]
+    public async Task ARemand_EndsAMarkToSplitOnEachTicketItShelves_ForDeferred()
+    {
+        var h = await NewAsync();
+        foreach (var marked in new[] { h.Task, h.Other })
+        {
+            var row = await h.Db.Issues.SingleAsync(i => i.Id == marked.Id);
+            row.SplitAskedAt = Now;
+        }
+
+        await h.Db.SaveChangesAsync();
+
+        Created(await h.Controller.Remand(h.Root.Key, new DreamRemandRequest(h.Shelf.Id, [h.Story.Key, h.Task.Key, h.Other.Key]), default));
+
+        h.Db.ChangeTracker.Clear();
+        foreach (var marked in new[] { h.Task, h.Other })
+        {
+            Assert.Null((await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == marked.Id)).SplitAskedAt);
+            var ended = await h.Db.IssueEvents.AsNoTracking().SingleAsync(e => e.IssueId == marked.Id && e.Kind == EfHatchIssueEvent.SplitUnasked);
+            Assert.Equal("{\"reason\":\"deferred\"}", ended.Payload);
+        }
+
+        Assert.Empty(await h.Db.IssueEvents.AsNoTracking().Where(e => e.IssueId == h.Story.Id && e.Kind == EfHatchIssueEvent.SplitUnasked).ToListAsync());
+    }
+
+    [Fact]
     public async Task ARemandIntoAColumnThatIsAlsoDone_SendsTheTodoBackAsLanded()
     {
         var h = await NewAsync();

@@ -306,6 +306,8 @@ public class IssueSplitWriteController(
     {
         var originalKey = plan.Key!;
 
+        // Before the pause is staged, so the mark to split ends for the reason it did: a split was made.
+        SplitRequests.EndAndRecord(original, SplitRequests.Split, actor, now);
         PriorityWrites.Stage(original, PriorityLevels.Paused, setBy, actor, now);
         original.UpdatedAt = now;
         foreach (var id in read.Under.Where(moved.ContainsKey))
@@ -441,6 +443,11 @@ public class IssueSplitWriteController(
         var bottoms = new ColumnBottoms(ranks);
         var target = cutWrite?.Target;
         var alone = cutWrite is { Alone: true };
+
+        // A mark to split ends with the split, on the ticket split and on the one cut. Before any copy is staged
+        // and before the pause below, so the reason reads split.
+        SplitRequests.EndAndRecord(original, SplitRequests.Split, actor, now);
+        if (target is not null) SplitRequests.EndAndRecord(target, SplitRequests.Split, actor, now);
 
         // Read before anything is written: where a task shares its story's branch decides whether a second story waits.
         var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);

@@ -55,7 +55,7 @@ public class BoardReadCostTests(ITestOutputHelper output)
     /// cards that are not on the board change nothing the board says. A deliberate change to what
     /// the board answers re-records it, from the figure the failure prints.
     /// </summary>
-    private const string Digest = "91FADA952FEC0DD6ABAD18CCDFB78617606A810762BA9A765FCA2DB77320F786";
+    private const string Digest = "30AC659CDBFFD1616315AA959531C18872F5944A77164925CA5666581C8364CB";
 
     [SkippableFact]
     public async Task TheBoardRead_CostsWhatTheBoardHolds_AndNotWhatTheHistoryHolds()
@@ -369,6 +369,57 @@ public class BoardReadCostTests(ITestOutputHelper output)
         output.WriteLine($"{measured.Cost.Statements} statements, {open} open human cards, read: {measured.Cost.Read}");
 
         Assert.True(open > 1, $"the seed marked human work and the board holds {open} cards with a state");
+        Assert.Equal(Statements + 1, measured.Cost.Statements);
+    }
+
+    /// <summary>
+    /// Tickets marked to be split (HA-4160): a board holding some costs one statement more than the pinned board
+    /// with none - the words of the questions the marks name, read once however many cards are marked. The seed
+    /// marks none, so this one marks some.
+    /// </summary>
+    [SkippableFact]
+    public async Task TheBoardRead_WithTicketsMarkedToBeSplit_CostsOneStatementMore()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the counts come from a real Postgres. Run `make test-api-db`, " +
+            "or point the variable at a scratch database that may be dropped.");
+
+        var (connectionString, _) = await ReadCostSeed.SeedAsync(
+            ReadCostSeed.Small, Now, SeedIssues, async (db, board, issues) =>
+            {
+                await ExtendAsync(db, board, issues, 0);
+
+                var open = issues.Where(i => i.StatusId != board.Done && i.StatusId != board.Later).Take(40).ToList();
+                var question = new EfHatchComment
+                {
+                    IssueId = open[0].Id, Author = ReadCostSeed.Actor, AuthorKind = ActorKind.Person, Body = "where does it come apart?",
+                    Kind = EfHatchComment.Question, CreatedAt = Now,
+                };
+                db.Comments.Add(question);
+                await db.SaveChangesAsync();
+
+                var ids = open.Select(i => i.Id).ToList();
+                await db.Issues.Where(i => ids.Contains(i.Id)).ExecuteUpdateAsync(s => s
+                    .SetProperty(i => i.SplitAskedAt, Now).SetProperty(i => i.SplitAskedQuestionId, question.Id));
+            });
+
+        var normals = new ColumnNormals();
+        await using (var warm = Open(connectionString))
+            Assert.NotNull((await Build(warm, normals).GetBoard(default)).Value);
+
+        BoardDto? answer = null;
+        var measured = await ReadCounter.MeasureAsync(connectionString, async db =>
+        {
+            answer = (await Build(db, normals).GetBoard(default)).Value
+                ?? throw new InvalidOperationException("the read was refused");
+        });
+
+        var marked = answer!.Issues.Where(i => i.SplitAskedAt is not null).ToList();
+        output.WriteLine($"{measured.Cost.Statements} statements, {marked.Count} marked cards, read: {measured.Cost.Read}");
+
+        Assert.True(marked.Count > 1, $"the seed marked tickets and the board holds {marked.Count} marked cards");
+        Assert.All(marked, c => Assert.Equal("where does it come apart?", c.SplitAskedQuestion));
         Assert.Equal(Statements + 1, measured.Cost.Statements);
     }
 

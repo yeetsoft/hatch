@@ -126,6 +126,7 @@ public class IssueChangeDecisionController(
 
             issue.StatusId = target.Id;
             issue.ClosedAt = Columns.ClosedAt(from, target, now, issue.ClosedAt);
+            SplitRequests.EndForMoveAndRecord(issue, target, actor, now);
             if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
                 issue.Events.Add(cleared);
             foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, target, actor, now, ct))

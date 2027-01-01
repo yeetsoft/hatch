@@ -1294,6 +1294,7 @@ public class WorkController(
         issue.Rank = await ranks.BottomAsync(target.Id, ct);
         issue.StatusId = target.Id;
         issue.ClosedAt = Columns.ClosedAt(from, target, now, issue.ClosedAt);
+        SplitRequests.EndForMoveAndRecord(issue, target, actor, now);
         var closedNow = ChangelogTasks.JustClosed(from, target, issue);
         if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
@@ -1421,6 +1422,7 @@ public class WorkController(
                 issue.Rank = await ranks.BottomAsync(target.Id, ct);
                 issue.StatusId = target.Id;
                 issue.ClosedAt = Columns.ClosedAt(from, target, now, issue.ClosedAt);
+                SplitRequests.EndForMoveAndRecord(issue, target, actor, now);
                 if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
                     issue.Events.Add(cleared);
                 foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, target, actor, now, ct))
@@ -1441,6 +1443,7 @@ public class WorkController(
             issue.Rank = await ranks.BottomAsync(target.Id, ct);
             issue.StatusId = target.Id;
             issue.ClosedAt = Columns.ClosedAt(from, target, now, issue.ClosedAt);
+            SplitRequests.EndForMoveAndRecord(issue, target, actor, now);
             if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
                 issue.Events.Add(cleared);
             foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, target, actor, now, ct))
@@ -1603,6 +1606,7 @@ public class WorkController(
         issue.Rank = await ranks.BottomAsync(to.Id, ct);
         issue.StatusId = to.Id;
         issue.ClosedAt = Columns.ClosedAt(from, to, now, issue.ClosedAt);
+        SplitRequests.EndForMoveAndRecord(issue, to, actor, now);
         var closedNow = ChangelogTasks.JustClosed(from, to, issue);
         if (NoCode.ClearOnMove(issue, to, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
@@ -1803,6 +1807,7 @@ public class WorkController(
         issue.Rank = await ranks.BottomAsync(review.Id, ct);
         issue.StatusId = review.Id;
         issue.ClosedAt = Columns.ClosedAt(from, review, now, issue.ClosedAt);
+        SplitRequests.EndForMoveAndRecord(issue, review, actor, now);
         if (NoCode.ClearOnMove(issue, review, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
         foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, review, actor, now, ct))
@@ -1933,6 +1938,7 @@ public class WorkController(
             issue.Rank = await ranks.BottomAsync(review.Id, ct);
             issue.StatusId = review.Id;
             issue.ClosedAt = Columns.ClosedAt(from, review, now, issue.ClosedAt);
+            SplitRequests.EndForMoveAndRecord(issue, review, actor, now);
             foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, review, actor, now, ct))
                 issue.Events.Add(ended);
         }
@@ -2032,6 +2038,7 @@ public class WorkController(
         issue.Rank = await ranks.BottomAsync(to.Id, ct);
         issue.StatusId = to.Id;
         issue.ClosedAt = Columns.ClosedAt(from, to, now, issue.ClosedAt);
+        SplitRequests.EndForMoveAndRecord(issue, to, actor, now);
         var closedNow = ChangelogTasks.JustClosed(from, to, issue);
         if (NoCode.ClearOnMove(issue, to, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);

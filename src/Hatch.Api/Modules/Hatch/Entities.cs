@@ -2554,6 +2554,20 @@ public class EfHatchIssue
     public bool PrioritySetBySplit { get; set; }
 
     /// <summary>
+    /// When a person marked this ticket to be split, or null while it is not marked. Set and cleared by
+    /// <see cref="IssueSplitRequestController"/>; ended by <see cref="SplitRequests.End"/> in the same save as
+    /// whatever ended it. Never copied: a ticket made from this one by a split starts unmarked.
+    /// </summary>
+    public DateTimeOffset? SplitAskedAt { get; set; }
+
+    /// <summary>
+    /// The open question on this ticket that the mark names - the one the person wants answered by a split.
+    /// Null exactly when <see cref="SplitAskedAt"/> is. Cleared by the database where the question is deleted.
+    /// </summary>
+    public long? SplitAskedQuestionId { get; set; }
+    public EfHatchComment? SplitAskedQuestion { get; set; }
+
+    /// <summary>
     /// A gate-passer, not a sort key - the opposite shape from
     /// <see cref="Priority"/>. An issue at <see cref="PreApprovalLevels.Express"/>
     /// or above is carried past a column marked <see cref="EfHatchStatus.ExpressSkips"/>
@@ -5677,6 +5691,24 @@ public class EfHatchIssueEvent
     /// when the issue is born marked.
     /// </summary>
     public const string DesignChanged = "design_changed";
+
+    /// <summary>
+    /// A person marked the issue to be split - see <see cref="EfHatchIssue.SplitAskedAt"/>. The payload
+    /// carries the question the mark names as <c>questionId</c>.
+    /// </summary>
+    public const string SplitAsked = "split_asked";
+
+    /// <summary>
+    /// The mark to split ended. The payload carries <c>reason</c>: <c>withdrawn</c>, <c>split</c>,
+    /// <c>answered</c>, <c>child</c>, <c>finished</c>, <c>deferred</c> or <c>parked</c>.
+    /// </summary>
+    public const string SplitUnasked = "split_unasked";
+
+    /// <summary>
+    /// A session that held the claim declined the mark to split. The payload carries its <c>reason</c>; the
+    /// same words are a comment on the issue, and the mark is cleared.
+    /// </summary>
+    public const string SplitDeclined = "split_declined";
 
     /// <summary>
     /// The design for a marked issue was finished - see

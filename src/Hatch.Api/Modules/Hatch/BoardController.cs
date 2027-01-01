@@ -79,7 +79,9 @@ public class BoardController(
         string? ParentType,
         bool StoriesOnEpics,
         DateTimeOffset ActivityAt,
-        int Category);
+        int Category,
+        DateTimeOffset? SplitAskedAt,
+        long? SplitAskedQuestionId);
 
     /// <summary>
     /// The projection itself, as an expression tree so it translates to SQL -
@@ -125,7 +127,9 @@ public class BoardController(
         i.Parent == null ? null : i.Parent.Type,
         i.Project!.StoriesOnEpics,
         i.ActivityAt,
-        i.Category);
+        i.Category,
+        i.SplitAskedAt,
+        i.SplitAskedQuestionId);
 
     /// <summary>
     /// The type rule for a card its parent draws as a dot, as a query: a story, or a work ticket with no children,
@@ -562,6 +566,13 @@ public class BoardController(
         var gate = openHuman.Count == 0 ? null : await DependencyGate.ForAsync(db, actors, statuses, ct, priorities);
         var today = Dispatch.DayNumber(now, offsetMinutes);
 
+        // The words of each question a mark to split names, one read and only where a card here is marked.
+        var splitAskedTexts = await SplitRequests.TextsAsync(
+            db,
+            issues.Concat(past).Concat(parkedRows).Where(r => r.SplitAskedQuestionId is not null)
+                .Select(r => r.SplitAskedQuestionId!.Value).Distinct().ToList(),
+            ct);
+
         IssueCardDto Card(CardRow i)
         {
             var (effective, effectiveFrom) = priorities.Effective(i.Id);
@@ -640,7 +651,10 @@ public class BoardController(
                 PausedSeconds: (long)pausedFor.GetValueOrDefault(i.Id).TotalSeconds,
                 ActivityAt: i.ActivityAt,
                 Parked: parkedShown,
-                HumanWorkState: humanWorkState);
+                HumanWorkState: humanWorkState,
+                SplitAskedAt: i.SplitAskedAt,
+                SplitAskedQuestionId: i.SplitAskedQuestionId,
+                SplitAskedQuestion: i.SplitAskedQuestionId is { } asked ? splitAskedTexts.GetValueOrDefault(asked) : null);
         }
 
         var cards = issues.Select(Card).ToList();

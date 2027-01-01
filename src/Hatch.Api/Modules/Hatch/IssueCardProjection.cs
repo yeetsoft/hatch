@@ -44,6 +44,8 @@ internal static class IssueCardProjection
                 i.Design,
                 i.DesignedAt,
                 i.DesignDoneAt,
+                i.SplitAskedAt,
+                i.SplitAskedQuestionId,
                 i.RunnerTags,
                 i.Dangerous,
                 i.StalledAt,
@@ -92,6 +94,10 @@ internal static class IssueCardProjection
         // A todo held by a key reads as nobody's once the key no longer reaches its list; asked once for the whole page.
         var assignees = await IssueProjection.AssigneesOfAsync(db, actors,
             rows.Select(r => new IssueProjection.AssigneeRow(r.Id, r.ProjectId, r.Type == EfHatchIssue.Todo, r.AssigneePersonId, r.AssigneeApiKeyId)), ct);
+
+        // The words of the question a mark to split names: read only where some card here is marked.
+        var splitAskedTexts = await SplitRequests.TextsAsync(
+            db, rows.Where(r => r.SplitAskedQuestionId is not null).Select(r => r.SplitAskedQuestionId!.Value).Distinct().ToList(), ct);
 
         var cards = new List<IssueCardDto>(rows.Count);
         foreach (var i in rows)
@@ -184,7 +190,10 @@ internal static class IssueCardProjection
                 DesignDoneAt: i.DesignDoneAt,
                 ActivityAt: i.ActivityAt,
                 Parked: parkedShown,
-                HumanWorkState: humanWorkState));
+                HumanWorkState: humanWorkState,
+                SplitAskedAt: i.SplitAskedAt,
+                SplitAskedQuestionId: i.SplitAskedQuestionId,
+                SplitAskedQuestion: i.SplitAskedQuestionId is { } asked ? splitAskedTexts.GetValueOrDefault(asked) : null));
         }
 
         return cards;

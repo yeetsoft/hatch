@@ -133,6 +133,26 @@ export function describe(event: IssueEvent): string {
   if (event.kind === 'stalled') return typeof event.payload?.why === 'string' ? event.payload.why : '';
   if (event.kind === 'held' || event.kind === 'resumed') return '';
 
+  /* A person's mark to split a ticket (split_asked { questionId }), its end by itself or by their hand
+     (split_unasked { reason }), and a session declining it (split_declined - the reason is the comment beside it). */
+  if (event.kind === 'split_asked') {
+    return typeof event.payload?.questionId === 'number' ? `asked for a split, on question ${event.payload.questionId}` : 'asked for a split';
+  }
+  if (event.kind === 'split_unasked') {
+    const words: Record<string, string> = {
+      withdrawn: 'taken back',
+      split: 'the ticket was split',
+      answered: 'the question was answered',
+      child: 'the ticket gained a ticket under it',
+      finished: 'the ticket was finished',
+      deferred: 'the ticket was set aside',
+      parked: 'the ticket was parked',
+    };
+    const reason = event.payload?.reason;
+    return typeof reason === 'string' ? `the request to split ended: ${words[reason] ?? reason}` : 'the request to split ended';
+  }
+  if (event.kind === 'split_declined') return 'declined to split';
+
   /* stall_declined carries { why, because } - the board left a runner's stall
      mark off because the session spent nothing (see docs/hatch.md, "The stall
      mark"). The runner's own sentence follows when it sent one. */

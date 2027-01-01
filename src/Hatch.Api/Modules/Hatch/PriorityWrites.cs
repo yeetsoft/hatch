@@ -55,6 +55,9 @@ internal static class PriorityWrites
         {
             issue.WaitsForQuestionId = null;
             issue.WaitsForQuestion = null;
+
+            // A parked ticket is not one to split: the mark ends with the pause, the ticket's own.
+            SplitRequests.EndAndRecord(issue, SplitRequests.Parked, actor, now);
         }
 
         issue.UpdatedAt = now;

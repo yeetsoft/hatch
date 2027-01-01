@@ -99,6 +99,7 @@ public sealed class IssueMoves(
 
             issue.StatusId = status.Id;
             issue.ClosedAt = Columns.ClosedAt(from, status, now, issue.ClosedAt);
+            SplitRequests.EndForMoveAndRecord(issue, status, actor, now);
             if (ChangelogTasks.JustClosed(from, status, issue)) justClosed.Add(issue);
             if (NoCode.ClearOnMove(issue, status, statuses, actor, now) is { } cleared)
                 issue.Events.Add(cleared);

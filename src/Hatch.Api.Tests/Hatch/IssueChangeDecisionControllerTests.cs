@@ -77,6 +77,24 @@ public class IssueChangeDecisionControllerTests
         await h.AssertNothingWrittenAsync();
     }
 
+    [Fact]
+    public async Task AShelveDecision_EndsAMarkToSplitOnTheOutcome_ForDeferred()
+    {
+        var h = await NewAsync();
+        var (ambition, epic, outcome) = await h.ServesNothingAsync();
+        var found = await h.IssueAsync(epic);
+        var row = await h.Db.Issues.SingleAsync(i => i.Id == found.Id);
+        row.SplitAskedAt = Now;
+        await h.Db.SaveChangesAsync();
+
+        Ok(await h.Controller.PostDecision(ambition, outcome.Id, new("shelve"), default));
+
+        h.Db.ChangeTracker.Clear();
+        Assert.Null((await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == row.Id)).SplitAskedAt);
+        var ended = await h.Db.IssueEvents.AsNoTracking().SingleAsync(e => e.IssueId == row.Id && e.Kind == EfHatchIssueEvent.SplitUnasked);
+        Assert.Equal("{\"reason\":\"deferred\"}", ended.Payload);
+    }
+
     [Theory]
     [InlineData("carries_on")]
     [InlineData("not_touched")]

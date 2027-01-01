@@ -20,6 +20,20 @@ describe('describe', () => {
     );
   });
 
+  it('says a mark to split was set, and how it ended', () => {
+    expect(describeEvent(event({ kind: 'split_asked', payload: { questionId: 12 } }))).toBe('asked for a split, on question 12');
+    expect(describeEvent(event({ kind: 'split_asked', payload: null }))).toBe('asked for a split');
+    expect(describeEvent(event({ kind: 'split_unasked', payload: { reason: 'answered' } }))).toBe(
+      'the request to split ended: the question was answered',
+    );
+    expect(describeEvent(event({ kind: 'split_unasked', payload: { reason: 'withdrawn' } }))).toBe('the request to split ended: taken back');
+    expect(describeEvent(event({ kind: 'split_unasked', payload: { reason: 'something new' } }))).toBe(
+      'the request to split ended: something new',
+    );
+    expect(describeEvent(event({ kind: 'split_unasked', payload: null }))).toBe('the request to split ended');
+    expect(describeEvent(event({ kind: 'split_declined', payload: null }))).toBe('declined to split');
+  });
+
   it('says what the tool said on a release that carried a failure', () => {
     expect(
       describeEvent(event({ kind: 'claim_released', payload: { failure: 'agent-signed-out', failureWhy: 'please log in' } })),

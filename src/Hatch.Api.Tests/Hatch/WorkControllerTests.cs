@@ -4853,6 +4853,26 @@ public class WorkControllerTests
         await AssertRecusalEndedAsync(h, issue, h.Done);
     }
 
+    [Fact]
+    public async Task LandedWork_EndsAMarkToSplit_ForFinished()
+    {
+        var h = await NewAsync();
+        await h.SetLandingAsync(Landings.Trunk);
+        var issue = await h.FileAsync("story", "direct", h.Review);
+        await h.LandingAsync(issue, Landed, containedBy: Landed);
+        await h.TrunkBuildAsync("main", Landed, BuildVerdicts.Passed);
+        var row = await h.Db.Issues.SingleAsync(i => i.Id == issue.Id);
+        row.SplitAskedAt = Now;
+        await h.Db.SaveChangesAsync();
+
+        Value(await h.Work.LandedWork(Key(issue), default));
+
+        h.Db.ChangeTracker.Clear();
+        Assert.Null((await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id)).SplitAskedAt);
+        var ended = await h.Db.IssueEvents.AsNoTracking().SingleAsync(e => e.IssueId == issue.Id && e.Kind == EfHatchIssueEvent.SplitUnasked);
+        Assert.Equal("{\"reason\":\"finished\"}", ended.Payload);
+    }
+
     /// <summary>
     /// The ticket that was locked in review: two runners in In Progress, one that recused itself and one another key
     /// omitted. The ticket moves to review through the issue route, with a pull request recorded, a clean merge check

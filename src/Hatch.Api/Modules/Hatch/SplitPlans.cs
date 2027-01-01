@@ -150,21 +150,21 @@ internal static partial class SplitPlans
 
         var splitKey = rows[splitId].Key;
         var splitColumn = column[rows[splitId].StatusId];
-        if (splitColumn.IsDeferred) return Refused(splitKey, $"{splitKey} is set aside, so there is nothing to split.");
-        if (splitColumn.IsTerminal) return Refused(splitKey, $"{splitKey} is finished, so there is nothing to split.");
+        if (splitColumn.IsDeferred) return Refused(splitKey, SplitRefusals.SetAside(splitKey, "split"));
+        if (splitColumn.IsTerminal) return Refused(splitKey, SplitRefusals.Finished(splitKey, "split"));
         if (splitColumn.IsProtected)
-            return Refused(splitKey, $"{splitKey} is in \"{splitColumn.Name}\", a protected column, so it cannot be split.");
+            return Refused(splitKey, SplitRefusals.Protected(splitKey, splitColumn.Name, "split"));
 
         var askedColumn = column[rows[asked].StatusId];
         if (cut)
         {
-            if (!leaf) return Refused(splitKey, $"{askedKey} has tickets under it, so there is no one ticket to cut.");
-            if (askedColumn.IsDeferred) return Refused(splitKey, $"{askedKey} is set aside, so there is nothing to cut.");
+            if (!leaf) return Refused(splitKey, SplitRefusals.HasChildren(askedKey));
+            if (askedColumn.IsDeferred) return Refused(splitKey, SplitRefusals.SetAside(askedKey, "cut"));
             if (askedColumn.IsTerminal || family.IsWaiting(asked))
-                return Refused(splitKey, $"{askedKey} is finished, so there is nothing to cut.");
-            if (tree.IsParked(asked)) return Refused(splitKey, $"{askedKey} is parked, so it cannot be cut.");
+                return Refused(splitKey, SplitRefusals.Finished(askedKey, "cut"));
+            if (tree.IsParked(asked)) return Refused(splitKey, SplitRefusals.Parked(askedKey, "cut"));
             if (askedColumn.IsProtected)
-                return Refused(splitKey, $"{askedKey} is in \"{askedColumn.Name}\", a protected column, so it cannot be cut.");
+                return Refused(splitKey, SplitRefusals.Protected(askedKey, askedColumn.Name, "cut"));
         }
 
         if (noSuchWait is not null) return SplitRead.Rejected(noSuchWait, splitId, under);

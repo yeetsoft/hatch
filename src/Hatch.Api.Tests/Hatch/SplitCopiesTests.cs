@@ -85,6 +85,8 @@ public class SplitCopiesTests
         nameof(EfHatchIssue.Priority), nameof(EfHatchIssue.PrioritySetBy),
         // A split a session made, not yet seen: the split sets it on the new epic itself.
         nameof(EfHatchIssue.SplitUnseenAt),
+        // A person's mark to split belongs to the ticket they marked: a copy never inherits it.
+        nameof(EfHatchIssue.SplitAskedAt), nameof(EfHatchIssue.SplitAskedQuestionId), nameof(EfHatchIssue.SplitAskedQuestion),
         // The same: a pause a key's split made crosses project lines, and the split sets the mark itself.
         nameof(EfHatchIssue.PrioritySetBySplit),
         // Computed from the pull request fields above, and not stored.

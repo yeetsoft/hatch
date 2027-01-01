@@ -615,6 +615,16 @@ public class HatchContext : DbContext, IModuleContext
             .HasFilter("\"WaitsForQuestionId\" IS NOT NULL")
             .IsCreatedConcurrently();
 
+        // The question a person's mark to split names. SetNull, so deleting the question leaves the mark
+        // without one. Partial and concurrent for the reason WaitsForQuestionId's is.
+        issue.HasOne(i => i.SplitAskedQuestion)
+            .WithMany()
+            .HasForeignKey(i => i.SplitAskedQuestionId)
+            .OnDelete(DeleteBehavior.SetNull);
+        issue.HasIndex(i => i.SplitAskedQuestionId)
+            .HasFilter("\"SplitAskedQuestionId\" IS NOT NULL")
+            .IsCreatedConcurrently();
+
         // The split a session made and no person has seen yet. Partial and concurrent for the reason
         // WaitsForQuestionId's is: almost no ticket holds one, and the table holds rows.
         issue.HasIndex(i => i.SplitUnseenAt)
