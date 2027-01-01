@@ -915,6 +915,58 @@ public class IssueSplitWriteControllerTests
         Assert.Equal(0, await db.Comments.AsNoTracking().CountAsync(c => c.IssueId == e.Epic.Id && c.Kind != EfHatchComment.Question));
     }
 
+    // ---- A person's mark to split ends with the split (HA-4269) ----
+
+    [Fact]
+    public async Task ASplit_EndsTheMarkOnTheTicketSplit_ForSplit_AndTheNewEpicStartsUnmarked()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        await h.MutateAsync(e.Epic, i => i.SplitAskedAt = Now);
+
+        var result = Created(await h.SplitAsync(e.Epic, [e.Blocked]));
+
+        using var db = h.Fresh();
+        var original = await db.Issues.AsNoTracking().SingleAsync(i => i.Id == e.Epic.Id);
+        Assert.Null(original.SplitAskedAt);
+        Assert.Null(original.SplitAskedQuestionId);
+        var ended = await db.IssueEvents.AsNoTracking().SingleAsync(x => x.Kind == EfHatchIssueEvent.SplitUnasked);
+        Assert.Equal(e.Epic.Id, ended.IssueId);
+        Assert.Equal("{\"reason\":\"split\"}", ended.Payload);
+        var copies = await db.Issues.AsNoTracking().Where(i => i.FiledFromId == e.Epic.Id).ToListAsync();
+        Assert.NotEmpty(copies);
+        Assert.All(copies, c => Assert.Null(c.SplitAskedAt));
+        Assert.NotNull(result.NewKey);
+    }
+
+    [Fact]
+    public async Task AWholeSplit_EndsTheMark_ForSplit_NotForParked()
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "Billing", h.Open);
+        var blocked = await h.SeedAsync("story", "tax rules", h.Open, epic);
+        await h.MutateAsync(epic, i => i.SplitAskedAt = Now);
+
+        Created(await h.SplitAsync(epic, [blocked], question: "which rules?", whole: true));
+
+        using var db = h.Fresh();
+        Assert.Null((await db.Issues.AsNoTracking().SingleAsync(i => i.Id == epic.Id)).SplitAskedAt);
+        var ended = await db.IssueEvents.AsNoTracking().SingleAsync(x => x.Kind == EfHatchIssueEvent.SplitUnasked);
+        Assert.Equal("{\"reason\":\"split\"}", ended.Payload);
+    }
+
+    [Fact]
+    public async Task ASplit_LeavesAnUnmarkedTicketWithNoSplitEvent()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+
+        Created(await h.SplitAsync(e.Epic, [e.Blocked]));
+
+        using var db = h.Fresh();
+        Assert.Empty(await db.IssueEvents.AsNoTracking().Where(x => x.Kind == EfHatchIssueEvent.SplitUnasked).ToListAsync());
+    }
+
     // ---- Whole ----
 
     [Fact]

@@ -2875,6 +2875,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<DateTimeOffset?>("SplitAskedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("SplitAskedQuestionId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset?>("SplitUnseenAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2964,6 +2970,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.HasIndex("Priority")
                         .HasFilter("\"Priority\" = 2");
+
+                    b.HasIndex("SplitAskedQuestionId")
+                        .HasFilter("\"SplitAskedQuestionId\" IS NOT NULL")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("SplitUnseenAt")
                         .HasFilter("\"SplitUnseenAt\" IS NOT NULL")
@@ -7300,6 +7310,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchComment", "SplitAskedQuestion")
+                        .WithMany()
+                        .HasForeignKey("SplitAskedQuestionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "StopgapCause")
                         .WithMany()
                         .HasForeignKey("StopgapCauseId")
@@ -7315,6 +7330,8 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Parent");
 
                     b.Navigation("Project");
+
+                    b.Navigation("SplitAskedQuestion");
 
                     b.Navigation("Status");
 

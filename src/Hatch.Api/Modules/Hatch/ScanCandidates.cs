@@ -81,6 +81,8 @@ internal static class ScanCandidates
         Design = i.Design,
         DesignedAt = i.DesignedAt,
         DesignDoneAt = i.DesignDoneAt,
+        SplitAskedAt = i.SplitAskedAt,
+        SplitAskedQuestionId = i.SplitAskedQuestionId,
         TitleLevel = i.TitleLevel,
         Category = i.Category,
         TitleStandIn = i.TitleStandIn,

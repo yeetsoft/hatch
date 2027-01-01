@@ -1,0 +1,88 @@
+using Hatch.Api.Ef;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>
+/// The end of a person's mark to split a ticket - see <see cref="EfHatchIssue.SplitAskedAt"/>. Every write that
+/// ends it goes through <see cref="End(EfHatchIssue, string, string, DateTimeOffset)"/>, so the event and the
+/// cleared fields cannot come apart.
+/// </summary>
+/// <remarks>
+/// Pure: no query, so a ticket that holds no mark costs nothing at a site that calls it. The caller adds the
+/// returned event to the issue and saves, so the mark ends in the same save as what ended it.
+/// </remarks>
+internal static class SplitRequests
+{
+    /// <summary>The person took the mark back.</summary>
+    public const string Withdrawn = "withdrawn";
+
+    /// <summary>A split was made of the ticket.</summary>
+    public const string Split = "split";
+
+    /// <summary>The question the mark names was answered.</summary>
+    public const string Answered = "answered";
+
+    /// <summary>The ticket gained a child.</summary>
+    public const string Child = "child";
+
+    /// <summary>The ticket was finished.</summary>
+    public const string Finished = "finished";
+
+    /// <summary>The ticket was set aside.</summary>
+    public const string Deferred = "deferred";
+
+    /// <summary>The ticket was parked.</summary>
+    public const string Parked = "parked";
+
+    /// <summary>
+    /// The words of each question a mark names, by the question's id. One read, and none where no id is given,
+    /// so a read of tickets that are not marked costs no statement for it.
+    /// </summary>
+    public static async Task<Dictionary<long, string>> TextsAsync(
+        HatchContext db, IReadOnlyCollection<long> questionIds, CancellationToken ct) =>
+        questionIds.Count == 0
+            ? []
+            : await db.Comments.AsNoTracking()
+                .Where(c => questionIds.Contains(c.Id))
+                .Select(c => new { c.Id, c.Body })
+                .ToDictionaryAsync(c => c.Id, c => c.Body, ct);
+
+    /// <summary>
+    /// Clears the mark on <paramref name="issue"/> and returns the <c>split_unasked</c> event for the caller to
+    /// add, or null, changing nothing, where the issue holds no mark.
+    /// </summary>
+    public static EfHatchIssueEvent? End(EfHatchIssue issue, string reason, string actor, DateTimeOffset now)
+    {
+        if (issue.SplitAskedAt is null) return null;
+
+        issue.SplitAskedAt = null;
+        issue.SplitAskedQuestionId = null;
+        issue.SplitAskedQuestion = null;
+        return IssueMoves.Event(actor, EfHatchIssueEvent.SplitUnasked, new { reason }, now);
+    }
+
+    /// <summary>
+    /// The ending a move to <paramref name="to"/> makes: <c>finished</c> into a terminal column, <c>deferred</c>
+    /// into a deferred one, and nothing, null, into any other.
+    /// </summary>
+    public static EfHatchIssueEvent? EndForMove(EfHatchIssue issue, EfHatchStatus to, string actor, DateTimeOffset now) =>
+        to.IsDeferred ? End(issue, Deferred, actor, now)
+        : to.IsTerminal ? End(issue, Finished, actor, now)
+        : null;
+
+    /// <summary>
+    /// Ends the mark and adds the event to <paramref name="issue"/> where there was one. For the sites that
+    /// already hold the issue and add its events as they go.
+    /// </summary>
+    public static void EndAndRecord(EfHatchIssue issue, string reason, string actor, DateTimeOffset now)
+    {
+        if (End(issue, reason, actor, now) is { } ended) issue.Events.Add(ended);
+    }
+
+    /// <inheritdoc cref="EndForMove"/>
+    public static void EndForMoveAndRecord(EfHatchIssue issue, EfHatchStatus to, string actor, DateTimeOffset now)
+    {
+        if (EndForMove(issue, to, actor, now) is { } ended) issue.Events.Add(ended);
+    }
+}

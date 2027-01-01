@@ -322,6 +322,84 @@ public class IssueSplitWriteDatabaseTests
         "the page works with sample quotes", null, null);
 
     /// <summary>
+    /// HA-4160: a person marks the ticket, naming a new question, and a session cuts it. The mark ends in the cut's own
+    /// save, for <c>split</c>, and the half made from it starts unmarked.
+    /// </summary>
+    [SkippableFact]
+    public async Task ARequestThenACut_EndsTheMark_ForSplit_AndTheHalfStartsUnmarked()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
+        var w = await World.SeedForCutAsync();
+        await w.ClaimAsync(w.Blocked, "a-session");
+        await using (var db = w.Context())
+        {
+            var marked = await w.Requests(db).PutSplitRequest(w.Blocked.Key, new SplitRequestBody(Words: "where does it come apart?"), default);
+            Assert.NotNull(marked.Value!.SplitAskedAt);
+        }
+
+        await using (var db = w.Context())
+        {
+            var actors = new StubActorDirectory();
+            var claims = TestClaims.With();
+            var time = new FakeTimeProvider(Now);
+            var stamp = (await new IssueSplitController(db, actors, claims, new Dispatch(db, actors, claims, time), time)
+                .GetSplit(w.Blocked.Key, null, null, default, true, null)).Value!.Stamp;
+            Assert.IsType<CreatedResult>((await w.ControllerForKey(db, "a-session").PostSplit(
+                w.Blocked.Key, new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, Cut: CutOf([1, 2, 3], [4, 5])), default)).Result);
+        }
+
+        await using var read = w.Context();
+        var original = await read.Issues.AsNoTracking().SingleAsync(i => i.Id == w.Blocked.Id);
+        Assert.Null(original.SplitAskedAt);
+        Assert.Null(original.SplitAskedQuestionId);
+        var ended = await read.IssueEvents.AsNoTracking().SingleAsync(e => e.IssueId == w.Blocked.Id && e.Kind == EfHatchIssueEvent.SplitUnasked);
+        Assert.Equal("split", System.Text.Json.JsonDocument.Parse(ended.Payload!).RootElement.GetProperty("reason").GetString());
+        var half = await read.Issues.AsNoTracking().SingleAsync(i => i.Title == "Quotes, live terms");
+        Assert.Null(half.SplitAskedAt);
+        // The question the person filed is still there, and still open.
+        Assert.Equal(1, await read.Comments.CountAsync(c => c.Body == "where does it come apart?" && c.AskedAgainId == null));
+    }
+
+    /// <summary>
+    /// HA-4160: a person marks the ticket and the session that holds its claim declines. One comment, one event, the mark
+    /// clear, and the question still open - against the real foreign key.
+    /// </summary>
+    [SkippableFact]
+    public async Task ARequestThenADecline_CommentsClearsTheMark_AndLeavesTheQuestionOpen()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
+        var w = await World.SeedForCutAsync();
+        await w.ClaimAsync(w.Blocked, "a-session");
+        long questionId;
+        await using (var db = w.Context())
+        {
+            var marked = await w.Requests(db).PutSplitRequest(w.Blocked.Key, new SplitRequestBody(Words: "where does it come apart?"), default);
+            questionId = marked.Value!.SplitAskedQuestionId!.Value;
+        }
+
+        Guid token;
+        await using (var db = w.Context())
+            token = (await db.Issues.AsNoTracking().SingleAsync(i => i.Id == w.Blocked.Id)).ClaimToken!.Value;
+
+        await using (var db = w.Context())
+        {
+            var declined = await w.Requests(db, "a-session").PostSplitDeclined(w.Blocked.Key, new SplitDeclinedRequest("it is one change"), token, default);
+            Assert.Null(declined.Value!.SplitAskedAt);
+        }
+
+        await using var read = w.Context();
+        var row = await read.Issues.AsNoTracking().SingleAsync(i => i.Id == w.Blocked.Id);
+        Assert.Null(row.SplitAskedAt);
+        Assert.Null(row.SplitAskedQuestionId);
+        Assert.Equal(1, await read.IssueEvents.CountAsync(e => e.IssueId == w.Blocked.Id && e.Kind == EfHatchIssueEvent.SplitDeclined));
+        Assert.Equal(0, await read.IssueEvents.CountAsync(e => e.IssueId == w.Blocked.Id && e.Kind == EfHatchIssueEvent.SplitUnasked));
+        Assert.Equal("it is one change", (await read.Comments.AsNoTracking().SingleAsync(c => c.IssueId == w.Blocked.Id && c.Kind == EfHatchComment.Note && c.Author == "a-session")).Body);
+        var question = await read.Comments.AsNoTracking().SingleAsync(c => c.Id == questionId);
+        Assert.Null(question.AskedAgainId);
+        Assert.False(await read.Comments.AnyAsync(c => c.AnswersId == questionId));
+    }
+
+    /// <summary>
     /// HA-4156's own case: five criteria cut three and two by a key holding its claim. Placing four is refused and
     /// names the fifth; the claim stands; the original records a pull request and goes to review; and no runner is
     /// offered the new half.
@@ -457,6 +535,16 @@ public class IssueSplitWriteDatabaseTests
             return new IssueSplitWriteController(
                 db, actors, claims, new Dispatch(db, actors, claims, time), new RankService(db),
                 new StubCallerIdentity { Local = me }, time);
+        }
+
+        /// <summary>The mark's own controller: as the person Sam, or as the key <paramref name="keyName"/> where one is named.</summary>
+        public IssueSplitRequestController Requests(HatchContext db, string? keyName = null)
+        {
+            var actors = new StubActorDirectory();
+            var me = keyName is null ? actors.AddPerson("Sam") : actors.AddKey(keyName);
+            actors.Me = me;
+            return new IssueSplitRequestController(
+                db, actors, TestClaims.With(), new StubCallerIdentity { Local = me }, new FakeTimeProvider(Now));
         }
 
         /// <summary>A live claim on <paramref name="issue"/>, held by <paramref name="by"/>.</summary>

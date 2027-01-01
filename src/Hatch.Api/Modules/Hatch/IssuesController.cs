@@ -562,6 +562,8 @@ public class IssuesController(
             // Staged on this attempt's own issue, so a retried mint stages it again.
             if (picks is not null) PickWrites.Stage(issue, picks, actor, now);
             if (design) issue.Events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.DesignChanged, new { from = false, to = true }, now));
+            // A parent marked to be split has its child now, so the mark has done its work.
+            if (parent.Issue is { } marked) SplitRequests.EndAndRecord(marked, SplitRequests.Child, actor, now);
             db.Issues.Add(issue);
             IssueTextWriters.RecordFiled(db, issue);
 
@@ -1156,6 +1158,8 @@ public class IssuesController(
 
             issue.StatusId = status.Id;
             issue.ClosedAt = Columns.ClosedAt(from, status, now, issue.ClosedAt);
+            if (SplitRequests.EndForMove(issue, status, actor, now) is { } splitEnded)
+                events.Add(splitEnded);
             if (ChangelogTasks.JustClosed(from, status, issue)) justClosed.Add(issue);
             if (NoCode.ClearOnMove(issue, status, statuses, actor, now) is { } cleared)
                 events.Add(cleared);
@@ -1264,6 +1268,7 @@ public class IssuesController(
                 actor, EfHatchIssueEvent.PriorityChanged, PriorityWrites.Payload(issue, edit.Priority, who), now));
             issue.Priority = edit.Priority;
             issue.PrioritySetBy = edit.Priority is null ? null : who;
+            if (edit.Priority == PriorityLevels.Paused) SplitRequests.EndAndRecord(issue, SplitRequests.Parked, actor, now);
             issue.SplitUnseenAt = null;
             issue.PrioritySetBySplit = false;
         }
@@ -1346,6 +1351,7 @@ public class IssuesController(
             var to = parent.Issue is null ? null : await KeyOfAsync(parent.Issue, ct);
             events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.ParentChanged, new { from, to }, now));
             issue.ParentId = parent.Issue?.Id;
+            if (parent.Issue is { } marked) SplitRequests.EndAndRecord(marked, SplitRequests.Child, actor, now);
         }
 
         if (edit.FiledFromKey is not null && filedFrom.Issue?.Id != issue.FiledFromId)

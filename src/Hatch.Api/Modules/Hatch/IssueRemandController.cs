@@ -128,6 +128,7 @@ public class IssueRemandController(HatchContext db, IActorDirectory actors, Rank
 
             issue.StatusId = target.Id;
             issue.ClosedAt = Columns.ClosedAt(from, target, now, issue.ClosedAt);
+            SplitRequests.EndForMoveAndRecord(issue, target, actor, now);
             if (ChangelogTasks.JustClosed(from, target, issue)) closed.Add(issue);
             if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
                 issue.Events.Add(cleared);

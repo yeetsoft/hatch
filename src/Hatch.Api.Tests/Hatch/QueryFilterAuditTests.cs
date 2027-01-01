@@ -43,6 +43,12 @@ public class QueryFilterAuditTests
             + "in a project the caller cannot see still counts, as it does in the WIP load, so a scoped read would refuse a "
             + "limit the load then applies. What leaves is that a child exists, which the ticket already tells every reader "
             + "of it, never its key or title. List: the read is narrowed to boards, so a list's todo is never read this way."),
+        ["IssueSplitRequestController.PutSplitRequest"] = (1, ListRule.LeftOut,
+            "Whether a ticket has any child, which decides whether it may be marked to be split. A child in a project the "
+            + "caller cannot see still counts, as it does for the split the mark asks for, so a scoped read would mark a "
+            + "ticket that already has tickets under it. What leaves is that a child exists, which the ticket already tells "
+            + "every reader of it, never its key or title. List: the read is narrowed to boards, so a list's todo is never "
+            + "read this way."),
         ["WorkSessions.ResolveAsync"] = (1, ListRule.LeftOut,
             "A key in a work session's purpose or a note can name a ticket of a board the caller cannot see, so "
             + "the session still says one was named rather than silently dropping it. The read carries only the "

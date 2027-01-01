@@ -1262,6 +1262,56 @@ ahead on the recommended option before you were asked, and the question keeps
 waiting, now as a [look back](questions-and-decisions#looking-back) on the
 Ballot, until you keep it or overturn it.
 
+## Marking a ticket to be split
+
+A person can mark a ticket to be split, take the mark back, and have it end by
+itself. Nothing reads the mark yet: it is stored, served and ended, and a later
+change makes the board act on it.
+
+Set it with `PUT /issues/{key}/split-request`, naming the question a split is
+meant to answer. Send `{ "questionId": 12 }` for an open question already on the
+ticket, or `{ "words": "where does it come apart?" }` to file a new one in the
+same save. Exactly one of the two, or the route answers `400`. A key is refused
+with `403`: deciding a ticket wants splitting is a person's call. Setting a
+ticket that is already marked writes nothing and answers the ticket as it is,
+whatever the body; to change the question, take the mark back and set it again.
+Each write adds one event: `split_asked`, naming the question, or `split_unasked`.
+
+A ticket that is finished, set aside, parked, in a protected column or has
+tickets under it cannot be marked. The route answers `409` in one sentence, in
+the same words a split itself uses for the first four.
+
+Take it back with `DELETE /issues/{key}/split-request`. The question stays where
+it is.
+
+A session that holds the ticket's claim can decline the mark with
+`POST /issues/{key}/split-request/declined`, `{ "reason": "..." }`, sending the
+claim's token as `heldToken`. It adds the reason as a comment, writes one
+`split_declined` event and clears the mark. The question stays open, since the
+person still wants it answered. A caller with no live claim on the ticket, a
+person, or a ticket that is not marked is refused.
+
+The mark ends by itself, in the same save as what ended it, and each ending
+writes `split_unasked` with a `reason`:
+
+| reason | when |
+| --- | --- |
+| `withdrawn` | a person took it back |
+| `split` | a split was made of the ticket, or it was the ticket a split cut |
+| `answered` | the question the mark names was answered |
+| `child` | the ticket gained a ticket under it, by filing or by moving one |
+| `finished` | the ticket was finished |
+| `deferred` | the ticket was set aside |
+| `parked` | the ticket's own priority was set to paused |
+
+A parked ancestor leaves the mark alone. A ticket made by a split never inherits
+the mark.
+
+The ticket and its board card carry `splitAskedAt`, `splitAskedQuestionId` and
+`splitAskedQuestion`, the question's words. All three are empty on an unmarked
+ticket. The words cost one read, and only where some ticket in the answer is
+marked.
+
 ## Splitting an epic
 
 An epic with one ticket stuck can be split, so the rest finishes. The stuck

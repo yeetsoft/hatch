@@ -113,9 +113,12 @@ public class QuestionOverturnController(
         if (status is null) return Conflict("this board has no columns to put an issue in");
 
         var parentId = await ParentForAsync(issue, ct);
-        var parentCategory = parentId is null
+        var parentRead = parentId is null
             ? null
-            : await db.Issues.Where(i => i.Id == parentId).Select(i => (int?)i.Category).FirstOrDefaultAsync(ct);
+            : await db.Issues.Where(i => i.Id == parentId)
+                .Select(i => new { Category = (int?)i.Category, Marked = i.SplitAskedAt != null })
+                .FirstOrDefaultAsync(ct);
+        var parentCategory = parentRead?.Category;
         var actor = await caller.ActorNameAsync(ct);
         var authorKind = await caller.IsProgramAsync(ct) ? ActorKind.Key : ActorKind.Person;
         var now = time.GetUtcNow();
@@ -196,6 +199,10 @@ public class QuestionOverturnController(
             db.Comments.Add(comment);
             db.IssueEvents.Add(answered);
             db.Issues.Add(task);
+
+            // A parent marked to be split has its child now, so the mark has done its work. Read only when marked.
+            if (parentRead is { Marked: true } && await db.Issues.FirstOrDefaultAsync(i => i.Id == parentId, ct) is { } markedParent)
+                SplitRequests.EndAndRecord(markedParent, SplitRequests.Child, actor, now);
             var breakdown = IssueTextWriters.RecordFiled(db, task);
 
             try

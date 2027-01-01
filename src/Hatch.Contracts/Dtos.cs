@@ -1064,6 +1064,9 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// see <see cref="Categories"/>. Null only where a board sent none, which is how
 /// a runner newer than its board tells. Trailing and defaulted.
 /// </param>
+/// <param name="SplitAskedAt">When a person marked this ticket to be split, or null while it is not marked. See <see cref="EfHatchIssue.SplitAskedAt"/>. Trailing and defaulted.</param>
+/// <param name="SplitAskedQuestionId">The open question on this ticket that the mark names; null when not marked. Trailing and defaulted.</param>
+/// <param name="SplitAskedQuestion">The words of that question; null when not marked. Trailing and defaulted.</param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -1136,7 +1139,10 @@ public record IssueCardDto(
     DateTimeOffset? ActivityAt = null,
     ParkedDto? Parked = null,
     HumanWorkStateDto? HumanWorkState = null,
-    string? Category = null)
+    string? Category = null,
+    DateTimeOffset? SplitAskedAt = null,
+    long? SplitAskedQuestionId = null,
+    string? SplitAskedQuestion = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1520,6 +1526,9 @@ public record IssueClaimDto(
 /// <param name="HumanWorkState">Whether open human work is ready, and what blocks it; null on every other issue. See <see cref="HumanWorkStateDto"/>. Only the single issue read carries it.</param>
 /// <param name="SplitLineage">Each split this ticket was part of, oldest first, read off history so it outlives a pause. Only the single issue read fills it; every other read sends an empty list. See <see cref="SplitLineageDto"/>.</param>
 /// <param name="Stuck">The sentence saying why the board calls this open ticket stuck, by the rule the split plan uses, or null. Set only on an open ticket under an epic, and only the single issue read carries it: a scan, a card and the board leave it null.</param>
+/// <param name="SplitAskedAt">When a person marked this ticket to be split, or null while it is not marked. See <see cref="EfHatchIssue.SplitAskedAt"/>. Trailing and defaulted.</param>
+/// <param name="SplitAskedQuestionId">The open question on this ticket that the mark names; null when not marked. Trailing and defaulted.</param>
+/// <param name="SplitAskedQuestion">The words of that question; null when not marked. Trailing and defaulted.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1642,7 +1651,10 @@ public record IssueDto(
     HumanWorkStateDto? HumanWorkState = null,
     string? Category = null,
     string? Stuck = null,
-    IReadOnlyList<SplitLineageDto> SplitLineage = null!)
+    IReadOnlyList<SplitLineageDto> SplitLineage = null!,
+    DateTimeOffset? SplitAskedAt = null,
+    long? SplitAskedQuestionId = null,
+    string? SplitAskedQuestion = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -5611,6 +5623,17 @@ public record LocalModelRequest(string Level);
 /// parse, so no value of it is refused.
 /// </summary>
 public record DesignRequest(bool On);
+
+/// <summary>
+/// A person's mark on a ticket to be split. Exactly one of the two is sent: the id of an open question on the
+/// ticket that a split would answer, or the words of a new one, which the same save files on the ticket.
+/// </summary>
+public record SplitRequestBody(long? QuestionId = null, string? Words = null);
+
+/// <summary>
+/// A session's refusal of a mark to split: why it will not split the ticket. Written on the ticket as a comment.
+/// </summary>
+public record SplitDeclinedRequest(string? Reason = null);
 
 /// <summary>
 /// Whether the issue is the fix for the project's failing trunks. A plain bool

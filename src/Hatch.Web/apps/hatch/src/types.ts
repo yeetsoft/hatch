@@ -686,6 +686,13 @@ export interface IssueCard {
   /** When the design was finished, or null while it waits. See
       IssueCardDto.DesignDoneAt. */
   designDoneAt?: string | null;
+  /** When a person marked this ticket to be split, or null while it is not. Absent reads as not marked.
+      See IssueCardDto.SplitAskedAt. */
+  splitAskedAt?: string | null;
+  /** The open question the mark names. See IssueCardDto.SplitAskedQuestionId. */
+  splitAskedQuestionId?: number | null;
+  /** The words of that question. See IssueCardDto.SplitAskedQuestion. */
+  splitAskedQuestion?: string | null;
   /** Who filed this issue - a person's or an API key's name, never a person
       id. See IssueCardDto.CreatedBy. */
   createdBy: string;
@@ -1249,6 +1256,12 @@ export interface Issue {
   designedAt?: string | null;
   /** See IssueCard.designDoneAt. See IssueDto.DesignDoneAt. */
   designDoneAt?: string | null;
+  /** See IssueCard.splitAskedAt. See IssueDto.SplitAskedAt. */
+  splitAskedAt?: string | null;
+  /** See IssueCard.splitAskedQuestionId. See IssueDto.SplitAskedQuestionId. */
+  splitAskedQuestionId?: number | null;
+  /** See IssueCard.splitAskedQuestion. See IssueDto.SplitAskedQuestion. */
+  splitAskedQuestion?: string | null;
   /** A pull request written and waiting to be opened, or absent. See IssueDto.WaitingPullRequest. */
   waitingPullRequest?: WaitingPullRequest | null;
   /** See IssueCard.onePr and IssueDto.OnePr. */
@@ -1932,6 +1945,9 @@ export type IssueEventKind =
   | 'express_changed'
   | 'pre_approval_changed'
   | 'design_changed'
+  | 'split_asked'
+  | 'split_unasked'
+  | 'split_declined'
   | 'local_model_changed'
   | 'title_level_changed'
   | 'category_changed'

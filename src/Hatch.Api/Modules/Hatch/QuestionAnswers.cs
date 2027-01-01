@@ -76,7 +76,8 @@ public sealed class QuestionAnswers(
         Task<QuestionRow?> ReadQuestion() => db.Comments.AsNoTracking()
             .Where(c => c.Id == questionId && c.IssueId == issueId && c.Kind == EfHatchComment.Question)
             .Select(c => new QuestionRow(
-                c.Id, c.Body, c.Options, c.Level, c.OnAnswer, c.OnAnswerOption, c.AskedAgainId, c.SettledAt))
+                c.Id, c.Body, c.Options, c.Level, c.OnAnswer, c.OnAnswerOption, c.AskedAgainId, c.SettledAt,
+                db.Issues.Any(i => i.SplitAskedQuestionId == c.Id)))
             .FirstOrDefaultAsync(ct);
 
         var question = await ReadQuestion();
@@ -150,6 +151,14 @@ public sealed class QuestionAnswers(
             At = now,
         });
 
+        // The question a person's mark to split names has its answer, so the mark has done its work. Read only
+        // where the question read said some ticket holds one, so an answer with no mark costs nothing more.
+        if (question.SplitAsked)
+        {
+            var marked = await db.Issues.FirstOrDefaultAsync(i => i.SplitAskedQuestionId == question.Id, ct);
+            if (marked is not null) SplitRequests.EndAndRecord(marked, SplitRequests.Answered, by.Name, now);
+        }
+
         if (chatOutbox is not null && links is not null)
         {
             var forChat = await db.Issues.AsNoTracking().Where(i => i.Id == issueId)
@@ -173,5 +182,5 @@ public sealed class QuestionAnswers(
 
     private sealed record QuestionRow(
         long Id, string Body, string? Options, string? Level, string? OnAnswer, int? OnAnswerOption,
-        long? AskedAgainId, DateTimeOffset? SettledAt);
+        long? AskedAgainId, DateTimeOffset? SettledAt, bool SplitAsked);
 }

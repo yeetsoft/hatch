@@ -293,6 +293,10 @@ public static class IssueProjection
         // Only the single issue read says where the rest of a split is: a list, a search or a dispatch asks no such thing.
         var splitsOf = splitLineage ? await SplitLineageRead.ForAsync(db, ids, ct) : [];
 
+        // The words of the question a mark to split names: read only where some row here is marked.
+        var splitAskedTexts = await SplitRequests.TextsAsync(
+            db, issues.Where(i => i.SplitAskedQuestionId is not null).Select(i => i.SplitAskedQuestionId!.Value).Distinct().ToList(), ct);
+
         // Only the single read says whether human work is ready, off the family tree and its own edges.
         var gate = unmetRows is null ? null : DependencyGate.From(unmetRows, statuses, priorities);
         var today = Dispatch.DayNumber(now, offsetMinutes);
@@ -453,7 +457,10 @@ public static class IssueProjection
                 HumanNote: HumanNoteWrites.Of(issue),
                 Parked: parkedShown,
                 HumanWorkState: humanWorkState,
-                SplitLineage: SplitLineageRead.Shown(splitsOf.GetValueOrDefault(issue.Id), disclosed));
+                SplitLineage: SplitLineageRead.Shown(splitsOf.GetValueOrDefault(issue.Id), disclosed),
+                SplitAskedAt: issue.SplitAskedAt,
+                SplitAskedQuestionId: issue.SplitAskedQuestionId,
+                SplitAskedQuestion: issue.SplitAskedQuestionId is { } asked ? splitAskedTexts.GetValueOrDefault(asked) : null);
         });
     }
 
