@@ -328,7 +328,8 @@ public static class Prompt
             readmeAt: branches?.Where(b => b.TrunkLanding && b.AsksReadme).Select(b => b.Path).ToList(),
             briefIsSpecification: briefIsSpecification, projectKey: issue.ProjectKey,
             titleLevel: issue.TitleLevel, titleStandIn: issue.TitleStandIn == true,
-            writesCode: writesCode, keysPickModels: work.KeysPickModels));
+            writesCode: writesCode, keysPickModels: work.KeysPickModels,
+            hasChildren: work.Children.Count > 0));
         return string.Join('\n', lines);
     }
 
@@ -1491,7 +1492,7 @@ public static class Prompt
         WorkChangeDto? changing = null, IReadOnlyList<string>? readmeAt = null, bool shaping = false,
         bool briefIsSpecification = false, string? titleLevel = null, bool titleStandIn = false,
         string? projectKey = null, bool writesCode = false, bool designs = false,
-        bool? keysPickModels = null) =>
+        bool? keysPickModels = null, bool hasChildren = false) =>
     [
         "## Reaching Hatch",
         "",
@@ -1548,15 +1549,13 @@ public static class Prompt
         ..(isCheck ? Array.Empty<string>() : new[]
         {
             "Flag an issue with `hatch dangerous` when running its work is security testing,",
-            "performance or load testing, or crashing or hanging processes on purpose. Write",
-            "the reason a runner's operator would need in order to decide whether to run it",
-            "(200 characters at most).",
+            "load testing, or crashing or hanging processes on purpose. Say why a runner's",
+            "operator should think before running it (200 characters at most).",
             "",
         }),
         ..(isCheck || startsHere || answering is not null || changing is not null || designs ? Array.Empty<string>() : new[]
         {
-            "Claiming is the marker that you have started. The ticket moves once, at the end,",
-            "to the column under \"Where this increment ends\".",
+            "Claiming is the marker that you have started. The ticket moves once, at the end.",
             "",
         }),
         "Filing issues, writing a Specification and setting dates all go through `api` -",
@@ -1585,7 +1584,8 @@ public static class Prompt
             : SharedPullRequest(key, sharedStory, to, offersNoCode)),
         "## When you cannot decide",
         "",
-        ..YoursToDecide(isCheck, issueType),
+        ..YoursToDecide(isCheck, issueType, key,
+            splits: !isCheck && answering is null && changing is null && !shaping && !designs, hasChildren),
         "```",
         $"hatch ask {key} \"the question, in one sentence\" \\",
         "    --recommend \"The one you would take: what it means, and what it costs\" \\",
@@ -1594,10 +1594,9 @@ public static class Prompt
         "    --fallback \"The way round it: what it means, and what it costs\"",
         "```",
         "",
-        "**Name the choices.** Each `--option` is something the operator presses, so its",
-        "label reads as a decision - `child-weighted`, not \"weight each child equally\".",
-        "Tradeoffs go in the options; `--recommend` marks yours. Ask in prose only when the",
-        "answer is open-ended. One call per question, then stop: the ticket waits.",
+        "**Name the choices.** The operator presses an `--option`, so label it as a",
+        "decision. Ask in prose only when the answer is open-ended. One call per question,",
+        "then stop: the ticket waits.",
         "",
         "**Say what it needs.** Give `--undo` with every recommendation:",
         "`easy` is a person could reverse it in one change, and nothing outside the repository",
@@ -1606,8 +1605,7 @@ public static class Prompt
         "somewhere. Then name the option that goes on without a person with",
         "`--fallback \"Label: what it means\"`, or say there is none. It is never the recommended one.",
         "",
-        "What the repository can answer, answer by reading the repository. A question",
-        "the code settles is a wasted round trip.",
+        "What the repository can answer, answer by reading the repository.",
         "",
         ..MachineFault(!deniesGitWrites && !trunkLanding && sharedStory is null),
         ..PreApproval(preApproval),
@@ -1662,8 +1660,7 @@ public static class Prompt
         "```",
         "",
         $"That block becomes the work log row for this session on {key}, beside",
-        "what the session cost. A run that writes none still gets a row marked as",
-        "never having said what it did. Write it last, and write it once.",
+        "what the session cost. Write it last, and write it once.",
     ];
 
     /// <summary>
@@ -1814,6 +1811,31 @@ public static class Prompt
     private static string ChildNoun(string? issueType) => issueType == "work" ? "work tickets" : "tasks";
 
     /// <summary>
+    /// When to split and when to ask, for a session on a ticket that takes a cut. A ticket
+    /// with anything under it is told only the first form: a cut is refused on it, and
+    /// <c>--plan</c> on a childless ticket draws a cut.
+    /// </summary>
+    private static string[] SplitOrAsk(string? issueType, string key, bool hasChildren)
+    {
+        var lines = new List<string>
+        {
+            "Ask when a person could settle it from the Ballot. Split when the answer needs",
+            "something outside the board (a contract, an account, another company), or a",
+            "person said \"not now\", and the rest is worth landing alone. If nothing would be, ask:",
+            $"the question holds the ticket. Large work needs neither: file {ChildNoun(issueType)}. A blocked",
+        };
+        if (hasChildren)
+            lines.Add("ticket under an epic: `hatch split <key> --waits-for \"which?\"`. See `hatch split -h`.");
+        else
+        {
+            lines.Add("ticket under an epic: `hatch split <key> --waits-for \"which?\"`. Part of this one:");
+            lines.Add($"`hatch split {key} --plan`, then `hatch split -h`.");
+        }
+        lines.Add("");
+        return [.. lines];
+    }
+
+    /// <summary>
     /// What a session decides for itself, said before it is told how to ask. An
     /// open question stops the ticket until a person answers, so a question the
     /// session could have settled costs hours of a stopped ticket and buys
@@ -1821,7 +1843,8 @@ public static class Prompt
     /// kept settling the same way. A check files nothing and orders nothing, so
     /// it is not told to.
     /// </summary>
-    private static string[] YoursToDecide(bool isCheck, string? issueType) =>
+    private static string[] YoursToDecide(
+        bool isCheck, string? issueType, string key, bool splits, bool hasChildren) =>
     [
         "Most calls are yours. Ask only when the brief, the ticket's answers and the",
         "repository leave it open and one reason holds, given as `--reason`: `user-sees`",
@@ -1830,6 +1853,7 @@ public static class Prompt
         "decision is yours: take the option you would recommend and say which and why in",
         "your comment.",
         "",
+        ..(splits ? SplitOrAsk(issueType, key, hasChildren) : Array.Empty<string>()),
         "Decide the rest - how it is built, an internal name, a time limit, which branch,",
         "a small breakage - and give the decision and why in one line of your comment.",
         "Never ask for more than an earlier answer gave: write what is recorded. Never",
@@ -1837,7 +1861,7 @@ public static class Prompt
         ..(isCheck ? Array.Empty<string>() : new[]
         {
             "Never ask whether to wait for another ticket: use `hatch depends`. Where part",
-            "of the work needs a key, site, file or device this runner lacks, land the rest",
+            "of the work needs a key, site, file or device only another runner or a person has, land the rest",
             $"and file that part as a {(issueType == "work" ? "work ticket" : "task")}, human work if only a person can do it, even where",
             "the Specification says to ask, unless it is the point.",
         }),
@@ -1862,8 +1886,7 @@ public static class Prompt
         "Where the work itself needs a tool this runner lacks, run `hatch install <id>@<version>`",
         "first, using the version in `.hatch/dependencies.json` on the trunk, or `global.json`",
         "for a .NET pin, then carry on. It names the folder it used: put that folder first on",
-        "your own `PATH` (and `DOTNET_ROOT` for dotnet), since your shell started before the",
-        "tool was there.",
+        "your own `PATH` (and `DOTNET_ROOT` for dotnet).",
         "",
         "Where it refuses, or the id has no recipe, use `hatch recuse` with the reason,",
         "quoting the sentence it printed - a reason is at most 200 characters, trim the quote.",
@@ -2214,8 +2237,7 @@ public static class Prompt
                 : Array.Empty<string>(),
             "Open one before this increment ends, if it pushes any commit meant for a person to",
             "review - the branch section above says which kind of increment this is. Name the",
-            "ticket in two places, so the reviewer can tell where it came from and reach the",
-            "brief in one click.",
+            "ticket in two places.",
             "",
             $"- **Title:** `{key} ` and then the subject in the usual house style, `Area: what",
             $"  changed, as a sentence`. No brackets and no second colon: `{key} Auth: the first",
