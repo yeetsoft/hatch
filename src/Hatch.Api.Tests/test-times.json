@@ -1,0 +1,6588 @@
+{
+  "sha": "e7dd58790dfcb46b401703b90b41c27f4f7eae8b",
+  "day": "2027-01-01",
+  "sections": {
+    "api": {
+      "Hatch.Api.Tests.ApiPrefixRewriteTests": {
+        "seconds": 0.6,
+        "cases": 29
+      },
+      "Hatch.Api.Tests.Auth.ActorDirectoryTests": {
+        "seconds": 1.1,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Auth.AdminAppMiddlewareTests": {
+        "seconds": 0.0,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Auth.AdminSurfaceTests": {
+        "seconds": 0.2,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Auth.ApiKeyTests": {
+        "seconds": 0.3,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Auth.AuthControllerTests": {
+        "seconds": 0.1,
+        "cases": 40
+      },
+      "Hatch.Api.Tests.Auth.AuthCookieTests": {
+        "seconds": 0.0,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Auth.AuthGateTests": {
+        "seconds": 0.0,
+        "cases": 42
+      },
+      "Hatch.Api.Tests.Auth.AuthMiddlewareTests": {
+        "seconds": 0.0,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Auth.AuthServiceTests": {
+        "seconds": 0.3,
+        "cases": 32
+      },
+      "Hatch.Api.Tests.Auth.AuthTokensTests": {
+        "seconds": 0.0,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Auth.CallerIdentityTests": {
+        "seconds": 0.0,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Auth.FirstAdminNoticeTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Auth.GoogleOAuthServiceTests": {
+        "seconds": 0.0,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Auth.GoogleSignInTests": {
+        "seconds": 0.4,
+        "cases": 41
+      },
+      "Hatch.Api.Tests.Auth.LocalCallerTests": {
+        "seconds": 0.0,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Auth.RequireAdminAttributeTests": {
+        "seconds": 0.0,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Auth.RoleGateTests": {
+        "seconds": 0.0,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.BrowserWaitRulesTests": {
+        "seconds": 0.2,
+        "cases": 30
+      },
+      "Hatch.Api.Tests.Chat.ChatChannelJoinerTests": {
+        "seconds": 0.1,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Chat.ChatChannelMessageFilerTests": {
+        "seconds": 0.1,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Chat.ChatClockActionTests": {
+        "seconds": 0.0,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Chat.ChatCommandHandlerTests": {
+        "seconds": 3.0,
+        "cases": 72
+      },
+      "Hatch.Api.Tests.Chat.ChatCommandSearchDatabaseTests": {
+        "seconds": 2.8,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Chat.ChatControllerTests": {
+        "seconds": 3.7,
+        "cases": 71
+      },
+      "Hatch.Api.Tests.Chat.ChatConversationFilerTests": {
+        "seconds": 7.9,
+        "cases": 25
+      },
+      "Hatch.Api.Tests.Chat.ChatConversationRelayJobDatabaseTests": {
+        "seconds": 0.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Chat.ChatConversationRelayJobTests": {
+        "seconds": 1.7,
+        "cases": 32
+      },
+      "Hatch.Api.Tests.Chat.ChatConversationRouterTests": {
+        "seconds": 0.9,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Chat.ChatDirectMessageFilerTests": {
+        "seconds": 0.7,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Chat.ChatFiledReplySyncJobDatabaseTests": {
+        "seconds": 0.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Chat.ChatFiledReplySyncJobTests": {
+        "seconds": 2.7,
+        "cases": 29
+      },
+      "Hatch.Api.Tests.Chat.ChatFixPressHandlerTests": {
+        "seconds": 5.7,
+        "cases": 45
+      },
+      "Hatch.Api.Tests.Chat.ChatFlowJobDatabaseTests": {
+        "seconds": 0.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Chat.ChatFlowJobTests": {
+        "seconds": 1.1,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Chat.ChatFlowReportKeyRefusalTests": {
+        "seconds": 3.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Chat.ChatFlowReportPostTests": {
+        "seconds": 3.9,
+        "cases": 54
+      },
+      "Hatch.Api.Tests.Chat.ChatFlowSchedulesControllerTests": {
+        "seconds": 0.3,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Chat.ChatFlowSchedulesKeyRefusalTests": {
+        "seconds": 14.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Chat.ChatKeyRefusalTests": {
+        "seconds": 2.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Chat.ChatLinkAdminTests": {
+        "seconds": 0.1,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Chat.ChatLinkCardsRepliedTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Chat.ChatLinkCardsTests": {
+        "seconds": 1.0,
+        "cases": 29
+      },
+      "Hatch.Api.Tests.Chat.ChatLinksKeyTests": {
+        "seconds": 0.0,
+        "cases": 33
+      },
+      "Hatch.Api.Tests.Chat.ChatLinksReadinessTests": {
+        "seconds": 0.0,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Chat.ChatLinksReportTests": {
+        "seconds": 0.0,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Chat.ChatListenLockDatabaseTests": {
+        "seconds": 1.2,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Chat.ChatListenServiceTests": {
+        "seconds": 5.4,
+        "cases": 49
+      },
+      "Hatch.Api.Tests.Chat.ChatManifestTests": {
+        "seconds": 0.0,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Chat.ChatMentionFilerTests": {
+        "seconds": 2.2,
+        "cases": 273
+      },
+      "Hatch.Api.Tests.Chat.ChatMessageAppendedTests": {
+        "seconds": 1.3,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Chat.ChatMinutesReaderTests": {
+        "seconds": 0.0,
+        "cases": 53
+      },
+      "Hatch.Api.Tests.Chat.ChatOutboxDatabaseTests": {
+        "seconds": 0.9,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Chat.ChatOutboxTests": {
+        "seconds": 0.5,
+        "cases": 39
+      },
+      "Hatch.Api.Tests.Chat.ChatProblemWatchDatabaseTests": {
+        "seconds": 0.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Chat.ChatProblemWatchTests": {
+        "seconds": 0.2,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Chat.ChatReactionFilerTests": {
+        "seconds": 1.2,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Chat.ChatReadinessJobDatabaseTests": {
+        "seconds": 0.9,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Chat.ChatReadinessJobTests": {
+        "seconds": 1.7,
+        "cases": 29
+      },
+      "Hatch.Api.Tests.Chat.ChatReadinessPostKeyRefusalTests": {
+        "seconds": 3.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Chat.ChatReadinessPostTests": {
+        "seconds": 1.4,
+        "cases": 33
+      },
+      "Hatch.Api.Tests.Chat.ChatReadinessSchedulesControllerTests": {
+        "seconds": 1.2,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Chat.ChatReadinessSchedulesDatabaseTests": {
+        "seconds": 1.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Chat.ChatReadinessSchedulesKeyRefusalTests": {
+        "seconds": 7.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Chat.ChatReportJobDatabaseTests": {
+        "seconds": 1.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Chat.ChatReportJobTests": {
+        "seconds": 1.7,
+        "cases": 26
+      },
+      "Hatch.Api.Tests.Chat.ChatReportPostTests": {
+        "seconds": 3.0,
+        "cases": 46
+      },
+      "Hatch.Api.Tests.Chat.ChatReportScheduleKeyRefusalTests": {
+        "seconds": 2.9,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Chat.ChatReportSchedulesControllerTests": {
+        "seconds": 0.5,
+        "cases": 48
+      },
+      "Hatch.Api.Tests.Chat.ChatRunnerActionTests": {
+        "seconds": 0.0,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Chat.ChatSendJobDatabaseTests": {
+        "seconds": 1.3,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Chat.ChatSendJobTests": {
+        "seconds": 2.7,
+        "cases": 65
+      },
+      "Hatch.Api.Tests.Chat.ChatTakeoverTests": {
+        "seconds": 5.9,
+        "cases": 57
+      },
+      "Hatch.Api.Tests.Chat.ChatTypeEmojiTests": {
+        "seconds": 0.0,
+        "cases": 38
+      },
+      "Hatch.Api.Tests.Chat.ChatWaitingRunAskTests": {
+        "seconds": 7.8,
+        "cases": 25
+      },
+      "Hatch.Api.Tests.Chat.ChatWaitingRunDatabaseTests": {
+        "seconds": 1.8,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Chat.ChatWaitingRunMovesTests": {
+        "seconds": 3.1,
+        "cases": 26
+      },
+      "Hatch.Api.Tests.Chat.ChatWaitingRunReplyTests": {
+        "seconds": 3.0,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Chat.ChatWaitingRunStallTests": {
+        "seconds": 9.5,
+        "cases": 25
+      },
+      "Hatch.Api.Tests.Chat.ChatWaitingRunTests": {
+        "seconds": 3.3,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Chat.ChatWaitingRunWaitTests": {
+        "seconds": 0.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Chat.FindingMessagesTests": {
+        "seconds": 0.2,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Chat.MeChatControllerTests": {
+        "seconds": 0.8,
+        "cases": 53
+      },
+      "Hatch.Api.Tests.Chat.MeChatDatabaseTests": {
+        "seconds": 1.4,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Chat.MeChatKeyRefusalTests": {
+        "seconds": 2.2,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Chat.QuestionButtonsEndToEndTests": {
+        "seconds": 1.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Chat.QuestionChatContentTests": {
+        "seconds": 0.0,
+        "cases": 45
+      },
+      "Hatch.Api.Tests.Chat.QuestionChatMessageTests": {
+        "seconds": 4.0,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Chat.QuestionPressHandlerTests": {
+        "seconds": 0.3,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Chat.QuestionPressReplyContentTests": {
+        "seconds": 0.0,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Chat.QuestionPressesDatabaseTests": {
+        "seconds": 1.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Chat.QuestionPressesTests": {
+        "seconds": 1.6,
+        "cases": 52
+      },
+      "Hatch.Api.Tests.Chat.RunnerFailureMessagesTests": {
+        "seconds": 0.1,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Chat.SlackChatProviderDownloadTests": {
+        "seconds": 0.1,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Chat.SlackChatProviderListenTests": {
+        "seconds": 0.2,
+        "cases": 139
+      },
+      "Hatch.Api.Tests.Chat.SlackChatProviderMemberTests": {
+        "seconds": 0.1,
+        "cases": 38
+      },
+      "Hatch.Api.Tests.Chat.SlackChatProviderReplyTests": {
+        "seconds": 0.1,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Chat.SlackChatProviderSendTests": {
+        "seconds": 0.0,
+        "cases": 71
+      },
+      "Hatch.Api.Tests.Chat.SlackChatProviderTests": {
+        "seconds": 0.0,
+        "cases": 46
+      },
+      "Hatch.Api.Tests.Chat.SlackChatProviderThreadTests": {
+        "seconds": 0.0,
+        "cases": 24
+      },
+      "Hatch.Api.Tests.Chat.SlackChatProviderUnfurlTests": {
+        "seconds": 0.0,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Chat.SlackChatProviderUploadTests": {
+        "seconds": 0.1,
+        "cases": 37
+      },
+      "Hatch.Api.Tests.Chat.TrunkBuildMessagesTests": {
+        "seconds": 7.7,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Common.AttachmentVideoTests": {
+        "seconds": 0.0,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Common.CredentialWireTests": {
+        "seconds": 0.0,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Common.OpenedSecretTests": {
+        "seconds": 0.0,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Common.SecretCipherTests": {
+        "seconds": 0.0,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Common.SecretProtectorTests": {
+        "seconds": 0.0,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Common.SecretStoresTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.CompressionTests": {
+        "seconds": 0.9,
+        "cases": 35
+      },
+      "Hatch.Api.Tests.DeadlineTests": {
+        "seconds": 0.1,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.ActivityReportPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionBudgetPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionByStagePageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionCapabilitiesPageTests": {
+        "seconds": 0.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.AmbitionCapabilityNameHistoryTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionHeaderPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionLatestChangePageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionPassesPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionPressesPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionPrintViewTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AmbitionProgressPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReaderWordsPageTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportDownloadTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportPageTests": {
+        "seconds": 0.4,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportPdfRouteTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportScheduleTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionTwoPassesPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionsPageTests": {
+        "seconds": 0.1,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.E2e.AssistantEntryTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AssistantFirstMessageSubjectTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AssistantPanelFocusTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AssistantPanelFollowsTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AssistantPanelKeepsTests": {
+        "seconds": 0.1,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.AssistantReceiptsTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AssistantStatesTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AssistantTakeoverTests": {
+        "seconds": 0.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.AttachmentListTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionBallotRowTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionFailingRunnersTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.AttentionFindingBugTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionFindingsTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AttentionFoldTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.AttentionHeldAtProjectLineTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.AttentionHumanWorkTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.AttentionRunnerCapacityTests": {
+        "seconds": 0.1,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.AttentionTrainStalledTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AttentionUnelectedDriversTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AttentionWaitingOnARunnerTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.BackgroundReadsWaitTests": {
+        "seconds": 0.5,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.BallotAnswersInPlaceTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotDesignChoiceTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotHumanWorkSettledTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotLookAgainTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotLookBackPressesTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotOneAtATimeTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotPicturesTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotProgramAnswerLookBackPressesTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotQuestionClockTests": {
+        "seconds": 0.5,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.BallotSettledFallbackTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotSplitUnseenTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BarFitsPhoneTests": {
+        "seconds": 0.5,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.E2e.BoardBacklogOnDemandTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardCardMarksTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardCardRunnerLinkTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardCategoryTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardDoneOnDemandTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardDreamCloudTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardEscapeBandingTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardFiledByTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardFitsDesktopTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthDialogTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthIdleReasonTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthLaneResetTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthPastNormalTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthPausedTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthStripPhoneTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthStripTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardLoadsItsOwnCodeTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardLowProjectTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardMoveConfirmsTests": {
+        "seconds": 0.1,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.BoardNarrowColumnsTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardOneLinePhoneTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardParkUndoTests": {
+        "seconds": 0.1,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.BoardParkingLotTests": {
+        "seconds": 0.1,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.E2e.BoardPausedAgeTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.BoardRendersPhoneTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardRendersTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardRidesOutDeployTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardTouchDragTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardTrunkFixFirstTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardWaitTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BrowserScopeTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BulkClosedParentTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BulkLevelsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BulkTicksTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.CategoryPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ChatPageTests": {
+        "seconds": 0.2,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.E2e.ChildBulkStatusTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ChildComposerPillTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ChildStatusFromRowTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ClosedIssuePickerTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsoleAskAssistantTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleCommandsTests": {
+        "seconds": 0.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.ConsoleFilterCommandsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsoleHelpShortcutTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleNewTabTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsolePrintShortcutTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsolePrintTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsolePriorityTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsoleRecentFirstTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsoleSlashInEditorTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsoleStatusTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsumptionDownloadCsvTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsumptionSpendGraphTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ContributionsRunnersWorkTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.CumulativeFlowProjectsNoneOnlyTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DecisionsOwedPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.DeferredQuestionPageTests": {
+        "seconds": 0.2,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.DescriptionCaretTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.DescriptionDropTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DescriptionPasteTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DreamsHistoryTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.DreamsScopeTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.DreamsShapeTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.DreamsTypedSpacesTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.DreamsWeaveSwitchTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.E2eHarnessDisposalTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.E2eHarnessEvidenceTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.E2eHarnessPageErrorTests": {
+        "seconds": 0.0,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.E2e.E2eHarnessWaitHelpersTests": {
+        "seconds": 0.0,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.E2e.E2eHarnessWaitTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.EmergencyMotionTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.EpicServesPageTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.FlowPrintViewTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.GoosePageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.HatchInSlackDocsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.HaveASessionSplitItTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.HolidayBarFoldTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HolidayBarMenuTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HolidayControlTests": {
+        "seconds": 0.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.E2e.HolidayLooksTests": {
+        "seconds": 0.1,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.E2e.HolidayOrnamentTests": {
+        "seconds": 0.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.E2e.HolidayOtherBarTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.HolidayOtherPictureTests": {
+        "seconds": 0.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.E2e.HolidayPictureTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.HolidaysPageTests": {
+        "seconds": 0.1,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.E2e.HumanNotePageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.HumanWorkStripTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.HumanWorkTests": {
+        "seconds": 1.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.InheritedSentencesTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.IssueClimbLevelPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssueLeftWholePageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssueOlderEventsPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssuePageAcrossProjectsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssuePageClaimStaysCurrentTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssuePageOwnReadTests": {
+        "seconds": 0.1,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.IssuePageTitleTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssuePageWorkLimitTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssuePicksPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssuePillSizesTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssueSaveConfirmTests": {
+        "seconds": 0.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.IssueScopeNoticeTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssueTodosTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.LeaderboardClosedIssueTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.LocalModelTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueAmbitionTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueBrainstormTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFieldOrderTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFileAndOpenInNewTabTests": {
+        "seconds": 0.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFocusTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFromConsoleTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.NewIssueHumanWorkPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueOneDialogTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueScreeningTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueShapingTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueShortcutTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueSideBySideTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.NewIssueStartsInTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.NewIssueTitleLevelPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueWorkTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NoCodeFieldTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NotNowOnTheBallotTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.OmittedRunnersTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PartProposalsDocsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckAddSessionTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckAgentTodosTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckAskAgentTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckAttachTests": {
+        "seconds": 0.5,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PeckCaptureTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckChoosesAClashTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckChoosesAnAgentTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckClockOffTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckClockTests": {
+        "seconds": 0.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.PeckDraftSentTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckDraftTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckFocusTests": {
+        "seconds": 0.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.E2e.PeckHandOffTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckHatchEntryTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckHatchItTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckKeepsListsTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckLandedTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckLinkedTicketTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckListTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckMakesAListTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckMarksTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckMeetingReviewTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckMeetingTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckNewVersionTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckNoteTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.PeckOfflineTests": {
+        "seconds": 0.5,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PeckRanksTests": {
+        "seconds": 0.1,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.PeckRendersTests": {
+        "seconds": 0.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.PeckRepeatAskTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckReportPdfTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckReportTests": {
+        "seconds": 0.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.PeckSendsQueueTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckSessionTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckSignOutTests": {
+        "seconds": 0.1,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.E2e.PeckSignedOutTests": {
+        "seconds": 0.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckSortTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PeckStopWaitingTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckStripTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckSwitchPageTests": {
+        "seconds": 0.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.PeckSwitchesListsTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckTickTests": {
+        "seconds": 0.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.PeckTicketBarTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckTimeCalendarTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckTimeTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PeckTodoEditTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckTodoPageTests": {
+        "seconds": 0.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.PeckTodoTimeTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckWaitOnItTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeekHumanWorkBelowTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PitchLinksPageTests": {
+        "seconds": 0.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PitchesPageTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.PlanAcrossProjectsTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PlanScopeTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksAmbitionPassTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksDesignsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksLocalModelTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksProjectFirstTests": {
+        "seconds": 0.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksShapesAmbitionTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksSplitsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksUnreachableRowTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksWorksOutChangesTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PreApprovalInheritStepTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PriorityInheritStepTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDecisionsLimitTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogAllowsUnsignedCommitsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogAwayTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogChangelogTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogFeedStandingTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogFeedTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogFilesContributionsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogKeysPickModelsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogLevelTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogMemberAccountTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogNoCodeClosesTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogOnePrPolicyTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogQuestionWaitsTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogReadOutTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogReflectionWaitsTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogScreeningStandingTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogScreeningTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogSecondTryTicketsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogUpdateBeforeMergeTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectKnownFailuresPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectLadderPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PromotePressTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PullInFromIssuePageTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.QuestionLevelTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.QuestionLookBackTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.QueueRunnerStripTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessClimbHistoryTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessClimbStatePageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessDownloadTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.ReadinessGoalPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessLadderPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessNextLevelsPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessNotePageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessPacePageTests": {
+        "seconds": 0.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.E2e.ReadinessPrintViewTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.ReadinessProductPageTests": {
+        "seconds": 0.1,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.ReadinessProposalsPageTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessReportPdfRouteTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessScheduleDialogTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessShapingPageTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSincePageTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSlotPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessStartedPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSteerBulkChangeTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSteerPageTests": {
+        "seconds": 0.1,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.ReleaseFailureTrailTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RemandFromStatusBarTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReportPrinterTests": {
+        "seconds": 1.9,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.E2e.ReportsCategoryTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RootHomeScreenTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersAdminCreateFlowTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersBoardPauseTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersEndedSessionsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersFailuresTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersForgeTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.RunnersLauncherBehindTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersLocalModelsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersRefusedModelsTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersSessionControlsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersSigningTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.RunnersTakenOverTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersUserCreateFlowTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.RunnersWaitingOnARunnerTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.ScopeControlRendersTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.ScopeEmptyTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.SearchDownloadCsvTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.SearchHqlTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.SearchScopeTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.SearchTypedSpacesTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.SettingsSecretsTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.SettingsTokenBudgetTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.SettingsUnreadableSecretTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.SharedBrowsersTests": {
+        "seconds": 0.3,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.E2e.SlackAccountsPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.SplitFromABlockedTicketTests": {
+        "seconds": 0.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.StaiffActionsPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.StaiffPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.StatusesTableFitsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.SwaggerPaletteTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ThemeConfiguratorKeyboardTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ThemePickerTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TitleLevelPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TopBarStaysPhoneTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TrainLastActedTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TrainsPanelTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TrainsPressesTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.TrunkBugDialogPreApprovalTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TrunkFixCheckboxTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TypeBadgeFaceTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TypePillTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TypesNoneOnlyAllTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TypesOnlyFitsPhoneTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.UsersSlackLinksPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.WaitingPullRequestPageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.WeaveModePillTests": {
+        "seconds": 0.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.WorkLogOutcomeTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.AcceptanceCriteriaTests": {
+        "seconds": 0.0,
+        "cases": 53
+      },
+      "Hatch.Api.Tests.Hatch.ActivityControllerTests": {
+        "seconds": 0.9,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.ActivityFirstEventTests": {
+        "seconds": 0.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ActivityReportTests": {
+        "seconds": 0.0,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Hatch.AddDreamRemandsMigrationTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.AddDreamsMigrationTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.AddIssueLookAgainOnMigrationTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.AddIssuePreviousTitlesMigrationTests": {
+        "seconds": 0.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.AddIssuePrioritySetBySplitMigrationTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.AddIssueSpecificationToSearchVectorMigrationTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.AddIssueSplitUnseenMigrationTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.AddIssueWaitsForQuestionMigrationTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.AddPitchSeedsMigrationTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.AddPitchesMigrationTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.AddProjectKindMigrationTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.AddProjectPriorityMigrationTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.AddQuestionAskedAgainMigrationTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.AddSearchVectorsMigrationTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.AgentCredentialTests": {
+        "seconds": 0.0,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.AgentFilesTests": {
+        "seconds": 0.3,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionChangesControllerTests": {
+        "seconds": 4.8,
+        "cases": 37
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionPeriodTests": {
+        "seconds": 0.8,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionProgressControllerTests": {
+        "seconds": 10.6,
+        "cases": 56
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionProgressReadCostTests": {
+        "seconds": 4.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionProgressTests": {
+        "seconds": 0.0,
+        "cases": 47
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionReportControllerTests": {
+        "seconds": 8.0,
+        "cases": 59
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionReportPdfControllerTests": {
+        "seconds": 0.4,
+        "cases": 38
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionReportPdfForProjectsTests": {
+        "seconds": 0.8,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionReportPdfWireTests": {
+        "seconds": 4.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionReportReadCostTests": {
+        "seconds": 13.5,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionReportSummaryTests": {
+        "seconds": 0.1,
+        "cases": 80
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionShapeTests": {
+        "seconds": 0.0,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionStageTests": {
+        "seconds": 0.0,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionSummaryTests": {
+        "seconds": 0.0,
+        "cases": 53
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionsControllerTests": {
+        "seconds": 5.2,
+        "cases": 64
+      },
+      "Hatch.Api.Tests.Hatch.AmbitionsReadCostTests": {
+        "seconds": 1.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.ApiReferenceDocsTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.AreaClimbTests": {
+        "seconds": 0.6,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.AreaGoalsTests": {
+        "seconds": 4.3,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.AreaLevelLedgerTests": {
+        "seconds": 4.0,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.AreaLevelTests": {
+        "seconds": 0.0,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Hatch.AreaNumberReadTests": {
+        "seconds": 1.7,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.AreaNumbersConcurrencyTests": {
+        "seconds": 2.8,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.AreaNumbersTests": {
+        "seconds": 0.6,
+        "cases": 55
+      },
+      "Hatch.Api.Tests.Hatch.AreaShapeRoutesTests": {
+        "seconds": 1.3,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.AreaSlotTests": {
+        "seconds": 1.6,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.AreasTests": {
+        "seconds": 4.5,
+        "cases": 62
+      },
+      "Hatch.Api.Tests.Hatch.AssigneeControllerTests": {
+        "seconds": 1.8,
+        "cases": 29
+      },
+      "Hatch.Api.Tests.Hatch.AttachmentsControllerTests": {
+        "seconds": 0.5,
+        "cases": 50
+      },
+      "Hatch.Api.Tests.Hatch.AttachmentsStoreMigrationTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.AttentionControllerTests": {
+        "seconds": 8.3,
+        "cases": 266
+      },
+      "Hatch.Api.Tests.Hatch.AwayMessagesTests": {
+        "seconds": 10.6,
+        "cases": 26
+      },
+      "Hatch.Api.Tests.Hatch.AwayReturnMessagesTests": {
+        "seconds": 3.1,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.BackupControllerTests": {
+        "seconds": 0.0,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.BackupJobTests": {
+        "seconds": 0.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.BackupNamesTests": {
+        "seconds": 0.0,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.BackupRestoreDrillTests": {
+        "seconds": 2.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.BackupServiceTests": {
+        "seconds": 0.4,
+        "cases": 26
+      },
+      "Hatch.Api.Tests.Hatch.BackupWatchTests": {
+        "seconds": 0.0,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.BallotControllerTests": {
+        "seconds": 5.2,
+        "cases": 39
+      },
+      "Hatch.Api.Tests.Hatch.BallotPicturesReadCostTests": {
+        "seconds": 1.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.BoardAgeTests": {
+        "seconds": 2.2,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.BoardControllerTests": {
+        "seconds": 4.4,
+        "cases": 65
+      },
+      "Hatch.Api.Tests.Hatch.BoardHealthControllerTests": {
+        "seconds": 7.8,
+        "cases": 48
+      },
+      "Hatch.Api.Tests.Hatch.BoardHealthPausesReadTests": {
+        "seconds": 0.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.BoardHealthReadCostTests": {
+        "seconds": 13.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.BoardHealthReportTests": {
+        "seconds": 0.2,
+        "cases": 97
+      },
+      "Hatch.Api.Tests.Hatch.BoardHealthTrailTests": {
+        "seconds": 11.3,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.BoardPausedAgeReadTests": {
+        "seconds": 0.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.BoardReadCostTests": {
+        "seconds": 176.9,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.BoardShareTests": {
+        "seconds": 190.1,
+        "cases": 74
+      },
+      "Hatch.Api.Tests.Hatch.BriefIsTheSpecificationTests": {
+        "seconds": 0.6,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.BroughtCurrentControllerTests": {
+        "seconds": 0.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.BuildCheckControllerTests": {
+        "seconds": 3.8,
+        "cases": 40
+      },
+      "Hatch.Api.Tests.Hatch.CallerScopeTests": {
+        "seconds": 0.0,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.CapabilityStageTests": {
+        "seconds": 0.0,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.ChangelogControllerTests": {
+        "seconds": 1.1,
+        "cases": 25
+      },
+      "Hatch.Api.Tests.Hatch.ChangelogFileControllerTests": {
+        "seconds": 1.3,
+        "cases": 32
+      },
+      "Hatch.Api.Tests.Hatch.ChangelogFileStateTests": {
+        "seconds": 0.1,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.ChangelogMessagesTests": {
+        "seconds": 2.3,
+        "cases": 36
+      },
+      "Hatch.Api.Tests.Hatch.ChangelogReportTests": {
+        "seconds": 0.1,
+        "cases": 41
+      },
+      "Hatch.Api.Tests.Hatch.ChangelogTasksTests": {
+        "seconds": 4.0,
+        "cases": 37
+      },
+      "Hatch.Api.Tests.Hatch.ChangelogTests": {
+        "seconds": 0.2,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Hatch.ChatListenFailingCheckTests": {
+        "seconds": 2.0,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.ChatSendsFailingCheckTests": {
+        "seconds": 0.1,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.ChatWorkspaceCascadeDatabaseTests": {
+        "seconds": 2.7,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.ChatWorkspaceCascadeModelTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.ClimbJobTests": {
+        "seconds": 7.3,
+        "cases": 48
+      },
+      "Hatch.Api.Tests.Hatch.ClimbSpecificationTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.ClimbVerdictTests": {
+        "seconds": 0.0,
+        "cases": 29
+      },
+      "Hatch.Api.Tests.Hatch.ColumnNormalsTests": {
+        "seconds": 1.9,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.ColumnReadProjectionTests": {
+        "seconds": 1.4,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.ColumnsTests": {
+        "seconds": 0.0,
+        "cases": 63
+      },
+      "Hatch.Api.Tests.Hatch.CommentAuthorKindTests": {
+        "seconds": 1.2,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.ConcurrentMoveFilterTests": {
+        "seconds": 0.2,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.ConnectionTimerTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.ConsumptionCsvTests": {
+        "seconds": 0.0,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.ConsumptionReportTests": {
+        "seconds": 0.0,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.ConsumptionSumsDatabaseTests": {
+        "seconds": 1.4,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.ContractStepsTests": {
+        "seconds": 1.1,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.ConversationReceiptsTests": {
+        "seconds": 0.5,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.ConversationServiceTests": {
+        "seconds": 1.2,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.ConversationStampTests": {
+        "seconds": 0.4,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.ConversationTakeoverTests": {
+        "seconds": 3.9,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.ConversationsTests": {
+        "seconds": 23.0,
+        "cases": 48
+      },
+      "Hatch.Api.Tests.Hatch.ConversationsWallTests": {
+        "seconds": 3.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.CoreMigrationsTests": {
+        "seconds": 0.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.CumulativeFlowControllerTests": {
+        "seconds": 0.5,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.CumulativeFlowReadTests": {
+        "seconds": 0.7,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.CumulativeFlowReportTests": {
+        "seconds": 0.0,
+        "cases": 48
+      },
+      "Hatch.Api.Tests.Hatch.DatabaseConnectionsTests": {
+        "seconds": 1.3,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.DatabaseStartupWaitTests": {
+        "seconds": 0.1,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.DecisionsOwedTests": {
+        "seconds": 1.7,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.DecisionsReportTests": {
+        "seconds": 0.1,
+        "cases": 32
+      },
+      "Hatch.Api.Tests.Hatch.DeclareNoCodeTests": {
+        "seconds": 0.8,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.DependenciesTests": {
+        "seconds": 0.0,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.DependencyDeclarationTests": {
+        "seconds": 0.0,
+        "cases": 53
+      },
+      "Hatch.Api.Tests.Hatch.DependencyFileControllerTests": {
+        "seconds": 0.7,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.DependencyRecipesTests": {
+        "seconds": 0.0,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.DependencySetTests": {
+        "seconds": 0.0,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Hatch.DependencyVersionTests": {
+        "seconds": 0.0,
+        "cases": 50
+      },
+      "Hatch.Api.Tests.Hatch.DescriptionWriteAuditTests": {
+        "seconds": 0.2,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.DevKeyScriptTests": {
+        "seconds": 14.3,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.DisclosureTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.DispatchReadCostTests": {
+        "seconds": 25.2,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.DispatchTests": {
+        "seconds": 6.7,
+        "cases": 550
+      },
+      "Hatch.Api.Tests.Hatch.DreamShapeControllerTests": {
+        "seconds": 1.3,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.DreamWeaveControllerTests": {
+        "seconds": 0.8,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.DreamWeaveTests": {
+        "seconds": 0.0,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.DreamsControllerDatabaseTests": {
+        "seconds": 1.1,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.DreamsControllerTests": {
+        "seconds": 2.8,
+        "cases": 41
+      },
+      "Hatch.Api.Tests.Hatch.DriverPressTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.DriverWalkTests": {
+        "seconds": 0.3,
+        "cases": 29
+      },
+      "Hatch.Api.Tests.Hatch.EventAndWorkLogIndexPlanTests": {
+        "seconds": 15.9,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.FeedJobTests": {
+        "seconds": 1.2,
+        "cases": 24
+      },
+      "Hatch.Api.Tests.Hatch.FeedVerdictTests": {
+        "seconds": 0.0,
+        "cases": 24
+      },
+      "Hatch.Api.Tests.Hatch.FieldCheckTests": {
+        "seconds": 0.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.FindingBugPressDatabaseTests": {
+        "seconds": 1.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.FlowReportTests": {
+        "seconds": 0.0,
+        "cases": 28
+      },
+      "Hatch.Api.Tests.Hatch.FlowScheduleClockTests": {
+        "seconds": 0.1,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.FreezeBugOnePrTests": {
+        "seconds": 0.7,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.GoToControllerDatabaseTests": {
+        "seconds": 17.2,
+        "cases": 66
+      },
+      "Hatch.Api.Tests.Hatch.GoToQueryTests": {
+        "seconds": 0.0,
+        "cases": 25
+      },
+      "Hatch.Api.Tests.Hatch.GooseActionsTests": {
+        "seconds": 1.4,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.GooseControllerTests": {
+        "seconds": 0.5,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.GooseFindingBugConcurrencyTests": {
+        "seconds": 0.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.GooseFindingBugControllerTests": {
+        "seconds": 0.9,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.GooseFindingsTests": {
+        "seconds": 0.9,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.GooseJobLockTests": {
+        "seconds": 0.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.GooseJobTests": {
+        "seconds": 0.2,
+        "cases": 26
+      },
+      "Hatch.Api.Tests.Hatch.GooseNeverFilesTests": {
+        "seconds": 4.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.GooseStuckCheckTests": {
+        "seconds": 0.5,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.HatchContextTests": {
+        "seconds": 0.8,
+        "cases": 72
+      },
+      "Hatch.Api.Tests.Hatch.HatchDatabaseKeyTests": {
+        "seconds": 0.4,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.HatchOptionsTests": {
+        "seconds": 0.0,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.HeapPressureTests": {
+        "seconds": 0.0,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.HeldOpenWaitTests": {
+        "seconds": 1.1,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.HeldTodoHostTests": {
+        "seconds": 20.5,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.HolidaysConcurrencyTests": {
+        "seconds": 2.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.HolidaysControllerTests": {
+        "seconds": 0.1,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.HopWaitingCheckTests": {
+        "seconds": 2.1,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.HostsAtOnceTests": {
+        "seconds": 4.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.Hql.HqlSyntaxTests": {
+        "seconds": 0.1,
+        "cases": 105
+      },
+      "Hatch.Api.Tests.Hatch.HqlAutoTests": {
+        "seconds": 0.0,
+        "cases": 64
+      },
+      "Hatch.Api.Tests.Hatch.HumanWorkAskTests": {
+        "seconds": 3.6,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.HumanWorkStateTests": {
+        "seconds": 3.5,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.HumanWorkValuesTests": {
+        "seconds": 0.0,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.IdleRunnerMinuteTests": {
+        "seconds": 12.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ImagesControllerTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.ImportControllerTests": {
+        "seconds": 1.9,
+        "cases": 35
+      },
+      "Hatch.Api.Tests.Hatch.InheritablePreApprovalMigrationTests": {
+        "seconds": 0.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.InheritablePriorityMigrationTests": {
+        "seconds": 0.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.IssueAttachmentsControllerTests": {
+        "seconds": 1.2,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.IssueBrainstormControllerTests": {
+        "seconds": 2.7,
+        "cases": 37
+      },
+      "Hatch.Api.Tests.Hatch.IssueBreakdownTests": {
+        "seconds": 1.4,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.IssueBreakdownsBackfillTests": {
+        "seconds": 0.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.IssueBudgetControllerTests": {
+        "seconds": 0.5,
+        "cases": 29
+      },
+      "Hatch.Api.Tests.Hatch.IssueCapabilitiesControllerTests": {
+        "seconds": 4.0,
+        "cases": 83
+      },
+      "Hatch.Api.Tests.Hatch.IssueChangeDecisionControllerTests": {
+        "seconds": 5.1,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.IssueChangesControllerTests": {
+        "seconds": 4.2,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.IssueClaimExpressTests": {
+        "seconds": 15.1,
+        "cases": 63
+      },
+      "Hatch.Api.Tests.Hatch.IssueClaimPauseTests": {
+        "seconds": 10.5,
+        "cases": 37
+      },
+      "Hatch.Api.Tests.Hatch.IssueClaimRunnerFailureTests": {
+        "seconds": 19.4,
+        "cases": 68
+      },
+      "Hatch.Api.Tests.Hatch.IssueClaimStateTests": {
+        "seconds": 18.0,
+        "cases": 31
+      },
+      "Hatch.Api.Tests.Hatch.IssueClaimTests": {
+        "seconds": 18.3,
+        "cases": 84
+      },
+      "Hatch.Api.Tests.Hatch.IssueClaimsTests": {
+        "seconds": 0.1,
+        "cases": 36
+      },
+      "Hatch.Api.Tests.Hatch.IssueClimbLevelTests": {
+        "seconds": 0.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.IssueClosedAtBackfillTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.IssueContributionControllerTests": {
+        "seconds": 2.3,
+        "cases": 35
+      },
+      "Hatch.Api.Tests.Hatch.IssueDangerousControllerTests": {
+        "seconds": 0.6,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.IssueDependenciesControllerTests": {
+        "seconds": 1.3,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Hatch.IssueDesignControllerTests": {
+        "seconds": 0.6,
+        "cases": 24
+      },
+      "Hatch.Api.Tests.Hatch.IssueDreamsControllerTests": {
+        "seconds": 3.9,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.IssueEventPayloadTests": {
+        "seconds": 0.0,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.IssueEventsPageTests": {
+        "seconds": 4.6,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.IssueExpediteControllerTests": {
+        "seconds": 0.8,
+        "cases": 38
+      },
+      "Hatch.Api.Tests.Hatch.IssueFamilyEquivalenceTests": {
+        "seconds": 35.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.IssueHumanNoteControllerTests": {
+        "seconds": 0.3,
+        "cases": 28
+      },
+      "Hatch.Api.Tests.Hatch.IssueHumanWorkControllerTests": {
+        "seconds": 1.1,
+        "cases": 74
+      },
+      "Hatch.Api.Tests.Hatch.IssueLeftWholeTests": {
+        "seconds": 1.4,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.IssueLocalModelControllerTests": {
+        "seconds": 1.7,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.IssueLookAgainControllerTests": {
+        "seconds": 1.3,
+        "cases": 24
+      },
+      "Hatch.Api.Tests.Hatch.IssueMomentTests": {
+        "seconds": 0.0,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.IssueNoCodeControllerTests": {
+        "seconds": 1.1,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Hatch.IssueOnePrControllerTests": {
+        "seconds": 2.3,
+        "cases": 83
+      },
+      "Hatch.Api.Tests.Hatch.IssuePassesControllerTests": {
+        "seconds": 1.2,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.IssuePicksControllerTests": {
+        "seconds": 1.4,
+        "cases": 49
+      },
+      "Hatch.Api.Tests.Hatch.IssuePlanEquivalenceTests": {
+        "seconds": 18.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.IssuePlanReadCostTests": {
+        "seconds": 23.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.IssuePlaybookControllerTests": {
+        "seconds": 0.4,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Hatch.IssuePreApprovalControllerTests": {
+        "seconds": 6.9,
+        "cases": 52
+      },
+      "Hatch.Api.Tests.Hatch.IssuePreviousTitlesBackfillTests": {
+        "seconds": 4.6,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.IssueProjectionPullRequestUrlTests": {
+        "seconds": 1.2,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.IssueProjectionStallTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.IssueReadCostTests": {
+        "seconds": 37.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.IssueReleaseNoteControllerTests": {
+        "seconds": 1.5,
+        "cases": 32
+      },
+      "Hatch.Api.Tests.Hatch.IssueRemandControllerTests": {
+        "seconds": 4.5,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.IssueRetitleTests": {
+        "seconds": 0.0,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.IssueRunnerOmissionsControllerTests": {
+        "seconds": 1.6,
+        "cases": 28
+      },
+      "Hatch.Api.Tests.Hatch.IssueRunnerTagsControllerTests": {
+        "seconds": 0.5,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.IssueScreeningControllerTests": {
+        "seconds": 0.9,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.IssueServesControllerTests": {
+        "seconds": 2.9,
+        "cases": 30
+      },
+      "Hatch.Api.Tests.Hatch.IssueShapingControllerTests": {
+        "seconds": 1.0,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.IssueSplitControllerTests": {
+        "seconds": 1.4,
+        "cases": 53
+      },
+      "Hatch.Api.Tests.Hatch.IssueSplitCutTests": {
+        "seconds": 5.6,
+        "cases": 37
+      },
+      "Hatch.Api.Tests.Hatch.IssueSplitRequestTests": {
+        "seconds": 3.3,
+        "cases": 40
+      },
+      "Hatch.Api.Tests.Hatch.IssueSplitWriteControllerTests": {
+        "seconds": 12.1,
+        "cases": 63
+      },
+      "Hatch.Api.Tests.Hatch.IssueSplitWriteDatabaseTests": {
+        "seconds": 7.0,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.IssueStallControllerTests": {
+        "seconds": 0.6,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.IssueStartsTests": {
+        "seconds": 0.4,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.IssueStopgapControllerTests": {
+        "seconds": 0.4,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.IssueTextHistoryTests": {
+        "seconds": 0.0,
+        "cases": 41
+      },
+      "Hatch.Api.Tests.Hatch.IssueTextSplitTests": {
+        "seconds": 10.5,
+        "cases": 37
+      },
+      "Hatch.Api.Tests.Hatch.IssueTextWriterDirectoryTests": {
+        "seconds": 0.1,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.IssueTextWritersTests": {
+        "seconds": 0.7,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.IssueTitleLevelControllerTests": {
+        "seconds": 0.7,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.IssueTitleRefusalTests": {
+        "seconds": 0.5,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.IssueTrunkFixControllerTests": {
+        "seconds": 1.2,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Hatch.IssueTypeKindsTests": {
+        "seconds": 0.0,
+        "cases": 43
+      },
+      "Hatch.Api.Tests.Hatch.IssueWaitingPullRequestControllerTests": {
+        "seconds": 0.8,
+        "cases": 25
+      },
+      "Hatch.Api.Tests.Hatch.IssueWipLimitControllerTests": {
+        "seconds": 0.6,
+        "cases": 24
+      },
+      "Hatch.Api.Tests.Hatch.IssueWorkLogControllerTests": {
+        "seconds": 2.2,
+        "cases": 55
+      },
+      "Hatch.Api.Tests.Hatch.IssuesControllerTests": {
+        "seconds": 18.9,
+        "cases": 523
+      },
+      "Hatch.Api.Tests.Hatch.KeyOwnerLifecycleTests": {
+        "seconds": 6.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.LadderChecksTests": {
+        "seconds": 0.0,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.LadderFileTests": {
+        "seconds": 0.1,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.LadderProposalsControllerTests": {
+        "seconds": 2.3,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.LandingControllerTests": {
+        "seconds": 0.4,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Hatch.LandingWorkTests": {
+        "seconds": 0.0,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.LetGoTests": {
+        "seconds": 0.0,
+        "cases": 36
+      },
+      "Hatch.Api.Tests.Hatch.LinkedTodosHostTests": {
+        "seconds": 12.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.LinkedTodosTests": {
+        "seconds": 0.8,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.ListAgentsTests": {
+        "seconds": 1.5,
+        "cases": 33
+      },
+      "Hatch.Api.Tests.Hatch.ListDispatchTests": {
+        "seconds": 1.2,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.ListFullReadQueryCountTests": {
+        "seconds": 1.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ListFullReadTests": {
+        "seconds": 5.3,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.ListHeardTests": {
+        "seconds": 0.3,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.ListOutboundTests": {
+        "seconds": 1.6,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.ListReportPdfTests": {
+        "seconds": 0.9,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.ListReportQueryCountTests": {
+        "seconds": 10.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ListReportTests": {
+        "seconds": 3.0,
+        "cases": 65
+      },
+      "Hatch.Api.Tests.Hatch.ListReportTicketsHostTests": {
+        "seconds": 4.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ListReportTicketsTests": {
+        "seconds": 2.2,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Hatch.ListsCleanupDatabaseTests": {
+        "seconds": 0.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ListsControllerTests": {
+        "seconds": 1.3,
+        "cases": 72
+      },
+      "Hatch.Api.Tests.Hatch.LocalModelsControllerTests": {
+        "seconds": 0.1,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.LocalSetterTests": {
+        "seconds": 0.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.LongRequestTests": {
+        "seconds": 0.2,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.MayDriveTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.MeAwayControllerTests": {
+        "seconds": 0.1,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.MeClockControllerTests": {
+        "seconds": 0.1,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.MeClockTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.MeControllerTests": {
+        "seconds": 0.0,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.MeHomeControllerTests": {
+        "seconds": 0.1,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.MeHomeTests": {
+        "seconds": 0.0,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.MeScopeTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.MeVisitControllerTests": {
+        "seconds": 0.1,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.MeWorkSessionsTests": {
+        "seconds": 2.3,
+        "cases": 151
+      },
+      "Hatch.Api.Tests.Hatch.MergeCheckControllerTests": {
+        "seconds": 1.4,
+        "cases": 42
+      },
+      "Hatch.Api.Tests.Hatch.MergeWorkTests": {
+        "seconds": 0.0,
+        "cases": 109
+      },
+      "Hatch.Api.Tests.Hatch.MergedConcurrencyTests": {
+        "seconds": 1.4,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.MessageDeliveryTests": {
+        "seconds": 2.8,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.MigrationHealthCheckTests": {
+        "seconds": 13.4,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.MinimalDatabasesTemplateTests": {
+        "seconds": 4.3,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.ModelFamiliesTests": {
+        "seconds": 0.0,
+        "cases": 54
+      },
+      "Hatch.Api.Tests.Hatch.ModelLadderTests": {
+        "seconds": 0.0,
+        "cases": 35
+      },
+      "Hatch.Api.Tests.Hatch.MoveReflectionChildrenToFiledFromTests": {
+        "seconds": 1.6,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.NoSeededPlaybookIsACheckTests": {
+        "seconds": 0.2,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.NoVectorOnTheFourEntitiesTests": {
+        "seconds": 0.2,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.OffsetZoneTests": {
+        "seconds": 1.3,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.ParentActivityBackfillTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.ParentPullsTests": {
+        "seconds": 0.3,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.ParkedBoardReadTests": {
+        "seconds": 3.0,
+        "cases": 36
+      },
+      "Hatch.Api.Tests.Hatch.ParkedOnBallotTests": {
+        "seconds": 8.7,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.ParkedSplitToReturnTests": {
+        "seconds": 7.9,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.PartActionKeyTests": {
+        "seconds": 0.8,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.PartAnswerTests": {
+        "seconds": 0.0,
+        "cases": 74
+      },
+      "Hatch.Api.Tests.Hatch.PartAsksTests": {
+        "seconds": 2.7,
+        "cases": 37
+      },
+      "Hatch.Api.Tests.Hatch.PartJobLockTests": {
+        "seconds": 2.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.PartJobTests": {
+        "seconds": 37.6,
+        "cases": 28
+      },
+      "Hatch.Api.Tests.Hatch.PartMovesTests": {
+        "seconds": 3.4,
+        "cases": 30
+      },
+      "Hatch.Api.Tests.Hatch.PartNotebookTests": {
+        "seconds": 4.5,
+        "cases": 25
+      },
+      "Hatch.Api.Tests.Hatch.PartPassesControllerTests": {
+        "seconds": 4.6,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.PartProposalMessagesTests": {
+        "seconds": 2.9,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.PartProposalPressTests": {
+        "seconds": 1.2,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.PartProposalsDatabaseTests": {
+        "seconds": 3.3,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.PartProposalsTests": {
+        "seconds": 1.3,
+        "cases": 38
+      },
+      "Hatch.Api.Tests.Hatch.PartSubjectActionsTests": {
+        "seconds": 2.2,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.PartWatchTests": {
+        "seconds": 0.3,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.PartsControllerTests": {
+        "seconds": 1.6,
+        "cases": 47
+      },
+      "Hatch.Api.Tests.Hatch.PauseHistoryTests": {
+        "seconds": 0.0,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.PeckRouteTests": {
+        "seconds": 21.7,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.PersonScopeTests": {
+        "seconds": 0.1,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.PitchAreaNameTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.PitchSpecificationTests": {
+        "seconds": 0.0,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.PitchVerdictsControllerTests": {
+        "seconds": 4.6,
+        "cases": 87
+      },
+      "Hatch.Api.Tests.Hatch.PitchVerdictsDatabaseTests": {
+        "seconds": 12.9,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.PitchesBatchDatabaseTests": {
+        "seconds": 0.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.PitchesControllerTests": {
+        "seconds": 10.9,
+        "cases": 90
+      },
+      "Hatch.Api.Tests.Hatch.PlanImportParserTests": {
+        "seconds": 0.0,
+        "cases": 26
+      },
+      "Hatch.Api.Tests.Hatch.PlanTests": {
+        "seconds": 0.8,
+        "cases": 32
+      },
+      "Hatch.Api.Tests.Hatch.PlaybookBranchStepTests": {
+        "seconds": 0.1,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.PlaybookFileControllerTests": {
+        "seconds": 0.3,
+        "cases": 26
+      },
+      "Hatch.Api.Tests.Hatch.PlaybookFileTests": {
+        "seconds": 0.1,
+        "cases": 52
+      },
+      "Hatch.Api.Tests.Hatch.PlaybookPatchesTests": {
+        "seconds": 0.0,
+        "cases": 74
+      },
+      "Hatch.Api.Tests.Hatch.PlaybookProposalEntitiesTests": {
+        "seconds": 1.6,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.PlaybookProposalReadsTests": {
+        "seconds": 0.9,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Hatch.PlaybookProposalsControllerTests": {
+        "seconds": 2.5,
+        "cases": 73
+      },
+      "Hatch.Api.Tests.Hatch.PlaybookTypesLengthTests": {
+        "seconds": 0.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.PlaybooksControllerTests": {
+        "seconds": 1.2,
+        "cases": 130
+      },
+      "Hatch.Api.Tests.Hatch.PoolExhaustionTests": {
+        "seconds": 7.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.PoolExhaustionTwoAppsTests": {
+        "seconds": 5.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.PressureLogTests": {
+        "seconds": 0.0,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.PrinciplesTests": {
+        "seconds": 0.0,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.ProcessPressureTests": {
+        "seconds": 0.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.ProcessPressureWallTests": {
+        "seconds": 2.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ProjectAccessTests": {
+        "seconds": 0.0,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.ProjectCapabilitiesTests": {
+        "seconds": 8.0,
+        "cases": 30
+      },
+      "Hatch.Api.Tests.Hatch.ProjectKindTests": {
+        "seconds": 0.9,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.ProjectKnownFailuresTests": {
+        "seconds": 0.4,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.ProjectLadderControllerTests": {
+        "seconds": 0.9,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Hatch.ProjectQuestionClockTests": {
+        "seconds": 0.2,
+        "cases": 41
+      },
+      "Hatch.Api.Tests.Hatch.ProjectReportNoteControllerTests": {
+        "seconds": 0.2,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.ProjectReportNoteDatabaseTests": {
+        "seconds": 0.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ProjectsControllerTests": {
+        "seconds": 7.6,
+        "cases": 330
+      },
+      "Hatch.Api.Tests.Hatch.PullInTests": {
+        "seconds": 0.6,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.PullRequestRecordedByTests": {
+        "seconds": 2.2,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.PullRequestStateControllerTests": {
+        "seconds": 0.5,
+        "cases": 31
+      },
+      "Hatch.Api.Tests.Hatch.PushWorkThatIsNotGreenTests": {
+        "seconds": 0.7,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.QuartzColumnsTests": {
+        "seconds": 4.9,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.QuartzOwnDataSourceTests": {
+        "seconds": 0.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.QuartzSafeLoggingGuardTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.QueryFilterAuditTests": {
+        "seconds": 8.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.QueryFilterModelAuditTests": {
+        "seconds": 0.0,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.QuestionAnswersTests": {
+        "seconds": 1.6,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.QuestionClockControllerTests": {
+        "seconds": 0.6,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.QuestionForecastTests": {
+        "seconds": 0.0,
+        "cases": 31
+      },
+      "Hatch.Api.Tests.Hatch.QuestionLevelControllerTests": {
+        "seconds": 1.7,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.QuestionLevelReadTests": {
+        "seconds": 0.4,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.QuestionLevelsTests": {
+        "seconds": 0.0,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.QuestionLookBackTests": {
+        "seconds": 7.5,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.QuestionOverturnTests": {
+        "seconds": 12.6,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Hatch.QuestionPictureTests": {
+        "seconds": 1.2,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.QuestionPromoteTests": {
+        "seconds": 3.5,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Hatch.QuestionReasonTests": {
+        "seconds": 2.8,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.QuestionSetAsideDatabaseTests": {
+        "seconds": 0.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.QuestionSetAsideTests": {
+        "seconds": 8.6,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.QuestionSettleJobDatabaseTests": {
+        "seconds": 4.4,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.QuestionSettleJobTests": {
+        "seconds": 3.9,
+        "cases": 47
+      },
+      "Hatch.Api.Tests.Hatch.QuestionSettlingTests": {
+        "seconds": 0.0,
+        "cases": 30
+      },
+      "Hatch.Api.Tests.Hatch.QuestionStandingTests": {
+        "seconds": 2.0,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.QuestionTrailTests": {
+        "seconds": 2.5,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.QuestionUndoTests": {
+        "seconds": 0.4,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.QuestionsWaitingCheckTests": {
+        "seconds": 1.6,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.RangeBoundsTests": {
+        "seconds": 0.0,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.RankServiceTests": {
+        "seconds": 0.3,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.ReadCounterCeilingTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessAreaPageTests": {
+        "seconds": 2.8,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessAreasTests": {
+        "seconds": 4.9,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessClimbReadTests": {
+        "seconds": 3.0,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessCostTests": {
+        "seconds": 2.1,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessMessageTests": {
+        "seconds": 0.6,
+        "cases": 38
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessPdfControllerTests": {
+        "seconds": 2.2,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessPdfForProjectTests": {
+        "seconds": 0.1,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessPdfWireTests": {
+        "seconds": 12.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessScaleTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessTests": {
+        "seconds": 5.4,
+        "cases": 67
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessViewQueryTests": {
+        "seconds": 0.0,
+        "cases": 31
+      },
+      "Hatch.Api.Tests.Hatch.ReadinessViewsControllerTests": {
+        "seconds": 0.2,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.ReadyWorkChecksTests": {
+        "seconds": 0.6,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.RecordedBranchesTests": {
+        "seconds": 0.0,
+        "cases": 24
+      },
+      "Hatch.Api.Tests.Hatch.ReflectionCadenceJobTests": {
+        "seconds": 1.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.ReflectionCadenceTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.ReflectionFilesByLinkEndsInReviewTests": {
+        "seconds": 0.9,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.ReflectionFilesTrackerGapsTests": {
+        "seconds": 0.8,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.RefuseOversizeUploadTests": {
+        "seconds": 0.3,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.RemoteIdentityTests": {
+        "seconds": 0.0,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.RepeatAskTests": {
+        "seconds": 0.3,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.RepeatClaimsCheckTests": {
+        "seconds": 1.6,
+        "cases": 26
+      },
+      "Hatch.Api.Tests.Hatch.ReportMessageTests": {
+        "seconds": 0.2,
+        "cases": 71
+      },
+      "Hatch.Api.Tests.Hatch.ReportRangeIndexPlanTests": {
+        "seconds": 39.4,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.ReportReadCostTests": {
+        "seconds": 126.3,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.ReportScheduleClockTests": {
+        "seconds": 0.0,
+        "cases": 32
+      },
+      "Hatch.Api.Tests.Hatch.ReportTrailEquivalenceTests": {
+        "seconds": 21.1,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.ReportsControllerActivityTests": {
+        "seconds": 1.4,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.ReportsControllerChangelogTests": {
+        "seconds": 1.8,
+        "cases": 33
+      },
+      "Hatch.Api.Tests.Hatch.ReportsControllerConsumptionTests": {
+        "seconds": 18.8,
+        "cases": 43
+      },
+      "Hatch.Api.Tests.Hatch.ReportsControllerDecisionsTests": {
+        "seconds": 0.3,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.ReportsControllerFlowDatabaseTests": {
+        "seconds": 0.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.ReportsControllerFlowTests": {
+        "seconds": 3.4,
+        "cases": 25
+      },
+      "Hatch.Api.Tests.Hatch.ReportsControllerReworkTests": {
+        "seconds": 0.9,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.ReportsControllerTimeSplitTests": {
+        "seconds": 2.8,
+        "cases": 30
+      },
+      "Hatch.Api.Tests.Hatch.ReportsControllerVelocityTests": {
+        "seconds": 0.7,
+        "cases": 28
+      },
+      "Hatch.Api.Tests.Hatch.ReportsControllerWipTests": {
+        "seconds": 1.4,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.RepositoryDependencyFileTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.RequestTableKeyTests": {
+        "seconds": 0.2,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.RequestTableTests": {
+        "seconds": 0.4,
+        "cases": 26
+      },
+      "Hatch.Api.Tests.Hatch.RequestTableTimingTests": {
+        "seconds": 1.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.RequestTableWallTests": {
+        "seconds": 3.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.RetireEpicStartPlaybookTests": {
+        "seconds": 0.7,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.ReviewPollCostTests": {
+        "seconds": 38.3,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.ReviewReachScanTests": {
+        "seconds": 2.5,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.ReviewShareTests": {
+        "seconds": 5.3,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.ReviewWorkContributionTests": {
+        "seconds": 0.0,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.ReviewWorkReasonTests": {
+        "seconds": 0.0,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Hatch.ReviewWorkTrunkTests": {
+        "seconds": 0.0,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Hatch.RewordAmbitionPassForBudgetTests": {
+        "seconds": 0.9,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.RewordAmbitionPassForCompletionTests": {
+        "seconds": 0.5,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.RewordAmbitionShapingForNameTests": {
+        "seconds": 0.6,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.RewordAnalysisRowForWhoOpensThePullRequestTests": {
+        "seconds": 0.5,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.RewordAnalysisRowToLoosenTheHaikuRuleTests": {
+        "seconds": 0.7,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.RewordBrainstormRowToFilePitchesTests": {
+        "seconds": 0.2,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.RewordBrainstormRowToSeedsTests": {
+        "seconds": 0.3,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.RewordBreakdownRowsForTitleAndSummaryTests": {
+        "seconds": 1.1,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.RewordBreakdownRowsToKeepTheDesignTests": {
+        "seconds": 1.9,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.RewordBreakdownRowsToPlanOnSonnetTests": {
+        "seconds": 1.4,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.RewordCloseoutRowToReadTheBriefTests": {
+        "seconds": 0.8,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.RewordDesignRowToAskWithPicturesTests": {
+        "seconds": 0.8,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.RewordDiscreteTaskPlaybooksTests": {
+        "seconds": 0.2,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.RewordEpicBreakdownForDreamsTests": {
+        "seconds": 0.5,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.RewordFinalAnalysisPlaybookTests": {
+        "seconds": 1.1,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.RewordImplementationPlaybookTests": {
+        "seconds": 1.0,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.RewordLaterRowsForTheSummaryTests": {
+        "seconds": 2.1,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.RewordPlanningRowsToLeaveNoQuestionTests": {
+        "seconds": 4.3,
+        "cases": 32
+      },
+      "Hatch.Api.Tests.Hatch.RewordPromptsToExplainWhyNothingWasCarvedTests": {
+        "seconds": 1.6,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Hatch.RewordReflectionPlaybookTests": {
+        "seconds": 0.4,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.RewordReflectionRowToReadTheSpecificationTests": {
+        "seconds": 0.5,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.RewordReviewPlaybookTests": {
+        "seconds": 0.1,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.RewordRowsToFileWorkUnderWorkTests": {
+        "seconds": 1.4,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Hatch.RewordScreeningRowForOwnPitchesTests": {
+        "seconds": 0.3,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.RewordShapingRowToWeighTheNumbersTests": {
+        "seconds": 0.4,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.RewordShapingSoCapabilitiesAreRowsOnlyTests": {
+        "seconds": 0.8,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.RewordStockRowsForTheSpecificationTests": {
+        "seconds": 6.0,
+        "cases": 75
+      },
+      "Hatch.Api.Tests.Hatch.RewordStockRowsToKeepToTheTitleLevelTests": {
+        "seconds": 1.9,
+        "cases": 50
+      },
+      "Hatch.Api.Tests.Hatch.RewordStockRowsToMakePicksTests": {
+        "seconds": 2.6,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.RewordStockRowsToReviseTheSpecificationTests": {
+        "seconds": 2.8,
+        "cases": 44
+      },
+      "Hatch.Api.Tests.Hatch.ReworkReportTests": {
+        "seconds": 0.1,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Hatch.RewriteApiPrefixInPlaybooksTests": {
+        "seconds": 0.4,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.RollupTests": {
+        "seconds": 0.5,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.RowCountingReaderTests": {
+        "seconds": 0.0,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.RunnerCastTests": {
+        "seconds": 0.0,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.RunnerClaimIndexPlanTests": {
+        "seconds": 17.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.RunnerConfigTests": {
+        "seconds": 0.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.RunnerControllerTests": {
+        "seconds": 3.7,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.RunnerDeclarationTests": {
+        "seconds": 0.0,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.RunnerFailuresTests": {
+        "seconds": 22.2,
+        "cases": 53
+      },
+      "Hatch.Api.Tests.Hatch.RunnerForgeTests": {
+        "seconds": 0.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.RunnerIdleLogTests": {
+        "seconds": 0.0,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.RunnerLanesTests": {
+        "seconds": 0.1,
+        "cases": 56
+      },
+      "Hatch.Api.Tests.Hatch.RunnerModelsRefusesTests": {
+        "seconds": 0.0,
+        "cases": 26
+      },
+      "Hatch.Api.Tests.Hatch.RunnerReadTests": {
+        "seconds": 1.2,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.RunnerScopeTests": {
+        "seconds": 3.4,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.RunnerSessionTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.RunnerSessionsTests": {
+        "seconds": 1.3,
+        "cases": 38
+      },
+      "Hatch.Api.Tests.Hatch.RunnerStateLogTests": {
+        "seconds": 2.8,
+        "cases": 31
+      },
+      "Hatch.Api.Tests.Hatch.RunnerStateRuleTests": {
+        "seconds": 0.0,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.RunnerStatusModeTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.RunnerTagColumnTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.RunnerTagsTests": {
+        "seconds": 0.0,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.RunnerTakeoverReadTests": {
+        "seconds": 2.0,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.RunnerWaitTests": {
+        "seconds": 37.8,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.RunnersControllerTests": {
+        "seconds": 31.6,
+        "cases": 585
+      },
+      "Hatch.Api.Tests.Hatch.RunnersTests": {
+        "seconds": 0.0,
+        "cases": 28
+      },
+      "Hatch.Api.Tests.Hatch.ScanCandidatesColumnsTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ScanReadsNoDescriptionTests": {
+        "seconds": 2.9,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.ScanTallyTests": {
+        "seconds": 0.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.ScopeEnforcementDatabaseTests": {
+        "seconds": 3.2,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.ScopeEnforcementTests": {
+        "seconds": 6.0,
+        "cases": 24
+      },
+      "Hatch.Api.Tests.Hatch.ScopeListMatrixTests": {
+        "seconds": 64.2,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.ScopeRouteMatrixControlTests": {
+        "seconds": 3.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ScopeRouteMatrixKeyNoneTests": {
+        "seconds": 16.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ScopeRouteMatrixKeySomeTests": {
+        "seconds": 24.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ScopeRouteMatrixPersonNoneTests": {
+        "seconds": 23.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ScopeRouteMatrixPersonSomeTests": {
+        "seconds": 29.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ScopeRouteMatrixTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.ScopesControllerTests": {
+        "seconds": 0.2,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.ScreeningBatchTests": {
+        "seconds": 0.0,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.ScreeningJobTests": {
+        "seconds": 1.9,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.ScreeningVerdictTests": {
+        "seconds": 0.0,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.SearchControllerDatabaseTests": {
+        "seconds": 13.5,
+        "cases": 33
+      },
+      "Hatch.Api.Tests.Hatch.SearchControllerTests": {
+        "seconds": 4.8,
+        "cases": 32
+      },
+      "Hatch.Api.Tests.Hatch.SearchCsvTests": {
+        "seconds": 0.0,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.SearchHqlContributionDatabaseTests": {
+        "seconds": 0.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.SearchHqlDatabaseTests": {
+        "seconds": 4.2,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.SearchHqlDatesTests": {
+        "seconds": 17.9,
+        "cases": 29
+      },
+      "Hatch.Api.Tests.Hatch.SearchHqlModesTests": {
+        "seconds": 20.1,
+        "cases": 101
+      },
+      "Hatch.Api.Tests.Hatch.SearchHqlPeopleDatabaseTests": {
+        "seconds": 0.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.SearchHqlPeopleTests": {
+        "seconds": 15.5,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.SearchHqlQuestionDatabaseTests": {
+        "seconds": 0.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.SearchHqlTests": {
+        "seconds": 20.9,
+        "cases": 76
+      },
+      "Hatch.Api.Tests.Hatch.SearchHqlWordsDatabaseTests": {
+        "seconds": 6.0,
+        "cases": 22
+      },
+      "Hatch.Api.Tests.Hatch.SearchIndexPlanTests": {
+        "seconds": 9.9,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.SearchQueryTests": {
+        "seconds": 0.0,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.SecondTriesControllerTests": {
+        "seconds": 2.2,
+        "cases": 38
+      },
+      "Hatch.Api.Tests.Hatch.SecondTriesDatabaseTests": {
+        "seconds": 1.6,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.SecretKeyStartupTests": {
+        "seconds": 23.1,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.Hatch.SecretResealTests": {
+        "seconds": 0.8,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.SeedAmbitionPassPlaybookTests": {
+        "seconds": 0.3,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.SeedAmbitionShapingPlaybookTests": {
+        "seconds": 0.9,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Hatch.SeedAreaShapingPlaybookTests": {
+        "seconds": 1.1,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.SeedBrainstormPlaybookTests": {
+        "seconds": 1.0,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Hatch.SeedCloseoutPlaybookTests": {
+        "seconds": 0.5,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.SeedConflictPlaybookTests": {
+        "seconds": 3.7,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.SeedDesignPlaybookTests": {
+        "seconds": 0.7,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.SeedImplementationPlaybookBriefLimitTests": {
+        "seconds": 0.4,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.SeedImplementationPlaybookBudgetTests": {
+        "seconds": 0.2,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.SeedPlaybookDefaultPromptTests": {
+        "seconds": 1.3,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.SeedQuestionAnsweringPlaybookTests": {
+        "seconds": 0.5,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Hatch.SeedReflectionPlaybookTests": {
+        "seconds": 0.3,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.SeedScreeningPlaybookTests": {
+        "seconds": 1.0,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.SeedSplitPlaybookTests": {
+        "seconds": 1.1,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.SeedWorkPlaybooksTests": {
+        "seconds": 1.6,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.SeedWorksOutChangesPlaybookTests": {
+        "seconds": 1.1,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Hatch.ServingBuildsTests": {
+        "seconds": 0.2,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.SettingsControllerTests": {
+        "seconds": 0.4,
+        "cases": 158
+      },
+      "Hatch.Api.Tests.Hatch.SettledStatisticsGuardTests": {
+        "seconds": 0.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.ShapingJobDatabaseTests": {
+        "seconds": 9.5,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.ShapingJobTests": {
+        "seconds": 0.9,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.ShapingVerdictTests": {
+        "seconds": 0.0,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.ShippedRecipesTests": {
+        "seconds": 0.0,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.ShrinkStockPlaybooksTests": {
+        "seconds": 0.1,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.SourceLineEndingsTests": {
+        "seconds": 0.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.SpentNothingTests": {
+        "seconds": 0.0,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.SplitCopiesTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.SplitLineageReadTests": {
+        "seconds": 0.4,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.SplitRuleTests": {
+        "seconds": 0.0,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.SplitTextsTests": {
+        "seconds": 0.0,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.SplitUnseenTests": {
+        "seconds": 6.5,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.StandingStillCheckTests": {
+        "seconds": 1.8,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.StaticFieldAuditTests": {
+        "seconds": 0.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.StatusWipTests": {
+        "seconds": 0.2,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Hatch.StatusesControllerTests": {
+        "seconds": 1.3,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.Hatch.StopsCleanlyTests": {
+        "seconds": 3.4,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.StuckListTests": {
+        "seconds": 3.9,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.StuckOwnerMessagesTests": {
+        "seconds": 9.0,
+        "cases": 37
+      },
+      "Hatch.Api.Tests.Hatch.TeardownDiagnosisTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.TestTimesScriptTests": {
+        "seconds": 2.9,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.TicketMessagesDatabaseTests": {
+        "seconds": 2.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.TicketMessagesTests": {
+        "seconds": 1.5,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.TicketPicturesTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.TimeSplitReadCostTests": {
+        "seconds": 0.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.TimeSplitReportTests": {
+        "seconds": 0.2,
+        "cases": 56
+      },
+      "Hatch.Api.Tests.Hatch.TimelineReportControllerTests": {
+        "seconds": 1.1,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.TimelineReportTests": {
+        "seconds": 0.1,
+        "cases": 59
+      },
+      "Hatch.Api.Tests.Hatch.TitleWriteAuditTests": {
+        "seconds": 0.2,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Hatch.TodoChangeClashTests": {
+        "seconds": 1.3,
+        "cases": 19
+      },
+      "Hatch.Api.Tests.Hatch.TodoChangeClockTests": {
+        "seconds": 0.2,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.TodoChangePickTests": {
+        "seconds": 0.5,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.Hatch.TodoChangeTimesTests": {
+        "seconds": 3.9,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.Hatch.TodoChangesAssignTests": {
+        "seconds": 0.6,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.Hatch.TodoChangesControllerTests": {
+        "seconds": 5.9,
+        "cases": 49
+      },
+      "Hatch.Api.Tests.Hatch.TodoChangesFileTests": {
+        "seconds": 0.8,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.TodoChangesSentOnceTests": {
+        "seconds": 0.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.TodoDraftSentTests": {
+        "seconds": 0.6,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.TodoDraftTests": {
+        "seconds": 5.3,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Hatch.TodoFieldClashTests": {
+        "seconds": 1.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.TodoGivenToAgentTests": {
+        "seconds": 4.1,
+        "cases": 28
+      },
+      "Hatch.Api.Tests.Hatch.TodoHandoffTests": {
+        "seconds": 0.7,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Hatch.TodoKeyRefusalTests": {
+        "seconds": 0.4,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.TodoMineTests": {
+        "seconds": 1.1,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.TodoReturnsAuditTests": {
+        "seconds": 0.5,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.TodoReturnsTests": {
+        "seconds": 3.7,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Hatch.TodoSplitTests": {
+        "seconds": 1.7,
+        "cases": 23
+      },
+      "Hatch.Api.Tests.Hatch.TodoTimeTests": {
+        "seconds": 1.6,
+        "cases": 46
+      },
+      "Hatch.Api.Tests.Hatch.TodoWaitsHostTests": {
+        "seconds": 10.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.TodoWaitsTests": {
+        "seconds": 1.8,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.TodosControllerTests": {
+        "seconds": 7.7,
+        "cases": 110
+      },
+      "Hatch.Api.Tests.Hatch.TrainNoDriverCheckTests": {
+        "seconds": 0.9,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.Hatch.TrainReadyCheckTests": {
+        "seconds": 1.9,
+        "cases": 15
+      },
+      "Hatch.Api.Tests.Hatch.TrainWatchTests": {
+        "seconds": 0.1,
+        "cases": 32
+      },
+      "Hatch.Api.Tests.Hatch.TrainsAsideTests": {
+        "seconds": 0.6,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.TrainsDriverTests": {
+        "seconds": 1.8,
+        "cases": 27
+      },
+      "Hatch.Api.Tests.Hatch.TrainsEventsDatabaseTests": {
+        "seconds": 0.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.TrainsTests": {
+        "seconds": 6.2,
+        "cases": 198
+      },
+      "Hatch.Api.Tests.Hatch.TrunkBuildBugControllerTests": {
+        "seconds": 5.9,
+        "cases": 81
+      },
+      "Hatch.Api.Tests.Hatch.TrunkBuildControllerTests": {
+        "seconds": 1.4,
+        "cases": 49
+      },
+      "Hatch.Api.Tests.Hatch.TurnOnKeysPickModelsByDefaultTests": {
+        "seconds": 0.3,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Hatch.TwoCopiesTests": {
+        "seconds": 9.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.UnsafeMigrationTests": {
+        "seconds": 0.1,
+        "cases": 48
+      },
+      "Hatch.Api.Tests.Hatch.UtilizationControllerTests": {
+        "seconds": 2.3,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.Hatch.UtilizationTests": {
+        "seconds": 0.0,
+        "cases": 28
+      },
+      "Hatch.Api.Tests.Hatch.VerdictStreakTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.VerdictsControllerTests": {
+        "seconds": 0.5,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.Hatch.VerifyEpicPlaybookTests": {
+        "seconds": 0.9,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.WaitingForPersonHostTests": {
+        "seconds": 2.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Hatch.WaitingTests": {
+        "seconds": 3.1,
+        "cases": 31
+      },
+      "Hatch.Api.Tests.Hatch.WipControllerTests": {
+        "seconds": 0.1,
+        "cases": 33
+      },
+      "Hatch.Api.Tests.Hatch.WipHoldingCheckTests": {
+        "seconds": 2.8,
+        "cases": 17
+      },
+      "Hatch.Api.Tests.Hatch.WipMoveTests": {
+        "seconds": 4.0,
+        "cases": 69
+      },
+      "Hatch.Api.Tests.Hatch.WipReportTests": {
+        "seconds": 0.1,
+        "cases": 36
+      },
+      "Hatch.Api.Tests.Hatch.WipTests": {
+        "seconds": 4.2,
+        "cases": 140
+      },
+      "Hatch.Api.Tests.Hatch.WorkControllerTests": {
+        "seconds": 66.5,
+        "cases": 1359
+      },
+      "Hatch.Api.Tests.Hatch.WorkLogByPlaybookFoldTests": {
+        "seconds": 0.1,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.WorkLogControllerTests": {
+        "seconds": 8.9,
+        "cases": 85
+      },
+      "Hatch.Api.Tests.Hatch.WorkLogReadsFoldTests": {
+        "seconds": 0.0,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.WorkLogRollupDatabaseTests": {
+        "seconds": 6.1,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.Hatch.WorkLogRollupTests": {
+        "seconds": 1.1,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.WorkSentBackTests": {
+        "seconds": 0.7,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.WorkSessionCsvTests": {
+        "seconds": 0.0,
+        "cases": 43
+      },
+      "Hatch.Api.Tests.Hatch.WorkSessionMonthCsvTests": {
+        "seconds": 0.1,
+        "cases": 21
+      },
+      "Hatch.Api.Tests.Hatch.WorkSessionMonthTicketsTests": {
+        "seconds": 0.5,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.Hatch.WorkSessionTicketsTests": {
+        "seconds": 0.7,
+        "cases": 16
+      },
+      "Hatch.Api.Tests.Hatch.WorkSessionTodoLinesTests": {
+        "seconds": 1.7,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.WorkSessionTodoReadTests": {
+        "seconds": 6.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Hatch.WorkSinceBreakdownTests": {
+        "seconds": 0.7,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Hatch.WorkWhileParkedCostTests": {
+        "seconds": 0.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.HatchRevision.FluxRevisionReaderTests": {
+        "seconds": 0.0,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.HatchRevision.HatchRevisionTests": {
+        "seconds": 0.0,
+        "cases": 24
+      },
+      "Hatch.Api.Tests.Jobs.JobsInitTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.Jobs.SchedulerCheckoutTests": {
+        "seconds": 24.6,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.Jobs.StuckTriggerResetTests": {
+        "seconds": 1.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.ManifestContentTypeTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.MetricsExportHostTests": {
+        "seconds": 0.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.MetricsExportTests": {
+        "seconds": 0.2,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.MinimalStartupTests": {
+        "seconds": 9.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Modules.AssetLinksControllerTests": {
+        "seconds": 0.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.Modules.AssetLinksValidationTests": {
+        "seconds": 0.0,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.Modules.DropHomeAutomationTablesTests": {
+        "seconds": 7.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Modules.FamilySchemasTests": {
+        "seconds": 6.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.Modules.MigrationDesignerTests": {
+        "seconds": 0.2,
+        "cases": 18
+      },
+      "Hatch.Api.Tests.Modules.ModelSnapshotTests": {
+        "seconds": 0.3,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.Modules.SecretKeyValidationTests": {
+        "seconds": 0.0,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.PeckMountTests": {
+        "seconds": 6.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.PeckSwitchTests": {
+        "seconds": 4.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.People.PeopleControllerTests": {
+        "seconds": 0.3,
+        "cases": 51
+      },
+      "Hatch.Api.Tests.People.PersonNameTests": {
+        "seconds": 0.0,
+        "cases": 28
+      },
+      "Hatch.Api.Tests.People.PersonPhotoTests": {
+        "seconds": 0.0,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.PgDumpVersionTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.PinnedCiImageTests": {
+        "seconds": 0.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.PlaywrightImageTagTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.RootMountTests": {
+        "seconds": 0.7,
+        "cases": 45
+      },
+      "Hatch.Api.Tests.RunWatchdogTests": {
+        "seconds": 0.0,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.TeardownTests": {
+        "seconds": 6.9,
+        "cases": 11
+      },
+      "Hatch.Api.Tests.TestShardTests": {
+        "seconds": 0.1,
+        "cases": 34
+      },
+      "Hatch.Api.Tests.UiLogs.UiLogsControllerTests": {
+        "seconds": 0.0,
+        "cases": 5
+      }
+    },
+    "phone": {
+      "Hatch.Api.Tests.E2e.ActivityReportPageTests": {
+        "seconds": 4.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionBudgetPageTests": {
+        "seconds": 3.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionByStagePageTests": {
+        "seconds": 11.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionCapabilitiesPageTests": {
+        "seconds": 52.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionCapabilityNameHistoryTests": {
+        "seconds": 1.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionHeaderPageTests": {
+        "seconds": 5.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionLatestChangePageTests": {
+        "seconds": 4.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionPassesPageTests": {
+        "seconds": 3.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionPressesPageTests": {
+        "seconds": 9.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionProgressPageTests": {
+        "seconds": 7.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportDownloadTests": {
+        "seconds": 4.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportPageTests": {
+        "seconds": 125.8,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportScheduleTests": {
+        "seconds": 11.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionTwoPassesPageTests": {
+        "seconds": 5.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionsPageTests": {
+        "seconds": 15.9,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.AssistantEntryTests": {
+        "seconds": 4.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AssistantReceiptsTests": {
+        "seconds": 2.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AssistantStatesTests": {
+        "seconds": 12.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AssistantTakeoverTests": {
+        "seconds": 5.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionBallotRowTests": {
+        "seconds": 3.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AttentionFailingRunnersTests": {
+        "seconds": 2.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionFindingBugTests": {
+        "seconds": 9.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AttentionFindingsTests": {
+        "seconds": 1.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AttentionFoldTests": {
+        "seconds": 4.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionHeldAtProjectLineTests": {
+        "seconds": 7.5,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.AttentionHumanWorkTests": {
+        "seconds": 13.9,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.AttentionRunnerCapacityTests": {
+        "seconds": 9.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionTrainStalledTests": {
+        "seconds": 3.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AttentionUnelectedDriversTests": {
+        "seconds": 1.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AttentionWaitingOnARunnerTests": {
+        "seconds": 4.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BackgroundReadsWaitTests": {
+        "seconds": 9.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotAnswersInPlaceTests": {
+        "seconds": 6.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotDesignChoiceTests": {
+        "seconds": 21.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotHumanWorkSettledTests": {
+        "seconds": 7.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotLookAgainTests": {
+        "seconds": 4.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotLookBackPressesTests": {
+        "seconds": 4.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotOneAtATimeTests": {
+        "seconds": 5.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotPicturesTests": {
+        "seconds": 7.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotProgramAnswerLookBackPressesTests": {
+        "seconds": 11.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotQuestionClockTests": {
+        "seconds": 17.4,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BallotSettledFallbackTests": {
+        "seconds": 14.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotSplitUnseenTests": {
+        "seconds": 3.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BarFitsPhoneTests": {
+        "seconds": 47.5,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.E2e.BoardBacklogOnDemandTests": {
+        "seconds": 12.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardCardMarksTests": {
+        "seconds": 5.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardCategoryTests": {
+        "seconds": 2.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardDoneOnDemandTests": {
+        "seconds": 6.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardDreamCloudTests": {
+        "seconds": 10.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardFiledByTests": {
+        "seconds": 2.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthPastNormalTests": {
+        "seconds": 13.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthPausedTests": {
+        "seconds": 5.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthStripPhoneTests": {
+        "seconds": 16.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardMoveConfirmsTests": {
+        "seconds": 24.2,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardOneLinePhoneTests": {
+        "seconds": 20.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardParkUndoTests": {
+        "seconds": 5.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardParkingLotTests": {
+        "seconds": 29.7,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.BoardPausedAgeTests": {
+        "seconds": 23.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardRendersPhoneTests": {
+        "seconds": 2.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardWaitTests": {
+        "seconds": 2.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BrowserScopeTests": {
+        "seconds": 3.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BulkClosedParentTests": {
+        "seconds": 6.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BulkLevelsTests": {
+        "seconds": 4.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BulkTicksTests": {
+        "seconds": 3.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.CategoryPageTests": {
+        "seconds": 16.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ChatPageTests": {
+        "seconds": 99.4,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.ChildBulkStatusTests": {
+        "seconds": 3.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ChildComposerPillTests": {
+        "seconds": 7.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ChildStatusFromRowTests": {
+        "seconds": 3.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ClosedIssuePickerTests": {
+        "seconds": 7.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleCommandsTests": {
+        "seconds": 10.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsoleFilterCommandsTests": {
+        "seconds": 3.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsolePrintShortcutTests": {
+        "seconds": 2.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsolePrintTests": {
+        "seconds": 3.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsolePriorityTests": {
+        "seconds": 22.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleRecentFirstTests": {
+        "seconds": 2.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleStatusTests": {
+        "seconds": 5.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsumptionSpendGraphTests": {
+        "seconds": 3.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DecisionsOwedPageTests": {
+        "seconds": 9.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DeferredQuestionPageTests": {
+        "seconds": 11.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.DreamsHistoryTests": {
+        "seconds": 3.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DreamsScopeTests": {
+        "seconds": 12.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DreamsShapeTests": {
+        "seconds": 5.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DreamsTypedSpacesTests": {
+        "seconds": 10.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DreamsWeaveSwitchTests": {
+        "seconds": 11.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.EmergencyMotionTests": {
+        "seconds": 8.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.EpicServesPageTests": {
+        "seconds": 8.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.GoosePageTests": {
+        "seconds": 8.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HatchInSlackDocsTests": {
+        "seconds": 2.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HaveASessionSplitItTests": {
+        "seconds": 19.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HolidayOrnamentTests": {
+        "seconds": 63.8,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.HolidayOtherPictureTests": {
+        "seconds": 31.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.HolidayPictureTests": {
+        "seconds": 15.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HolidaysPageTests": {
+        "seconds": 8.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.HumanNotePageTests": {
+        "seconds": 7.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HumanWorkStripTests": {
+        "seconds": 9.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HumanWorkTests": {
+        "seconds": 14.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.InheritedSentencesTests": {
+        "seconds": 13.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssueClimbLevelPageTests": {
+        "seconds": 2.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssueLeftWholePageTests": {
+        "seconds": 6.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssueOlderEventsPageTests": {
+        "seconds": 22.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssuePageAcrossProjectsTests": {
+        "seconds": 5.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssuePageOwnReadTests": {
+        "seconds": 15.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.IssuePageTitleTests": {
+        "seconds": 1.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssuePicksPageTests": {
+        "seconds": 3.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssuePillSizesTests": {
+        "seconds": 2.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssueSaveConfirmTests": {
+        "seconds": 13.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssueScopeNoticeTests": {
+        "seconds": 8.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssueTodosTests": {
+        "seconds": 3.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.LeaderboardClosedIssueTests": {
+        "seconds": 4.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.LocalModelTests": {
+        "seconds": 21.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFieldOrderTests": {
+        "seconds": 10.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFileAndOpenInNewTabTests": {
+        "seconds": 1.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFromConsoleTests": {
+        "seconds": 8.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueHumanWorkPageTests": {
+        "seconds": 6.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueSideBySideTests": {
+        "seconds": 3.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueStartsInTests": {
+        "seconds": 5.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueTitleLevelPageTests": {
+        "seconds": 22.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NotNowOnTheBallotTests": {
+        "seconds": 4.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.OmittedRunnersTests": {
+        "seconds": 36.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PartProposalsDocsTests": {
+        "seconds": 2.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckAddSessionTests": {
+        "seconds": 12.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckCaptureTests": {
+        "seconds": 3.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckClockOffTests": {
+        "seconds": 7.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckClockTests": {
+        "seconds": 19.3,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PeckFocusTests": {
+        "seconds": 10.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckLandedTests": {
+        "seconds": 17.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckMarksTests": {
+        "seconds": 11.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckMeetingReviewTests": {
+        "seconds": 6.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckMeetingTests": {
+        "seconds": 9.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckNoteTests": {
+        "seconds": 8.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckOfflineTests": {
+        "seconds": 4.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckRanksTests": {
+        "seconds": 12.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckRendersTests": {
+        "seconds": 10.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckRepeatAskTests": {
+        "seconds": 16.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckReportPdfTests": {
+        "seconds": 3.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckReportTests": {
+        "seconds": 34.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckSessionTests": {
+        "seconds": 18.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckSignOutTests": {
+        "seconds": 33.7,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.PeckSortTests": {
+        "seconds": 7.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckStopWaitingTests": {
+        "seconds": 6.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckSwitchPageTests": {
+        "seconds": 2.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckTimeTests": {
+        "seconds": 14.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckWaitOnItTests": {
+        "seconds": 8.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PitchLinksPageTests": {
+        "seconds": 3.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PitchesPageTests": {
+        "seconds": 13.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PlanAcrossProjectsTests": {
+        "seconds": 4.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PlanScopeTests": {
+        "seconds": 6.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksDesignsTests": {
+        "seconds": 2.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksShapesAmbitionTests": {
+        "seconds": 4.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksSplitsTests": {
+        "seconds": 2.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksUnreachableRowTests": {
+        "seconds": 1.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksWorksOutChangesTests": {
+        "seconds": 1.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PreApprovalInheritStepTests": {
+        "seconds": 2.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PriorityInheritStepTests": {
+        "seconds": 2.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogAwayTests": {
+        "seconds": 24.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogMemberAccountTests": {
+        "seconds": 3.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogQuestionWaitsTests": {
+        "seconds": 8.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogScreeningTests": {
+        "seconds": 4.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectKnownFailuresPageTests": {
+        "seconds": 2.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectLadderPageTests": {
+        "seconds": 17.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PromotePressTests": {
+        "seconds": 5.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PullInFromIssuePageTests": {
+        "seconds": 3.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.QuestionLevelTests": {
+        "seconds": 8.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.QuestionLookBackTests": {
+        "seconds": 5.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessClimbStatePageTests": {
+        "seconds": 8.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessDownloadTests": {
+        "seconds": 14.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessGoalPageTests": {
+        "seconds": 8.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessLadderPageTests": {
+        "seconds": 7.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessNextLevelsPageTests": {
+        "seconds": 13.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessNotePageTests": {
+        "seconds": 5.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessPacePageTests": {
+        "seconds": 6.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessPrintViewTests": {
+        "seconds": 6.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessProductPageTests": {
+        "seconds": 19.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessProposalsPageTests": {
+        "seconds": 9.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessScheduleDialogTests": {
+        "seconds": 25.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessShapingPageTests": {
+        "seconds": 23.8,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSincePageTests": {
+        "seconds": 12.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSlotPageTests": {
+        "seconds": 14.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessStartedPageTests": {
+        "seconds": 6.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSteerBulkChangeTests": {
+        "seconds": 6.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSteerPageTests": {
+        "seconds": 70.2,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.ReleaseFailureTrailTests": {
+        "seconds": 9.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RemandFromStatusBarTests": {
+        "seconds": 3.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReportsCategoryTests": {
+        "seconds": 8.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RootHomeScreenTests": {
+        "seconds": 7.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersBoardPauseTests": {
+        "seconds": 3.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersEndedSessionsTests": {
+        "seconds": 6.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersFailuresTests": {
+        "seconds": 5.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersForgeTests": {
+        "seconds": 11.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersLauncherBehindTests": {
+        "seconds": 2.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersLocalModelsTests": {
+        "seconds": 12.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersSessionControlsTests": {
+        "seconds": 3.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersSigningTests": {
+        "seconds": 9.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersTakenOverTests": {
+        "seconds": 3.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersUserCreateFlowTests": {
+        "seconds": 3.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersWaitingOnARunnerTests": {
+        "seconds": 4.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ScopeControlRendersTests": {
+        "seconds": 9.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ScopeEmptyTests": {
+        "seconds": 22.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SearchDownloadCsvTests": {
+        "seconds": 2.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SearchHqlTests": {
+        "seconds": 6.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SearchScopeTests": {
+        "seconds": 8.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SearchTypedSpacesTests": {
+        "seconds": 9.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SettingsSecretsTests": {
+        "seconds": 10.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.SettingsUnreadableSecretTests": {
+        "seconds": 7.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.SlackAccountsPageTests": {
+        "seconds": 12.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SplitFromABlockedTicketTests": {
+        "seconds": 7.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.StaiffActionsPageTests": {
+        "seconds": 36.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.StaiffPageTests": {
+        "seconds": 31.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.StatusesTableFitsTests": {
+        "seconds": 2.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TitleLevelPageTests": {
+        "seconds": 13.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TopBarStaysPhoneTests": {
+        "seconds": 4.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TrainsPanelTests": {
+        "seconds": 2.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TrainsPressesTests": {
+        "seconds": 3.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TrunkFixCheckboxTests": {
+        "seconds": 7.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TypeBadgeFaceTests": {
+        "seconds": 12.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TypePillTests": {
+        "seconds": 7.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TypesOnlyFitsPhoneTests": {
+        "seconds": 2.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.UsersSlackLinksPageTests": {
+        "seconds": 3.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.WaitingPullRequestPageTests": {
+        "seconds": 3.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.WeaveModePillTests": {
+        "seconds": 5.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.WorkLogOutcomeTests": {
+        "seconds": 2.4,
+        "cases": 1
+      }
+    },
+    "wide": {
+      "Hatch.Api.Tests.BrowserWaitRulesTests": {
+        "seconds": 0.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ActivityReportPageTests": {
+        "seconds": 17.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionBudgetPageTests": {
+        "seconds": 6.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionByStagePageTests": {
+        "seconds": 14.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionCapabilitiesPageTests": {
+        "seconds": 19.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionCapabilityNameHistoryTests": {
+        "seconds": 2.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionHeaderPageTests": {
+        "seconds": 15.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionLatestChangePageTests": {
+        "seconds": 5.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionPassesPageTests": {
+        "seconds": 5.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionPressesPageTests": {
+        "seconds": 12.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionPrintViewTests": {
+        "seconds": 31.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AmbitionProgressPageTests": {
+        "seconds": 8.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReaderWordsPageTests": {
+        "seconds": 16.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportDownloadTests": {
+        "seconds": 19.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportPageTests": {
+        "seconds": 68.4,
+        "cases": 14
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportPdfRouteTests": {
+        "seconds": 23.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AmbitionReportScheduleTests": {
+        "seconds": 9.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionTwoPassesPageTests": {
+        "seconds": 5.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AmbitionsPageTests": {
+        "seconds": 32.2,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.AssistantEntryTests": {
+        "seconds": 15.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AssistantFirstMessageSubjectTests": {
+        "seconds": 4.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AssistantPanelFocusTests": {
+        "seconds": 6.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AssistantPanelFollowsTests": {
+        "seconds": 18.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AssistantPanelKeepsTests": {
+        "seconds": 31.0,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.AssistantReceiptsTests": {
+        "seconds": 12.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AssistantStatesTests": {
+        "seconds": 41.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AssistantTakeoverTests": {
+        "seconds": 11.4,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AttachmentListTests": {
+        "seconds": 7.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionBallotRowTests": {
+        "seconds": 18.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AttentionFailingRunnersTests": {
+        "seconds": 7.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionFindingBugTests": {
+        "seconds": 7.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.AttentionFindingsTests": {
+        "seconds": 8.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionFoldTests": {
+        "seconds": 8.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionHeldAtProjectLineTests": {
+        "seconds": 6.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionHumanWorkTests": {
+        "seconds": 18.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionRunnerCapacityTests": {
+        "seconds": 8.3,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.AttentionTrainStalledTests": {
+        "seconds": 8.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionUnelectedDriversTests": {
+        "seconds": 7.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.AttentionWaitingOnARunnerTests": {
+        "seconds": 6.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BackgroundReadsWaitTests": {
+        "seconds": 8.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BallotAnswersInPlaceTests": {
+        "seconds": 6.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotDesignChoiceTests": {
+        "seconds": 20.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotHumanWorkSettledTests": {
+        "seconds": 6.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotLookAgainTests": {
+        "seconds": 6.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotLookBackPressesTests": {
+        "seconds": 5.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotOneAtATimeTests": {
+        "seconds": 13.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotPicturesTests": {
+        "seconds": 12.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotProgramAnswerLookBackPressesTests": {
+        "seconds": 24.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotQuestionClockTests": {
+        "seconds": 13.6,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BallotSettledFallbackTests": {
+        "seconds": 7.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BallotSplitUnseenTests": {
+        "seconds": 9.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardBacklogOnDemandTests": {
+        "seconds": 10.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardCardMarksTests": {
+        "seconds": 10.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardCardRunnerLinkTests": {
+        "seconds": 4.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardCategoryTests": {
+        "seconds": 7.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardDoneOnDemandTests": {
+        "seconds": 30.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardDreamCloudTests": {
+        "seconds": 19.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardEscapeBandingTests": {
+        "seconds": 3.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardFiledByTests": {
+        "seconds": 7.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardFitsDesktopTests": {
+        "seconds": 3.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthDialogTests": {
+        "seconds": 34.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthIdleReasonTests": {
+        "seconds": 4.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthLaneResetTests": {
+        "seconds": 4.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthPastNormalTests": {
+        "seconds": 14.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthPausedTests": {
+        "seconds": 9.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardHealthStripTests": {
+        "seconds": 25.3,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardLoadsItsOwnCodeTests": {
+        "seconds": 13.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardLowProjectTests": {
+        "seconds": 20.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardMoveConfirmsTests": {
+        "seconds": 27.9,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardNarrowColumnsTests": {
+        "seconds": 3.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardParkUndoTests": {
+        "seconds": 54.5,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.BoardParkingLotTests": {
+        "seconds": 101.2,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.BoardPausedAgeTests": {
+        "seconds": 14.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardRendersTests": {
+        "seconds": 3.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardRidesOutDeployTests": {
+        "seconds": 13.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.BoardTouchDragTests": {
+        "seconds": 22.2,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.BoardTrunkFixFirstTests": {
+        "seconds": 5.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BoardWaitTests": {
+        "seconds": 5.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BrowserScopeTests": {
+        "seconds": 5.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BulkClosedParentTests": {
+        "seconds": 21.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BulkLevelsTests": {
+        "seconds": 8.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.BulkTicksTests": {
+        "seconds": 9.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.CategoryPageTests": {
+        "seconds": 13.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ChatPageTests": {
+        "seconds": 60.3,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.ChildBulkStatusTests": {
+        "seconds": 12.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ChildComposerPillTests": {
+        "seconds": 6.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ChildStatusFromRowTests": {
+        "seconds": 17.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ClosedIssuePickerTests": {
+        "seconds": 8.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleAskAssistantTests": {
+        "seconds": 5.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleCommandsTests": {
+        "seconds": 14.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsoleFilterCommandsTests": {
+        "seconds": 9.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleHelpShortcutTests": {
+        "seconds": 10.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleNewTabTests": {
+        "seconds": 10.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsolePrintShortcutTests": {
+        "seconds": 6.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsolePrintTests": {
+        "seconds": 3.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsolePriorityTests": {
+        "seconds": 18.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleRecentFirstTests": {
+        "seconds": 2.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsoleSlashInEditorTests": {
+        "seconds": 12.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ConsoleStatusTests": {
+        "seconds": 9.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsumptionDownloadCsvTests": {
+        "seconds": 5.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ConsumptionSpendGraphTests": {
+        "seconds": 4.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ContributionsRunnersWorkTests": {
+        "seconds": 12.8,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.CumulativeFlowProjectsNoneOnlyTests": {
+        "seconds": 3.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DecisionsOwedPageTests": {
+        "seconds": 9.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DeferredQuestionPageTests": {
+        "seconds": 14.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.DescriptionCaretTests": {
+        "seconds": 20.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.DescriptionDropTests": {
+        "seconds": 6.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DescriptionPasteTests": {
+        "seconds": 3.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DreamsHistoryTests": {
+        "seconds": 7.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DreamsScopeTests": {
+        "seconds": 9.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DreamsShapeTests": {
+        "seconds": 19.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DreamsTypedSpacesTests": {
+        "seconds": 15.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.DreamsWeaveSwitchTests": {
+        "seconds": 5.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.E2eHarnessDisposalTests": {
+        "seconds": 0.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.E2eHarnessEvidenceTests": {
+        "seconds": 0.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.E2eHarnessPageErrorTests": {
+        "seconds": 0.0,
+        "cases": 9
+      },
+      "Hatch.Api.Tests.E2e.E2eHarnessWaitHelpersTests": {
+        "seconds": 9.4,
+        "cases": 20
+      },
+      "Hatch.Api.Tests.E2e.E2eHarnessWaitTests": {
+        "seconds": 3.9,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.EmergencyMotionTests": {
+        "seconds": 23.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.EpicServesPageTests": {
+        "seconds": 12.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.FlowPrintViewTests": {
+        "seconds": 3.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.GoosePageTests": {
+        "seconds": 17.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HatchInSlackDocsTests": {
+        "seconds": 5.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HaveASessionSplitItTests": {
+        "seconds": 33.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.HolidayBarFoldTests": {
+        "seconds": 91.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HolidayBarMenuTests": {
+        "seconds": 76.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HolidayControlTests": {
+        "seconds": 90.4,
+        "cases": 7
+      },
+      "Hatch.Api.Tests.E2e.HolidayLooksTests": {
+        "seconds": 83.3,
+        "cases": 10
+      },
+      "Hatch.Api.Tests.E2e.HolidayOrnamentTests": {
+        "seconds": 92.4,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.HolidayOtherBarTests": {
+        "seconds": 64.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.HolidayOtherPictureTests": {
+        "seconds": 90.5,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.HolidayPictureTests": {
+        "seconds": 79.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.HolidaysPageTests": {
+        "seconds": 43.3,
+        "cases": 8
+      },
+      "Hatch.Api.Tests.E2e.HumanNotePageTests": {
+        "seconds": 5.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HumanWorkStripTests": {
+        "seconds": 18.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.HumanWorkTests": {
+        "seconds": 6.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.InheritedSentencesTests": {
+        "seconds": 5.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssueClimbLevelPageTests": {
+        "seconds": 6.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssueLeftWholePageTests": {
+        "seconds": 11.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssueOlderEventsPageTests": {
+        "seconds": 8.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssuePageAcrossProjectsTests": {
+        "seconds": 13.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssuePageClaimStaysCurrentTests": {
+        "seconds": 19.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssuePageOwnReadTests": {
+        "seconds": 27.8,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.IssuePageTitleTests": {
+        "seconds": 6.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssuePageWorkLimitTests": {
+        "seconds": 11.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssuePicksPageTests": {
+        "seconds": 5.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssuePillSizesTests": {
+        "seconds": 4.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssueSaveConfirmTests": {
+        "seconds": 18.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.IssueScopeNoticeTests": {
+        "seconds": 13.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.IssueTodosTests": {
+        "seconds": 8.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.LeaderboardClosedIssueTests": {
+        "seconds": 7.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.LocalModelTests": {
+        "seconds": 9.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueAmbitionTests": {
+        "seconds": 5.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueBrainstormTests": {
+        "seconds": 23.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFieldOrderTests": {
+        "seconds": 5.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFileAndOpenInNewTabTests": {
+        "seconds": 17.5,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFocusTests": {
+        "seconds": 5.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueFromConsoleTests": {
+        "seconds": 9.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueHumanWorkPageTests": {
+        "seconds": 6.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueOneDialogTests": {
+        "seconds": 6.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueScreeningTests": {
+        "seconds": 7.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueShapingTests": {
+        "seconds": 5.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueShortcutTests": {
+        "seconds": 5.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueSideBySideTests": {
+        "seconds": 83.6,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.NewIssueStartsInTests": {
+        "seconds": 8.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NewIssueTitleLevelPageTests": {
+        "seconds": 8.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NewIssueWorkTests": {
+        "seconds": 12.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.NoCodeFieldTests": {
+        "seconds": 9.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.NotNowOnTheBallotTests": {
+        "seconds": 7.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.OmittedRunnersTests": {
+        "seconds": 5.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PartProposalsDocsTests": {
+        "seconds": 4.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckAgentTodosTests": {
+        "seconds": 23.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckAskAgentTests": {
+        "seconds": 45.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckAttachTests": {
+        "seconds": 29.9,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PeckCaptureTests": {
+        "seconds": 9.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckChoosesAClashTests": {
+        "seconds": 17.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckChoosesAnAgentTests": {
+        "seconds": 66.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckClockTests": {
+        "seconds": 10.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckDraftSentTests": {
+        "seconds": 29.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckDraftTests": {
+        "seconds": 18.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckFocusTests": {
+        "seconds": 38.1,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.PeckHandOffTests": {
+        "seconds": 55.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckHatchEntryTests": {
+        "seconds": 5.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckHatchItTests": {
+        "seconds": 30.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckKeepsListsTests": {
+        "seconds": 6.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckLandedTests": {
+        "seconds": 22.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckLinkedTicketTests": {
+        "seconds": 16.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckListTests": {
+        "seconds": 10.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckMakesAListTests": {
+        "seconds": 13.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckMeetingTests": {
+        "seconds": 21.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckNewVersionTests": {
+        "seconds": 12.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckNoteTests": {
+        "seconds": 28.2,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PeckOfflineTests": {
+        "seconds": 11.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckRanksTests": {
+        "seconds": 73.5,
+        "cases": 5
+      },
+      "Hatch.Api.Tests.E2e.PeckRendersTests": {
+        "seconds": 14.6,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PeckReportPdfTests": {
+        "seconds": 10.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckReportTests": {
+        "seconds": 34.9,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PeckSendsQueueTests": {
+        "seconds": 10.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckSessionTests": {
+        "seconds": 12.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckSignOutTests": {
+        "seconds": 31.6,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.PeckSignedOutTests": {
+        "seconds": 10.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckSortTests": {
+        "seconds": 11.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckStopWaitingTests": {
+        "seconds": 15.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckStripTests": {
+        "seconds": 10.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckSwitchPageTests": {
+        "seconds": 16.1,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.PeckSwitchesListsTests": {
+        "seconds": 17.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckTickTests": {
+        "seconds": 42.1,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.PeckTicketBarTests": {
+        "seconds": 18.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckTimeCalendarTests": {
+        "seconds": 17.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckTimeTests": {
+        "seconds": 17.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckTodoEditTests": {
+        "seconds": 41.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PeckTodoPageTests": {
+        "seconds": 31.6,
+        "cases": 4
+      },
+      "Hatch.Api.Tests.E2e.PeckTodoTimeTests": {
+        "seconds": 6.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeckWaitOnItTests": {
+        "seconds": 13.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PeekHumanWorkBelowTests": {
+        "seconds": 19.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PitchLinksPageTests": {
+        "seconds": 7.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PitchesPageTests": {
+        "seconds": 16.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PlanAcrossProjectsTests": {
+        "seconds": 19.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlanScopeTests": {
+        "seconds": 8.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksAmbitionPassTests": {
+        "seconds": 15.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksDesignsTests": {
+        "seconds": 3.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksLocalModelTests": {
+        "seconds": 4.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksProjectFirstTests": {
+        "seconds": 3.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksShapesAmbitionTests": {
+        "seconds": 3.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksSplitsTests": {
+        "seconds": 4.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksUnreachableRowTests": {
+        "seconds": 6.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.PlaybooksWorksOutChangesTests": {
+        "seconds": 4.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PreApprovalInheritStepTests": {
+        "seconds": 10.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PriorityInheritStepTests": {
+        "seconds": 11.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDecisionsLimitTests": {
+        "seconds": 4.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogAllowsUnsignedCommitsTests": {
+        "seconds": 21.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogAwayTests": {
+        "seconds": 9.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogChangelogTests": {
+        "seconds": 12.4,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogFeedStandingTests": {
+        "seconds": 3.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogFeedTests": {
+        "seconds": 4.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogFilesContributionsTests": {
+        "seconds": 8.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogKeysPickModelsTests": {
+        "seconds": 6.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogLevelTests": {
+        "seconds": 18.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogMemberAccountTests": {
+        "seconds": 10.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogNoCodeClosesTests": {
+        "seconds": 7.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogOnePrPolicyTests": {
+        "seconds": 8.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogQuestionWaitsTests": {
+        "seconds": 8.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogReadOutTests": {
+        "seconds": 9.6,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogReflectionWaitsTests": {
+        "seconds": 4.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogScreeningStandingTests": {
+        "seconds": 14.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogScreeningTests": {
+        "seconds": 7.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogSecondTryTicketsTests": {
+        "seconds": 10.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectDialogUpdateBeforeMergeTests": {
+        "seconds": 7.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ProjectKnownFailuresPageTests": {
+        "seconds": 3.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ProjectLadderPageTests": {
+        "seconds": 17.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PromotePressTests": {
+        "seconds": 4.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.PullInFromIssuePageTests": {
+        "seconds": 9.2,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.QuestionLevelTests": {
+        "seconds": 9.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.QuestionLookBackTests": {
+        "seconds": 9.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.QueueRunnerStripTests": {
+        "seconds": 7.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessClimbHistoryTests": {
+        "seconds": 7.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessClimbStatePageTests": {
+        "seconds": 16.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessDownloadTests": {
+        "seconds": 12.0,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessGoalPageTests": {
+        "seconds": 6.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessLadderPageTests": {
+        "seconds": 16.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessNextLevelsPageTests": {
+        "seconds": 11.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessNotePageTests": {
+        "seconds": 6.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessPacePageTests": {
+        "seconds": 55.4,
+        "cases": 6
+      },
+      "Hatch.Api.Tests.E2e.ReadinessPrintViewTests": {
+        "seconds": 16.5,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.ReadinessProductPageTests": {
+        "seconds": 27.0,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.ReadinessProposalsPageTests": {
+        "seconds": 11.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessReportPdfRouteTests": {
+        "seconds": 14.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessScheduleDialogTests": {
+        "seconds": 31.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessShapingPageTests": {
+        "seconds": 33.5,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSincePageTests": {
+        "seconds": 39.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSlotPageTests": {
+        "seconds": 8.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessStartedPageTests": {
+        "seconds": 8.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSteerBulkChangeTests": {
+        "seconds": 22.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReadinessSteerPageTests": {
+        "seconds": 41.6,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.ReleaseFailureTrailTests": {
+        "seconds": 5.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RemandFromStatusBarTests": {
+        "seconds": 10.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.ReportPrinterTests": {
+        "seconds": 39.7,
+        "cases": 13
+      },
+      "Hatch.Api.Tests.E2e.ReportsCategoryTests": {
+        "seconds": 10.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RootHomeScreenTests": {
+        "seconds": 8.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersAdminCreateFlowTests": {
+        "seconds": 2.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersBoardPauseTests": {
+        "seconds": 7.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersEndedSessionsTests": {
+        "seconds": 24.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersFailuresTests": {
+        "seconds": 2.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersForgeTests": {
+        "seconds": 7.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersLauncherBehindTests": {
+        "seconds": 4.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersLocalModelsTests": {
+        "seconds": 6.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersRefusedModelsTests": {
+        "seconds": 5.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersSessionControlsTests": {
+        "seconds": 5.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersSigningTests": {
+        "seconds": 11.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersTakenOverTests": {
+        "seconds": 7.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.RunnersUserCreateFlowTests": {
+        "seconds": 10.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.RunnersWaitingOnARunnerTests": {
+        "seconds": 9.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ScopeControlRendersTests": {
+        "seconds": 17.3,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ScopeEmptyTests": {
+        "seconds": 5.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SearchDownloadCsvTests": {
+        "seconds": 4.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SearchHqlTests": {
+        "seconds": 11.8,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SearchScopeTests": {
+        "seconds": 6.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SearchTypedSpacesTests": {
+        "seconds": 14.5,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SettingsSecretsTests": {
+        "seconds": 8.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.SettingsTokenBudgetTests": {
+        "seconds": 11.8,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.SettingsUnreadableSecretTests": {
+        "seconds": 2.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SharedBrowsersTests": {
+        "seconds": 0.5,
+        "cases": 12
+      },
+      "Hatch.Api.Tests.E2e.SlackAccountsPageTests": {
+        "seconds": 14.7,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SplitFromABlockedTicketTests": {
+        "seconds": 14.4,
+        "cases": 3
+      },
+      "Hatch.Api.Tests.E2e.StaiffActionsPageTests": {
+        "seconds": 23.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.StaiffPageTests": {
+        "seconds": 12.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.StatusesTableFitsTests": {
+        "seconds": 2.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.SwaggerPaletteTests": {
+        "seconds": 31.9,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ThemeConfiguratorKeyboardTests": {
+        "seconds": 43.1,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.ThemePickerTests": {
+        "seconds": 9.5,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TitleLevelPageTests": {
+        "seconds": 15.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TrainLastActedTests": {
+        "seconds": 13.9,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TrainsPanelTests": {
+        "seconds": 10.6,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TrainsPressesTests": {
+        "seconds": 12.7,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TrunkBugDialogPreApprovalTests": {
+        "seconds": 14.4,
+        "cases": 2
+      },
+      "Hatch.Api.Tests.E2e.TrunkFixCheckboxTests": {
+        "seconds": 14.0,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TypeBadgeFaceTests": {
+        "seconds": 16.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TypePillTests": {
+        "seconds": 4.3,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.TypesNoneOnlyAllTests": {
+        "seconds": 5.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.UsersSlackLinksPageTests": {
+        "seconds": 3.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.WaitingPullRequestPageTests": {
+        "seconds": 6.4,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.WeaveModePillTests": {
+        "seconds": 6.2,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.E2e.WorkLogOutcomeTests": {
+        "seconds": 7.1,
+        "cases": 1
+      },
+      "Hatch.Api.Tests.RunWatchdogTests": {
+        "seconds": 0.0,
+        "cases": 5
+      }
+    }
+  }
+}
