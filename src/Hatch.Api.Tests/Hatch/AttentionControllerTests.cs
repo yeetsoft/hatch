@@ -4940,7 +4940,7 @@ public class AttentionControllerTests : IDisposable
     /// A <see cref="BackupService"/> wired as BackupControllerTests wires it:
     /// the harness's own clock, and a fake process that writes nothing real.
     /// </summary>
-    private static (BackupService Service, BackupStatus Status, FakeBackupProcess Process) NewBackup(
+    internal static (BackupService Service, BackupStatus Status, FakeBackupProcess Process) NewBackup(
         Microsoft.Extensions.Time.Testing.FakeTimeProvider time, string path)
     {
         var status = new BackupStatus(time);
