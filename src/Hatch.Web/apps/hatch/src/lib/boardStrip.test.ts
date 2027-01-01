@@ -4,6 +4,7 @@ import {
   STRIP_WINDOW_STORAGE_KEY,
   readStripShown,
   readStripWindow,
+  stripMark,
   writeStripShown,
   writeStripWindow,
 } from './boardStrip';
@@ -98,5 +99,20 @@ describe('the strip window', () => {
 
     expect(readStripWindow()).toBe('8h');
     expect(() => writeStripWindow('24h')).not.toThrow();
+  });
+});
+
+describe('what the page says of a strip still to come', () => {
+  it('is pending while the strip is shown and its first read is not answered', () => {
+    expect(stripMark(true, false)).toBe('pending');
+  });
+
+  it('is nothing once that read is answered', () => {
+    expect(stripMark(true, true)).toBeUndefined();
+  });
+
+  it('is nothing for a hidden strip, which is not coming', () => {
+    expect(stripMark(false, false)).toBeUndefined();
+    expect(stripMark(false, true)).toBeUndefined();
   });
 });

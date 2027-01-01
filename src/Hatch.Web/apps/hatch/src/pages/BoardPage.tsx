@@ -100,7 +100,7 @@ import { useIssueConfirmations } from '../lib/useIssueConfirmations';
 import { useFrameDrawn } from '../lib/useFrameGateContext';
 import { useLoaded } from '../lib/useLoaded';
 import { useRunners } from '../lib/useRunners';
-import { readStripShown, writeStripShown } from '../lib/boardStrip';
+import { readStripShown, stripMark, writeStripShown } from '../lib/boardStrip';
 import { POLL_MS } from '../lib/refresh';
 import { useScope } from '../lib/useScope';
 import { hasMultipleProjects, useProjects } from '../lib/useProjects';
@@ -160,6 +160,13 @@ function BoardContent() {
   /* Whether the health strip is drawn. Above the early returns with the other
      state; the strip reads only while it is mounted, so hidden means no read. */
   const [stripShown, setStripShown] = useState(readStripShown);
+  /* Whether the shown strip's first read has been answered. Until it has, the
+     strip is still to come, and it lands above the columns and moves every
+     card down: the page's root says so (stripMark), for a program that is
+     about to read where something is. The setter is stable, so the strip is
+     handed the same function on every render. */
+  const [stripSettled, setStripSettled] = useState(false);
+  const onStripSettled = useCallback(() => setStripSettled(true), []);
   const flowing = flowViz && !stacked;
 
   // The card under the cursor and the column it is over, kept only for the
@@ -1090,6 +1097,9 @@ function BoardContent() {
       on={stripShown}
       onToggle={() => {
         const next = !stripShown;
+        /* Shown again, the strip is mounted afresh and reads again, so it is
+           once more still to come. */
+        if (next) setStripSettled(false);
         setStripShown(next);
         writeStripShown(next);
       }}
@@ -1140,7 +1150,10 @@ function BoardContent() {
   );
 
   return (
-    <div className={`hatch-board-page${pinned ? ' hatch-board-page--pinned' : ''}`}>
+    <div
+      className={`hatch-board-page${pinned ? ' hatch-board-page--pinned' : ''}`}
+      data-strip={stripMark(stripShown, stripSettled)}
+    >
       {/* The page names itself here rather than through PageHeader: the top bar
           is deliberately not a page heading, and the board is the one page whose
           visible title the operator asked to lose. */}
@@ -1203,7 +1216,7 @@ function BoardContent() {
 
       {isPhone && !stacked && viewToggle}
 
-      {stripShown && <BoardHealthStrip />}
+      {stripShown && <BoardHealthStrip onSettled={onStripSettled} />}
 
       {boardError && <p className="text-danger">{boardError}</p>}
 
