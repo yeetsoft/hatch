@@ -1574,6 +1574,233 @@ public class WorkControllerTests
         Assert.Equal(2, split.Hidden);
     }
 
+    // ---- While it was parked ----
+
+    /// <summary>A pause on one ticket that began <paramref name="daysAgo"/> days back and was lifted an hour ago.</summary>
+    private static async Task ParkedAsync(Harness h, EfHatchIssue issue, int daysAgo = 40, TimeSpan? length = null)
+    {
+        var lifted = Now.AddHours(-1);
+        var began = length is { } span ? lifted - span : Now.AddDays(-daysAgo);
+        issue.CreatedAt = Now.AddDays(-100);
+        await h.Db.SaveChangesAsync();
+        await h.LogEventAsync(issue, EfHatchIssueEvent.PriorityChanged, new { from = "inherit", to = "paused" }, began);
+        await h.LogEventAsync(issue, EfHatchIssueEvent.PriorityChanged, new { from = "paused", to = "inherit" }, lifted);
+    }
+
+    /// <summary>The question written on <paramref name="issue"/>, and the ticket waiting for it.</summary>
+    private static async Task<EfHatchComment> WaitsForAsync(Harness h, EfHatchIssue issue, string body)
+    {
+        var question = await h.AskAsync(issue, body);
+        issue.WaitsForQuestionId = question.Id;
+        await h.Db.SaveChangesAsync();
+        return question;
+    }
+
+    private static async Task<WorkWhileParkedDto?> WhileParkedAsync(Harness h, EfHatchIssue issue, Guid? heldToken = null) =>
+        Value(await h.Work.GetWork(Key(issue), heldToken, default)).WhileParked;
+
+    [Fact]
+    public async Task Work_WhileParked_SaysWhenItsOwnPauseBeganAndEnded()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        await ParkedAsync(h, story);
+
+        var parked = await WhileParkedAsync(h, story);
+
+        Assert.Equal(new WorkWhileParkedDto(Now.AddDays(-40), Now.AddHours(-1)), parked);
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_CountsAPauseAboveIt()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "payments", h.InProgress);
+        var story = await h.FileAsync("story", "the story", h.InProgress, parentId: epic.Id);
+        story.CreatedAt = Now.AddDays(-100);
+        await ParkedAsync(h, epic);
+
+        var parked = await WhileParkedAsync(h, story);
+
+        Assert.Equal((Now.AddDays(-40), Now.AddHours(-1)), (parked!.From, parked.To));
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_CountsItsProjectsPause()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        story.CreatedAt = Now.AddDays(-100);
+        h.Db.ProjectEvents.Add(new EfHatchProjectEvent
+        {
+            ProjectId = h.ProjectId, Actor = "person", Kind = EfHatchProjectEvent.PriorityChanged, At = Now.AddHours(-1),
+            Payload = JsonSerializer.Serialize(new { from = "paused", to = "normal", since = Now.AddDays(-40) }),
+        });
+        await h.Db.SaveChangesAsync();
+
+        var parked = await WhileParkedAsync(h, story);
+
+        Assert.Equal((Now.AddDays(-40), Now.AddHours(-1)), (parked!.From, parked.To));
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_TheClaimThisCallerHolds_StillShowsIt()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        await ParkedAsync(h, story);
+        var token = await h.ClaimAsync(story);
+        await h.LogEventAsync(story, EfHatchIssueEvent.ClaimTaken, new { runner = "r" }, story.ClaimedAt!.Value);
+
+        Assert.NotNull(await WhileParkedAsync(h, story, token));
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_ALaterClaim_TakesItAway()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        await ParkedAsync(h, story);
+        await h.LogEventAsync(story, EfHatchIssueEvent.ClaimTaken, new { runner = "r" }, Now.AddMinutes(-30));
+        var token = await h.ClaimAsync(story);
+        await h.LogEventAsync(story, EfHatchIssueEvent.ClaimTaken, new { runner = "r" }, story.ClaimedAt!.Value);
+
+        Assert.Null(await WhileParkedAsync(h, story, token));
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_AClaimBeforeThePauseEnded_LeavesIt()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        await ParkedAsync(h, story);
+        await h.LogEventAsync(story, EfHatchIssueEvent.ClaimTaken, new { runner = "r" }, Now.AddDays(-50));
+
+        Assert.NotNull(await WhileParkedAsync(h, story));
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_ATicketNeverParked_CarriesNone()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+
+        Assert.Null(await WhileParkedAsync(h, story));
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_UnderADayWithNoQuestion_CarriesNone()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        await ParkedAsync(h, story, length: TimeSpan.FromHours(23));
+
+        Assert.Null(await WhileParkedAsync(h, story));
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_UnderADayWithAQuestion_IsStillSaid()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        await ParkedAsync(h, story, length: TimeSpan.FromHours(2));
+        await WaitsForAsync(h, story, "which processor?");
+
+        Assert.True((await WhileParkedAsync(h, story))!.WaitedForQuestion);
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_AnOpenQuestion_HasNoAnswers()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        await ParkedAsync(h, story);
+        await WaitsForAsync(h, story, "which processor?");
+
+        var parked = await WhileParkedAsync(h, story);
+
+        Assert.Equal((Key(story), "which processor?"), (parked!.Question!.IssueKey, parked.Question.Body));
+        Assert.Empty(parked.Question.Answers);
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_AnAnsweredQuestion_SaysWhoGaveEachAnswer()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "payments", h.InProgress);
+        var story = await h.FileAsync("story", "the story", h.InProgress, parentId: epic.Id);
+        story.CreatedAt = Now.AddDays(-100);
+        await ParkedAsync(h, epic);
+        var question = await WaitsForAsync(h, epic, "which processor?");
+        await h.AnswerAsync(epic, question, "the first one");
+
+        var parked = await WhileParkedAsync(h, story);
+
+        var answer = Assert.Single(parked!.Question!.Answers);
+        Assert.Equal((Key(epic), "operator", "the first one"), (parked.Question.IssueKey, answer.Author, answer.Body));
+    }
+
+    /// <summary>Its own question is nearer than the one above it.</summary>
+    [Fact]
+    public async Task Work_WhileParked_TheNearestQuestionWins()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "payments", h.InProgress);
+        var story = await h.FileAsync("story", "the story", h.InProgress, parentId: epic.Id);
+        await WaitsForAsync(h, epic, "the epic's?");
+        await ParkedAsync(h, story);
+        await WaitsForAsync(h, story, "the story's?");
+
+        Assert.Equal("the story's?", (await WhileParkedAsync(h, story))!.Question!.Body);
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_ASetAsideQuestion_SaysWhereItIsAskedNow()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        var other = await h.FileAsync("story", "the other", h.InProgress);
+        await ParkedAsync(h, story);
+        var question = await WaitsForAsync(h, story, "which processor?");
+        question.AskedAgainId = (await h.AskAsync(other, "which processor, then?")).Id;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(Key(other), (await WhileParkedAsync(h, story))!.Question!.AskedAgain!.Key);
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_AQuestionTheCallerCannotSee_IsOnlySaidToExist()
+    {
+        var scope = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext()));
+        var h = await NewAsync(scope: scope);
+        var other = await h.AddProjectAsync("BBB");
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        var elsewhere = await h.FileAsync("epic", "payments", h.InProgress, projectId: other);
+        story.WaitsForQuestionId = (await h.AskAsync(elsewhere, "which processor?")).Id;
+        await ParkedAsync(h, story);
+        scope.Current = new VisibleProjects(false, new HashSet<int> { h.ProjectId });
+
+        var parked = await WhileParkedAsync(h, story);
+
+        Assert.True(parked!.WaitedForQuestion);
+        Assert.Null(parked.Question);
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_AHop_CarriesNone()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        var task = await h.FileAsync("task", "planned by its story", h.Todo, parentId: story.Id);
+        await ParkedAsync(h, task);
+        await h.TickParentPullsAsync(h.Todo);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.True(work.Hop);
+        Assert.Null(work.WhileParked);
+    }
+
     // ---- The area and level a climb filed a ticket for ----
 
     [Fact]

@@ -130,6 +130,8 @@ public static class Prompt
         // children: a brief can go stale while it waits, and this is what
         // happened to the files it names in the meantime.
         if (since is { Count: > 0 }) lines.AddRange(Since(since));
+        // Then what the commits cannot show: the board's own account of the pause.
+        if (work.WhileParked is { } parked) lines.AddRange(WhileParked(parked, writesCode && !BeforeImplementation(work)));
 
         if (work.Children.Count > 0)
         {
@@ -910,6 +912,55 @@ public static class Prompt
             yield return "";
         }
     }
+
+    /// <summary>
+    /// The pause the ticket has come back from, and what it waited for. A commit
+    /// shows none of an environment taken down or a decision made elsewhere, so
+    /// the session is asked to check the Specification before building on it.
+    /// </summary>
+    /// <param name="writesCode">Whether this session writes code, which words the last sentence.</param>
+    private static IEnumerable<string> WhileParked(WorkWhileParkedDto parked, bool writesCode)
+    {
+        yield return "## While it was parked";
+        yield return "";
+
+        var from = parked.From.UtcDateTime.Date;
+        var to = parked.To.UtcDateTime.Date;
+        static string On(DateTime date, string format = "d MMMM yyyy") => date.ToString(format, CultureInfo.InvariantCulture);
+        var days = (to - from).Days;
+        yield return days == 0
+            ? $"Parked on {On(to)}, less than a day."
+            : $"Parked from {(from.Year == to.Year ? On(from, "d MMMM") : On(from))} to {On(to)}, {(days == 1 ? "1 day" : $"{days} days")}.";
+        yield return "";
+
+        if (parked.Question is { } question)
+        {
+            yield return $"It waited for a question on {question.IssueKey}: {Folded(question.Body)}";
+            foreach (var answer in question.Answers) yield return $"{Folded(answer.Author)} answered: {Folded(answer.Body)}";
+            if (question.Answers.Count == 0)
+                yield return question.AskedAgain is { } again
+                    ? $"It was set aside and is asked again on {again.Key ?? "another ticket"}."
+                    : "It is still open.";
+            yield return "";
+        }
+        else if (parked.WaitedForQuestion)
+        {
+            yield return "It waited for a question on a ticket you cannot see.";
+            yield return "";
+        }
+
+        var before = writesCode ? "Before writing any code" : "Before planning from it";
+        yield return $"Things may have changed while it was parked. {before}, check the Specification against the trunk: the files, routes, environments and accounts it names. Where one no longer holds, say so on the ticket and revise the Specification, or ask.";
+        yield return "";
+    }
+
+    /// <summary>
+    /// Whether the ticket stands left of the column where code is written, as an
+    /// analysis session's does: it may run git, and writes no code.
+    /// </summary>
+    private static bool BeforeImplementation(WorkDto work) =>
+        work.Statuses?.FirstOrDefault(s => s.Name == work.FailStatusName) is { } implementation
+        && work.FromStatus.SortOrder < implementation.SortOrder;
 
     /// <summary>The most bytes the whole failing-build section spends on log excerpts.</summary>
     public const int MaxBuildSectionBytes = 40 * 1024;

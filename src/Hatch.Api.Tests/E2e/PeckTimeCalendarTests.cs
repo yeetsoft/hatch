@@ -1,5 +1,6 @@
 using Hatch.Api.Tests.Hatch;
 using Microsoft.Playwright;
+using System.Globalization;
 using System.Text.Json;
 using Xunit.Abstractions;
 
@@ -215,7 +216,9 @@ public class PeckTimeCalendarTests(ITestOutputHelper output)
             await harness.PressKeyAsync(deadline, "ArrowUp");
             Assert.Equal(Day(before, 10), (await ReadAsync(harness, deadline)).GetProperty("active").GetString());
             await harness.PressKeyAsync(deadline, "Home");
-            Assert.Equal(Day(before, 9), (await ReadAsync(harness, deadline)).GetProperty("active").GetString());
+            var tenthDate = DateTime.ParseExact(Day(before, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var monday = 10 - ((int)tenthDate.DayOfWeek + 6) % 7;
+            Assert.Equal(Day(before, monday), (await ReadAsync(harness, deadline)).GetProperty("active").GetString());
             await deadline.BoundAsync("focusing the 1st", () => page.Locator($"[data-day='{Day(before, 1)}']").FocusAsync());
             await harness.PressKeyAsync(deadline, "ArrowUp");
             Assert.Equal(Day(before, 1), (await ReadAsync(harness, deadline)).GetProperty("active").GetString());

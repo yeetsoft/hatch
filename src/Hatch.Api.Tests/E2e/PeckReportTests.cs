@@ -529,6 +529,8 @@ public class PeckReportTests(ITestOutputHelper output)
             var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
             string Day(DateTime day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             string Short(DateTime day) => day.ToString("d MMM", CultureInfo.InvariantCulture);
+            // A week's name says its year where that is not this one; the label under its bars does not.
+            string Week(DateTime day) => $"Week of {day.ToString(day.Year == today.Year ? "d MMM" : "d MMM yyyy", CultureInfo.InvariantCulture)}";
 
             // 1. Thirty-one days, ending today: a pair a day, past what 390px holds, so the chart scrolls inside its own card and the page does not.
             await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/report?from={Day(today.AddDays(-30))}&to={Day(today)}");
@@ -551,7 +553,7 @@ public class PeckReportTests(ITestOutputHelper output)
             output.WriteLine($"weeks: {weeks}");
             Assert.Equal("In and out, by week", weeks.GetProperty("name").GetString());
             Assert.Equal(Enumerable.Range(0, 6).Select(week => Short(first.AddDays(7 * week))), Strings(weeks, "names"));
-            Assert.Equal($"12 came in and 3 went out over 6 weeks. The busiest week was Week of {Short(monday)}, with 12 in and 3 out.", weeks.GetProperty("sentence").GetString());
+            Assert.Equal($"12 came in and 3 went out over 6 weeks. The busiest week was {Week(monday)}, with 12 in and 3 out.", weeks.GetProperty("sentence").GetString());
             Assert.True(weeks.GetProperty("page").GetProperty("scroll").GetInt32() <= weeks.GetProperty("page").GetProperty("view").GetInt32(), $"the page scrolls sideways: {weeks}");
             await harness.EvaluateAsync<object?>(deadline, "scrolling the chart into view", "() => { document.querySelector('.peck-chart')?.scrollIntoView({ block: 'center' }); return null; }");
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-report-8-weeks")}");
@@ -563,7 +565,7 @@ public class PeckReportTests(ITestOutputHelper output)
                 await page.Locator(".peck-report-table").WaitForAsync();
                 return await page.Locator(".peck-report-table tbody th").AllInnerTextsAsync();
             });
-            Assert.Equal(Enumerable.Range(0, 6).Select(week => $"Week of {Short(first.AddDays(7 * week))}"), rows);
+            Assert.Equal(Enumerable.Range(0, 6).Select(week => Week(first.AddDays(7 * week))), rows);
             Assert.Equal("Week", await deadline.BoundAsync("reading the header", () => page.Locator(".peck-report-table thead th").First.InnerTextAsync()));
         });
 
