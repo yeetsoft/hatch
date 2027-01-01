@@ -99,10 +99,12 @@ jobs:
   # build between the legs costs an upload and a download and is no faster.
   #
   # The slice is chosen by the test project itself (HATCH_TEST_SHARD, see
-  # src/Hatch.Api.Tests/TestShard.cs), a whole test collection to a slice, and
-  # each leg reports how many cases it ran of how many there are. The `CI` job
-  # fails the run unless those add up, so a case that no slice runs is a red
-  # run and not a green one. A leg is "api (1/4)"; `needs: api` waits for all.
+  # src/Hatch.Api.Tests/TestShard.cs), a whole test collection to a slice, dealt
+  # by each class's time in src/Hatch.Api.Tests/test-times.json so the legs take
+  # about as long as each other. Each leg reports how many cases it ran of how
+  # many there are. The `CI` job fails the run unless those add up, so a case
+  # that no slice runs is a red run and not a green one. A leg is "api (1/4)";
+  # `needs: api` waits for all.
   api:
     name: api (${{ matrix.shard }}/4)
     needs: changes
@@ -120,6 +122,7 @@ jobs:
         shard: [1, 2, 3, 4]
     env:
       HATCH_TEST_SHARD: ${{ matrix.shard }}/4
+      HATCH_TEST_SHARD_TIMES: api
       # Hatch's claim (docs/hatch.md, "Claim") is built out of conditional
       # UPDATEs, and its tests skip when this is unset - which keeps
       # `make test-api` runnable on a laptop with no Postgres, and makes this
@@ -733,8 +736,9 @@ jobs:
   # doing so. They have a lane of their own, one class at a time.
   #
   # The slice is chosen by the test project itself, as in the api legs
-  # (HATCH_TEST_SHARD, src/Hatch.Api.Tests/TestShard.cs): whole classes, dealt so
-  # each runner has about as many cases of each lane. Each reports how many it ran of how
+  # (HATCH_TEST_SHARD, src/Hatch.Api.Tests/TestShard.cs): whole classes, dealt by
+  # each class's time in that lane (src/Hatch.Api.Tests/test-times.json) so each
+  # runner takes about as long at each lane. Each reports how many it ran of how
   # many there are, and the `CI` job fails the run unless those add up. A new
   # case lands in a slice with no edit here. To change how many there are, change
   # the list and E2E_SHARDS here, and the number the `CI` job expects.
@@ -831,6 +835,7 @@ jobs:
             local start=$SECONDS rc=0
             HATCH_TEST_TRACE=off \
             HATCH_TEST_SHARD="${{ matrix.group }}/$E2E_SHARDS" \
+            HATCH_TEST_SHARD_TIMES="$1" \
             HATCH_TEST_SHARD_REPORT="$PWD/$1-shard.txt" \
               run "$1.trx" "$2" "$3" || rc=$?
             echo "took=$((SECONDS - start))" > "$PWD/$1-took.txt"
