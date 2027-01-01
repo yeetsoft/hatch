@@ -21,7 +21,9 @@ internal static class PriorityWrites
     /// </summary>
     /// <param name="setBy">Who set it, for the walk that carries a level across a project line
     /// (<see cref="SetterAuthority"/>). Back to inherit, nobody set it, so it is ignored there.</param>
-    public static bool Stage(EfHatchIssue issue, int? level, Guid? setBy, string actor, DateTimeOffset now)
+    /// <param name="bySplit">A pause a session made by splitting, which crosses a project line with no setter
+    /// (<see cref="EfHatchIssue.PrioritySetBySplit"/>).</param>
+    public static bool Stage(EfHatchIssue issue, int? level, Guid? setBy, string actor, DateTimeOffset now, bool bySplit = false)
     {
         if (level == issue.Priority) return false;
 
@@ -32,14 +34,7 @@ internal static class PriorityWrites
             Actor = actor,
             Kind = EfHatchIssueEvent.PriorityChanged,
 
-            // Both sides by name, so the trail says which way it went rather than only that somebody touched it.
-            // Spelled out rather than handed a record, for the reason every other payload in this module is -
-            // see AssigneeController.Side.
-            Payload = JsonSerializer.Serialize(new
-            {
-                from = PriorityLevels.OwnName(issue.Priority),
-                to = PriorityLevels.OwnName(level),
-            }),
+            Payload = JsonSerializer.Serialize(Payload(issue, level, setBy, bySplit)),
             At = now,
         });
 
@@ -48,7 +43,7 @@ internal static class PriorityWrites
 
         // A person who moved this ticket's priority has seen it, so a session's split is no longer news.
         issue.SplitUnseenAt = null;
-        issue.PrioritySetBySplit = false;
+        issue.PrioritySetBySplit = bySplit;
 
         // A new pause is not the old one: an earlier question is never shown for it. Lifting a pause leaves it.
         if (level == PriorityLevels.Paused)
@@ -59,6 +54,29 @@ internal static class PriorityWrites
 
         issue.UpdatedAt = now;
         return true;
+    }
+
+    /// <summary>
+    /// The payload of the <c>priority_changed</c> event for the change of <paramref name="issue"/> to
+    /// <paramref name="level"/>. Call it before the level is written. Both sides by name, so the trail says which
+    /// way it went. Beside them, who set each side, where anybody did: <c>by</c> and <c>bySplit</c> for the new
+    /// level, <c>wasBy</c> and <c>wasBySplit</c> for the one it replaces. A lift clears the setter on the row, so
+    /// this is all a later read of a past pause has to judge it by (<see cref="PauseTrail"/>).
+    /// </summary>
+    public static IReadOnlyDictionary<string, object> Payload(EfHatchIssue issue, int? level, Guid? setBy, bool bySplit = false)
+    {
+        var payload = new Dictionary<string, object>
+        {
+            ["from"] = PriorityLevels.OwnName(issue.Priority),
+            ["to"] = PriorityLevels.OwnName(level),
+        };
+
+        if (level is not null && setBy is { } by) payload["by"] = by;
+        if (bySplit) payload["bySplit"] = true;
+        if (issue.Priority is not null && issue.PrioritySetBy is { } wasBy) payload["wasBy"] = wasBy;
+        if (issue.PrioritySetBySplit) payload["wasBySplit"] = true;
+
+        return payload;
     }
 
     /// <summary>

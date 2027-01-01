@@ -10,7 +10,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// whether a session has had it already from the ticket's own claims, which the dispatch has in hand.
 /// </summary>
 /// <remarks>
-/// A ticket never paused costs the two statements <see cref="PauseTrail.StretchesAsync"/> makes and no more.
+/// A ticket never paused costs the two statements <see cref="PauseTrail.OfOneAsync"/> makes and no more.
 /// </remarks>
 internal static class WhileParkedRead
 {
@@ -27,9 +27,9 @@ internal static class WhileParkedRead
         HatchContext db, IActorDirectory actors, TimeProvider time, PriorityTree reader, EfHatchIssue issue,
         ClaimGate claimed, IEnumerable<(string Kind, DateTimeOffset At)> events, CancellationToken ct)
     {
-        var stretches = await PauseTrail.StretchesAsync(db, reader, [issue.Id], issue.CreatedAt, claimed.Now, ct);
+        var (stretches, holders) = await PauseTrail.OfOneAsync(db, reader, issue.Id, issue.CreatedAt, claimed.Now, ct);
         // A stretch that runs to now is a pause still on.
-        var pause = stretches.GetValueOrDefault(issue.Id)?.LastOrDefault(s => s.To < claimed.Now);
+        var pause = stretches.LastOrDefault(s => s.To < claimed.Now);
         if (pause is null) return null;
 
         // The loop claims before it reads, so this dispatch's own claim is not an earlier session's.
@@ -38,7 +38,7 @@ internal static class WhileParkedRead
 
         // The ticket's own question, or the nearest one above it. Read past the reader's scope, as the parked
         // card does; what the reader is told of it is decided below.
-        var chain = reader.PriorityChain(issue.Id).Select(link => link.Id).ToList();
+        var chain = holders.ToList();
         var waits = (await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(i => chain.Contains(i.Id) && i.WaitsForQuestionId != null)
                 .Select(i => new { i.Id, QuestionId = i.WaitsForQuestionId!.Value })

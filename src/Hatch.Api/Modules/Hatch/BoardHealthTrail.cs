@@ -463,6 +463,21 @@ internal static class BoardHealthTrail
         return rows.OrderBy(s => s.At).ThenBy(s => s.Id).ToList();
     }
 
+    /// <summary>
+    /// Who set each side of a priority change payload (<see cref="PriorityWrites.Payload"/>): nobody recorded on a
+    /// side of an event written before setters were, and on a payload that will not parse.
+    /// </summary>
+    internal static (PauseHistory.Setter From, PauseHistory.Setter To) Setters(string? payload)
+    {
+        if (IssueEventPayload.Parse(payload) is not { ValueKind: JsonValueKind.Object } json) return default;
+
+        PauseHistory.Setter Side(string person, string split) => new(
+            json.TryGetProperty(person, out var p) && p.ValueKind == JsonValueKind.String && p.TryGetGuid(out var id) ? id : null,
+            json.TryGetProperty(split, out var s) && s.ValueKind == JsonValueKind.True);
+
+        return (Side("wasBy", "wasBySplit"), Side("by", "bySplit"));
+    }
+
     /// <summary>The <c>from</c> and <c>to</c> of a change payload, as text; null when it will not parse.</summary>
     internal static (string? From, string? To)? Sides(string? payload)
     {

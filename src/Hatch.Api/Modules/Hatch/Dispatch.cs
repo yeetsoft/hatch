@@ -6711,8 +6711,7 @@ public sealed class PriorityTree
     /// issue itself, then each ancestor <see cref="Effective"/> would read a
     /// level from - one in another project only where its level today is
     /// honoured. Each comes with its own level today, null where it sets none.
-    /// For reading the same walk at an earlier instant - see
-    /// <see cref="PauseHistory"/>.
+    /// A read of the past walks <see cref="PriorityHistoryChain"/> instead.
     /// </summary>
     internal IReadOnlyList<(long Id, int? Priority)> PriorityChain(long issueId)
     {
@@ -6729,6 +6728,42 @@ public sealed class PriorityTree
 
         return chain;
     }
+
+    /// <summary>
+    /// One link of <see cref="PriorityHistoryChain"/>: the issue, whether it is in another project than the
+    /// issue the walk started at, whether the level on its row is honoured there today, and that level where it is.
+    /// </summary>
+    internal readonly record struct HistoryLink(long Id, int? Priority, bool Across, bool HonouredToday);
+
+    /// <summary>
+    /// The issue and every ancestor above it, nearest first, for reading the past: unlike
+    /// <see cref="PriorityChain"/>, an ancestor in another project stays in the walk though its level today is
+    /// not honoured, since a lifted pause leaves no level and no setter on the row. <see cref="PauseTrail"/>
+    /// judges each past level of such a link by who set it.
+    /// </summary>
+    internal IReadOnlyList<HistoryLink> PriorityHistoryChain(long issueId)
+    {
+        var chain = new List<HistoryLink>();
+        var seen = new HashSet<long>();
+        long? at = issueId;
+
+        while (at is { } id && seen.Add(id))
+        {
+            if (!TryGet(id, out var row)) break;
+            var honoured = HonoursAcross(id, issueId, false);
+            chain.Add(new HistoryLink(id, honoured ? row.Priority : null, !SameProject(id, issueId), honoured));
+            at = row.ParentId;
+        }
+
+        return chain;
+    }
+
+    /// <summary>
+    /// Whether a priority set by <paramref name="setter"/> may be honoured on <paramref name="issueId"/> across a
+    /// project line, as of today's authority - see <see cref="SetterAuthority.HonoursPriority"/>.
+    /// </summary>
+    internal bool HonoursSetter(Guid? setter, long issueId) =>
+        _projects.TryGetValue(issueId, out var project) && _authority.HonoursPriority(setter, project);
 
     /// <summary>
     /// The pre-approval live on this issue: its own, if set, or the nearest
