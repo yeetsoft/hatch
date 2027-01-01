@@ -155,7 +155,8 @@ public class PeckTimeTests(ITestOutputHelper output)
         await harness.CreateDatabasesAsync(deadline);
         var baseUrl = await harness.StartHostAsync(deadline);
 
-        await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+        // Every session is seeded some hours ago and looked for in this month.
+        await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}", timezoneId: E2eHarness.MiddayZone());
         var page = harness.Page!;
         await harness.WaitForVisibleAsync(deadline, "h1:text-is(\"Today\")");
         var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedListScript, new object[] { ListKey });
@@ -206,8 +207,7 @@ public class PeckTimeTests(ITestOutputHelper output)
             var all = days.SelectMany(d => d.GetProperty("sessions").EnumerateArray()).ToList();
             Assert.Equal(2, all.Count);
             var ended = all[1];
-            // A date stands before the end where the run crossed midnight, which it does when this case runs in the small hours.
-            Assert.Matches(@"^\d\d:\d\d–(\d+ \w{3} )?\d\d:\d\d · 2\.00 h$", ended.GetProperty("line").GetString()!);
+            Assert.Matches(@"^\d\d:\d\d–\d\d:\d\d · 2\.00 h$", ended.GetProperty("line").GetString()!);
 
             // The running session is in the count and in no total.
             Assert.Equal("2.00 h · 2 sessions", month.GetProperty("total").GetString());
@@ -244,10 +244,12 @@ public class PeckTimeTests(ITestOutputHelper output)
             var earlierDays = earlier.GetProperty("days").EnumerateArray().ToList();
             Assert.Equal(2, earlierDays.Count);
             // Newest day first: the 12th, whose session crosses midnight, is above the 10th.
-            Assert.Matches(@"^\w{3} 12 \w{3}2\.00 h$", earlierDays[0].GetProperty("head").GetString()!);
+            // The month before January is last year's, and its days say so.
+            var year = before.EndsWith("-12", StringComparison.Ordinal) ? $" {before[..4]}" : "";
+            Assert.Matches($@"^\w{{3}} 12 \w{{3}}{year}2\.00 h$", earlierDays[0].GetProperty("head").GetString()!);
             Assert.Matches(@"^23:00–13 \w{3} 01:00 · 2\.00 h$", earlierDays[0].GetProperty("sessions")[0].GetProperty("line").GetString()!);
             Assert.Equal("09:00–11:30 · 2.50 h", earlierDays[1].GetProperty("sessions")[0].GetProperty("line").GetString());
-            Assert.Matches(@"^\w{3} 10 \w{3}2\.50 h$", earlierDays[1].GetProperty("head").GetString()!);
+            Assert.Matches($@"^\w{{3}} 10 \w{{3}}{year}2\.50 h$", earlierDays[1].GetProperty("head").GetString()!);
             Assert.Equal("4.50 h · 2 sessions", earlier.GetProperty("total").GetString());
             Assert.False(earlier.GetProperty("steps")[1].GetProperty("disabled").GetBoolean());
             await ShotsAsync(harness, deadline, "3-month-before");
