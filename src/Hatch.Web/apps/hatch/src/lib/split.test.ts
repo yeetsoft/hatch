@@ -17,6 +17,7 @@ import {
   ticksSignature,
   toggled,
 } from './split';
+import { todayUtc } from './parkedWords';
 import type { Ticks } from './split';
 import type { SplitPlan, SplitResult, SplitTicket, Status } from '../types';
 
@@ -184,7 +185,7 @@ describe('ticking', () => {
 });
 
 describe('when the press is off', () => {
-  const ready = { plan: plan({ moves: [ticket('A')] }), current: true, busy: false, titleBlank: false, question: 'Is it approved?' };
+  const ready = { plan: plan({ moves: [ticket('A')] }), current: true, busy: false, titleBlank: false, question: 'Is it approved?', day: '' };
 
   it('is on for a plan that reads right', () => {
     expect(pressOff(ready)).toBeNull();
@@ -217,6 +218,34 @@ describe('when the press is off', () => {
   });
 });
 
+describe('when the press is off for the day', () => {
+  const ready = { plan: plan({ moves: [ticket('A')] }), current: true, busy: false, titleBlank: false, question: 'Is it approved?', day: '' };
+  const later = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+  it('is on for no day, today and a later day', () => {
+    expect(pressOff(ready)).toBeNull();
+    expect(pressOff({ ...ready, day: todayUtc() })).toBeNull();
+    expect(pressOff({ ...ready, day: later(3) })).toBeNull();
+  });
+
+  it('is off for a day before today, and says to pick today or later', () => {
+    const off = pressOff({ ...ready, day: later(-1) });
+
+    expect(off).toBe('day');
+    expect(pressOffSentence(off)).toBe('Pick today or a later day.');
+  });
+
+  it('is off for a whole epic with a day and no question, and says what it needs', () => {
+    const whole = plan({ whole: true, title: null });
+    const off = pressOff({ ...ready, plan: whole, question: '  ', day: later(3) });
+
+    expect(off).toBe('dayNeedsQuestion');
+    expect(pressOffSentence(off)).toBe('A day to look again needs what it is waiting for.');
+    expect(pressOff({ ...ready, plan: whole, question: 'Which rules?', day: later(3) })).toBeNull();
+    expect(pressOff({ ...ready, plan: whole, question: '', day: '' })).toBeNull();
+  });
+});
+
 describe('the request', () => {
   const base = {
     plan: plan({ moves: [ticket('A'), ticket('B')], waitOnEpic: [{ key: 'X-1', title: 'x', waitsOn: 'AER-12' }, { key: 'X-2', title: 'y', waitsOn: 'AER-12' }] }),
@@ -225,7 +254,13 @@ describe('the request', () => {
     question: { id: 7, issueKey: 'A', body: 'Has it been approved?' },
     title: null,
     notWaiting: new Set<string>(),
+    day: '',
   };
+
+  it('sends the day only where one was chosen', () => {
+    expect(splitRequest(base)).not.toHaveProperty('lookAgainOn');
+    expect(splitRequest({ ...base, day: '2027-01-03' }).lookAgainOn).toBe('2027-01-03');
+  });
 
   it('sends what was ticked and unticked, the stamp it saw, and none of what it did not type', () => {
     expect(splitRequest(base)).toEqual({

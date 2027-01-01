@@ -56,6 +56,8 @@ export interface SplitView {
   words: string;
   /** The title as typed, or null where it follows the plan. */
   title: string | null;
+  /** The day to look again, as `yyyy-MM-dd`; empty where none is chosen, and when the dialog is closed. */
+  day: string;
   /** The tickets elsewhere that should not wait on the new epic. */
   notWaiting: ReadonlySet<string>;
   /** The server's sentence about a plan that went stale, shown above the lists. */
@@ -76,6 +78,8 @@ export interface SplitSession {
   toggle: (key: string) => void;
   setWords: (words: string) => void;
   setTitle: (title: string) => void;
+  /** Chooses the day to look at the parked half again; empty takes it back. */
+  setDay: (day: string) => void;
   /** Ticks or unticks a ticket that waits on the epic itself. */
   toggleNotWaiting: (key: string) => void;
   /** The one call that writes. */
@@ -112,6 +116,7 @@ interface State {
   own: boolean;
   question: SplitQuestion | null;
   title: string | null;
+  day: string;
   notWaiting: ReadonlySet<string>;
   notice: string | null;
   error: string | null;
@@ -135,6 +140,7 @@ const closed: State = {
   own: false,
   question: null,
   title: null,
+  day: '',
   notWaiting: new Set(),
   notice: null,
   error: null,
@@ -182,6 +188,7 @@ export function createSplitSession({
       why: state.why,
       words: state.words,
       title: state.title,
+      day: state.day,
       notWaiting: state.notWaiting,
       notice: state.notice,
       error: state.error,
@@ -193,6 +200,7 @@ export function createSplitSession({
             busy: state.busy,
             titleBlank: state.title !== null && state.title.trim() === '',
             question: state.words,
+            day: state.day,
           })
         : null,
     };
@@ -367,6 +375,7 @@ export function createSplitSession({
 
     setWords: (words) => set({ words, own: true }),
     setTitle: (title) => set({ title }),
+    setDay: (day) => set({ day }),
 
     toggleNotWaiting: (key) => {
       const next = new Set(state.notWaiting);
@@ -387,6 +396,7 @@ export function createSplitSession({
         question: state.question,
         title: state.title,
         notWaiting: state.notWaiting,
+        day: state.day,
       });
       const ticket = ledger.begin();
       set({ busy: true, error: null, notice: null });

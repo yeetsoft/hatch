@@ -957,6 +957,155 @@ public class IssueSplitWriteControllerTests
         Assert.Equal(before, await h.CountsAsync());
     }
 
+    // ---- The day to look again ----
+
+    private static readonly DateTimeOffset ThirdOfJanuary = new(2027, 1, 3, 0, 0, 0, TimeSpan.Zero);
+
+    private static async Task<List<string>> LookAgainEventsAsync(HatchContext db, long issueId) =>
+        (await db.IssueEvents.AsNoTracking().Where(v => v.IssueId == issueId && v.Kind == EfHatchIssueEvent.LookAgainChanged)
+            .OrderBy(v => v.Id).Select(v => v.Payload!).ToListAsync())
+        .Select(p => JsonDocument.Parse(p).RootElement)
+        .Select(p => $"{(p.GetProperty("from").ValueKind == JsonValueKind.Null ? "null" : p.GetProperty("from").GetString())}>{p.GetProperty("to").GetString()}")
+        .ToList();
+
+    [Fact]
+    public async Task ASplitWithADay_ParksTheNewEpicWithIt_AndWritesTheEvent()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+
+        var result = Created(await h.SplitAsync(e.Epic, [e.Blocked], lookAgainOn: "2027-01-03"));
+
+        using var db = h.Fresh();
+        var epic = await h.ByKeyAsync(db, result.NewKey);
+        Assert.Equal(ThirdOfJanuary, epic.LookAgainOn);
+        Assert.Equal(["null>2027-01-03"], await LookAgainEventsAsync(db, epic.Id));
+        Assert.Null((await db.Issues.AsNoTracking().SingleAsync(i => i.Id == e.Epic.Id)).LookAgainOn);
+        Assert.Empty(await LookAgainEventsAsync(db, e.Epic.Id));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task ASplitWithNoDay_HoldsNone_AndWritesNoSuchEvent(string? day)
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+
+        var result = Created(await h.SplitAsync(e.Epic, [e.Blocked], lookAgainOn: day));
+
+        using var db = h.Fresh();
+        var epic = await h.ByKeyAsync(db, result.NewKey);
+        Assert.Null(epic.LookAgainOn);
+        Assert.Empty(await LookAgainEventsAsync(db, epic.Id));
+    }
+
+    [Fact]
+    public async Task ADayToday_IsAllowed()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+
+        var result = Created(await h.SplitAsync(e.Epic, [e.Blocked], lookAgainOn: "2026-12-31"));
+
+        using var db = h.Fresh();
+        Assert.Equal(new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero), (await h.ByKeyAsync(db, result.NewKey)).LookAgainOn);
+    }
+
+    [Fact]
+    public async Task AWholeSplitWithADay_ParksTheTicketItselfWithIt()
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "Billing", h.Open);
+        var blocked = await h.SeedAsync("story", "tax rules", h.Open, epic);
+
+        Created(await h.SplitAsync(epic, [blocked], question: "which rules?", whole: true, lookAgainOn: "2027-01-03"));
+
+        using var db = h.Fresh();
+        var row = await db.Issues.AsNoTracking().SingleAsync(i => i.Id == epic.Id);
+        Assert.Equal((PriorityLevels.Paused, ThirdOfJanuary), (row.Priority, row.LookAgainOn));
+        Assert.Equal(["null>2027-01-03"], await LookAgainEventsAsync(db, epic.Id));
+    }
+
+    [Fact]
+    public async Task AWholeSplitWithADayAndNoQuestion_IsRefused_AndWritesNothing()
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "Billing", h.Open);
+        var blocked = await h.SeedAsync("story", "tax rules", h.Open, epic);
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(epic, [blocked], whole: true, bare: true, lookAgainOn: "2027-01-03");
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task AKeysDay_IsRefusedWith403_WhateverItsClaim_AndWritesNothing()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Epic, key.Name);
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(e.Epic, [e.Blocked], lookAgainOn: "2027-01-03", controller: Harness.On(h.Db, h.Actors));
+
+        var refused = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(403, refused.StatusCode);
+        Assert.Contains("a person does", (string)refused.Value!);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task AKeysSplitWithNoDay_StillWorks()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(e.Epic, key.Name);
+
+        var result = Created(await h.SplitAsync(e.Epic, [e.Blocked], lookAgainOn: "", controller: Harness.On(h.Db, h.Actors)));
+
+        using var db = h.Fresh();
+        Assert.Null((await h.ByKeyAsync(db, result.NewKey)).LookAgainOn);
+    }
+
+    [Theory]
+    [InlineData("2026-12-30", "before today")]
+    [InlineData("not a day", "not a day to look again")]
+    [InlineData("2027-01-03T09:30:00Z", "has a time of day")]
+    public async Task ADayThatCannotBeUsed_IsRefusedWith400_AndWritesNothing(string day, string words)
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var before = await h.CountsAsync();
+
+        var result = await h.SplitAsync(e.Epic, [e.Blocked], lookAgainOn: day);
+
+        var refused = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Contains(words, (string)refused.Value!);
+        Assert.Equal(before, await h.CountsAsync());
+    }
+
+    [Fact]
+    public async Task ThePlansStamp_IsTheSameWithOrWithoutADay()
+    {
+        var h = await NewAsync();
+        var e = await h.PaymentsAsync();
+        var stamp = (await h.PlanAsync(e.Epic, [e.Blocked])).Stamp;
+
+        // A refused day changes nothing the stamp reads, and the stamp read before the day was chosen still holds.
+        Assert.IsType<BadRequestObjectResult>((await h.SplitAsync(e.Epic, [e.Blocked], stamp: stamp, lookAgainOn: "2026-12-01")).Result);
+        Assert.Equal(stamp, (await h.PlanAsync(e.Epic, [e.Blocked])).Stamp);
+
+        Created(await h.SplitAsync(e.Epic, [e.Blocked], stamp: stamp, lookAgainOn: "2027-01-03"));
+    }
+
     // ---- Harness ----
 
     private static SplitResultDto Created(ActionResult<SplitResultDto> result)
@@ -1078,7 +1227,7 @@ public class IssueSplitWriteControllerTests
         public async Task<ActionResult<SplitResultDto>> SplitAsync(
             Seeded issue, Seeded[]? blocked, long? questionId = null, string? question = null, string? title = null,
             Seeded[]? notWaiting = null, bool whole = false, string? stamp = null, bool bare = false,
-            IssueSplitWriteController? controller = null)
+            IssueSplitWriteController? controller = null, string? lookAgainOn = null)
         {
             if (questionId is null && question is null && !bare) question = "which one?";
             stamp ??= (await PlanAsync(issue, blocked)).Stamp;
@@ -1086,7 +1235,7 @@ public class IssueSplitWriteControllerTests
                 issue.Key,
                 new SplitRequest(
                     blocked?.Select(s => s.Key).ToArray(), null, questionId, question, title, stamp,
-                    notWaiting?.Select(s => s.Key).ToArray(), whole),
+                    notWaiting?.Select(s => s.Key).ToArray(), whole, lookAgainOn),
                 default);
         }
 

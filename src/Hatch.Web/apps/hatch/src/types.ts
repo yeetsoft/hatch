@@ -3044,6 +3044,8 @@ export interface SplitRequest {
   stamp: string;
   notWaiting?: string[];
   whole: boolean;
+  /** A day to look at the parked ticket again, as `yyyy-MM-dd`; left out where none was chosen. */
+  lookAgainOn?: string | null;
 }
 
 /** What a split did. Mirrors SplitResultDto. */

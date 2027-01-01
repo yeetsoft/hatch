@@ -10,6 +10,9 @@ import { agoPhrase } from './claim';
 import { day } from './splitLineage';
 import type { IssueCard, Parked } from '../types';
 
+/** Today's date in UTC as `yyyy-MM-dd` - the server's own "today", and the earliest day it takes. */
+export const todayUtc = (): string => new Date().toISOString().slice(0, 10);
+
 export interface ParkedWords {
   /** The first words on the card, after the pause glyph: `12d`, `with AER-12`, `with its project`. */
   mark: string;
