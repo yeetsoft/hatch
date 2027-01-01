@@ -1968,6 +1968,7 @@ export type IssueEventKind =
   | 'message_delivered'
   | 'asked'
   | 'answered'
+  | 'look_again_changed'
   | 'imported';
 
 /** A ticket's note on its human work. Mirrors HumanNoteDto. */
@@ -2211,6 +2212,8 @@ export interface Parked {
   by: string | null;
   /** The question it waits for, where its pause was made by a split that named one. Both fields are null where the reader may not see the ticket the question is asked on. Mirrors ParkedWaitsForDto. */
   waitsFor?: ParkedWaitsFor | null;
+  /** The day a person means to look at it again, a bare `yyyy-MM-dd`. Set on a ticket's own pause that waits for a question, and read on the tickets that pause covers. */
+  lookAgainOn?: string | null;
 }
 
 /** The question a parked ticket waits for, and the ticket it is asked on. */

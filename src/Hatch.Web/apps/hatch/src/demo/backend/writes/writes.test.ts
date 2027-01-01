@@ -374,6 +374,63 @@ describe('an ambition\'s capabilities', () => {
   });
 });
 
+describe('the day to look again', () => {
+  const path = '/api/issues/CAFE-32/look-again';
+  const parkedOn = async (key: string) => (await read<Issue>(`/api/issues/${key}`)).parked;
+
+  it('holds one parked ticket with a day, five days on', async () => {
+    const cards = (await read<IssueCard[]>('/api/issues')).filter((card) => card.parked?.lookAgainOn != null);
+
+    expect(cards.map((card) => [card.key, card.parked?.lookAgainOn])).toEqual([['CAFE-32', '2031-03-19']]);
+    expect(await parkedOn('CAFE-32')).toMatchObject({ pause: 'own', lookAgainOn: '2031-03-19', waitsFor: { issueKey: 'CAFE-32' } });
+  });
+
+  it('sets a day, answers the whole issue, writes one event, and a reload forgets it', async () => {
+    const issue = await made<Issue>('PUT', path, { on: '2031-04-02' });
+
+    expect(issue.key).toBe('CAFE-32');
+    expect(issue.parked?.lookAgainOn).toBe('2031-04-02');
+    expect(await parkedOn('CAFE-32')).toMatchObject({ lookAgainOn: '2031-04-02' });
+    const events = await read<IssueEvent[]>('/api/issues/CAFE-32/events');
+    expect(events[0]).toMatchObject({ kind: 'look_again_changed', payload: { from: '2031-03-19', to: '2031-04-02' } });
+
+    open();
+    expect((await parkedOn('CAFE-32'))?.lookAgainOn).toBe('2031-03-19');
+  });
+
+  it('writes nothing where the day is the one it holds', async () => {
+    await made('PUT', path, { on: '2031-03-19' });
+
+    const events = await read<IssueEvent[]>('/api/issues/CAFE-32/events');
+    expect(events.some((event) => event.kind === 'look_again_changed')).toBe(false);
+  });
+
+  it('clears with an empty day, and says nothing to clear twice', async () => {
+    const cleared = await made<Issue>('PUT', path, { on: '' });
+    expect(cleared.parked).not.toHaveProperty('lookAgainOn');
+
+    await made('PUT', path, { on: '' });
+    const events = await read<IssueEvent[]>('/api/issues/CAFE-32/events');
+    expect(events.filter((event) => event.kind === 'look_again_changed')).toHaveLength(1);
+    expect(events[0].payload).toEqual({ from: '2031-03-19', to: null });
+  });
+
+  it('refuses in the controller\'s words and order', async () => {
+    expect(await refused('PUT', path, { on: 'next week' }, 400)).toBe('"next week" is not a day to look again - write it as a date, like 2026-09-12');
+    expect(await refused('PUT', path, { on: '2031-04-02T10:00' }, 400)).toBe(
+      '"2031-04-02T10:00" has a time of day - a day to look again is a date, like 2026-09-12',
+    );
+    expect(await refused('PUT', '/api/issues/CAFE-999/look-again', { on: '2031-04-02' }, 404)).toContain('CAFE-999');
+    expect(await refused('PUT', path, { on: '2031-03-13' }, 400)).toBe('2031-03-13 is before today, so it is not a day to look again');
+    expect(await refused('PUT', '/api/issues/CAFE-6/look-again', { on: '2031-04-02' }, 409)).toBe(
+      'CAFE-6 is not parked, so there is no day to look again',
+    );
+    expect(await refused('PUT', '/api/issues/CAFE-24/look-again', { on: '2031-04-02' }, 409)).toBe(
+      'CAFE-24 is not paused by a question of its own - the day to look again is set on the ticket that waits for the question',
+    );
+  });
+});
+
 describe('what stays refused', () => {
   it('answers the polite 403 to every other write, never a 401', async () => {
     const asks: [string, string][] = [

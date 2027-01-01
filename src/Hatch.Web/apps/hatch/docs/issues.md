@@ -427,7 +427,12 @@ a faded card. A paused card is not in its column at all: it waits in
 its `⏸` carries a few words (`12d`, `with AER-12`, `with its project`). The peek
 and the issue page carry a line under the title saying why it is parked, what it
 waits for where a [split](#splitting-an-epic) parked it to wait for a decision,
-and what brings it back. The question is a link to the ticket it is asked on. A card at normal in a low project wears the same `↓`, and its
+and what brings it back. The question is a link to the ticket it is asked on.
+Where that pause waits for a decision, the same line has a date to pick a day to
+look at the ticket again, with **Set** and **Clear**. The line then reads *Look
+again on 3 March.*, the card wears a small `🗓` beside its `⏸`, and a ticket
+parked under an epic says the epic's day with no control. Lifting the pause
+clears the day. A card at normal in a low project wears the same `↓`, and its
 hover
 text says the project is low; one at normal in a paused project wears the `⏸`
 the same way. Red on a card means a bug and nothing else, so emergency is

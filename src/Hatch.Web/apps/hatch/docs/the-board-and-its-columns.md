@@ -332,6 +332,16 @@ whole answer and how long ago it was given - with no answer and no name where
 the ticket the question is on is one you may not see.
 A ticket that is not parked has no such line.
 
+A person can pick a day to look at a parked ticket again. It is set on the
+parked line, in the peek or on the issue page, of a ticket whose own pause
+waits for a decision: a date under the line, **Set** to save it and **Clear** to
+take it off. Nothing is saved until **Set** is pressed. The day can be today or
+later. Where a day is set, the line ends *Look again on 3 March.* and the card
+wears a small `🗓` beside its `⏸`, and the mark's hover sentence ends *Look again
+on 3 March* too. A ticket parked under an epic says the epic's day in the same
+words, with no control of its own: the day is set on the ticket that waits.
+Answering the question keeps the day, and lifting the ticket's pause clears it.
+
 A parked card wears no age chip and no aged tint, and a due date on it is drawn
 as a date and never as late. Its `?` mark for an open question and the runner's
 mark for a claim stay as they are.

@@ -41,7 +41,7 @@ describe('the issue page, parked', () => {
 
   it('draws the line right after the header, beside the subheader and not inside its paragraph', () => {
     const header = source.indexOf('<PageHeader');
-    const line = source.indexOf('<ParkedLine card={issue} />');
+    const line = source.indexOf('<ParkedLine key={issue.key}');
 
     expect(line).toBeGreaterThan(header);
     expect(source.slice(header, line)).toMatch(/\/>\s*\{\/\*[^*]*\*\/\}\s*$/);
@@ -50,7 +50,7 @@ describe('the issue page, parked', () => {
   it('draws the split lines apart from the parked line, so a closed ticket still has them', () => {
     const lines = source.indexOf('<SplitLineageLines lineage={issue.splitLineage} />');
 
-    expect(lines).toBeGreaterThan(source.indexOf('<ParkedLine card={issue} />'));
+    expect(lines).toBeGreaterThan(source.indexOf('<ParkedLine key={issue.key}'));
     expect(source.slice(source.lastIndexOf('\n', lines), lines)).not.toMatch(/issue\.parked\s*&&/);
   });
 });
