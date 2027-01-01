@@ -514,13 +514,24 @@ describe('GET /api/reports/consumption', () => {
     expect(body.rows.map((row) => row.key)).toEqual(['T-3']);
   });
 
-  it('reads a bug type with no category as a bug, and a word it does not know as no filter', async () => {
-    const filed = categorised(sessions, { 'T-1': 'none' });
+  it('reads a bug type set to none as a bug, and a word it does not know as no filter', async () => {
+    const withBug = { ...base, issues: [...base.issues, ...issuesOf([{ key: 'T-4', type: 'bug', title: 'B', statusId: doing, createdAt: before(10 * DAY) }])] };
+    const filed = withSessions(categorised(withBug, { 'T-1': 'none', 'T-4': 'none' }), [
+      ['T-1', sessionOf(1, 5 * DAY, 10)],
+      ['T-2', sessionOf(2, 1 * DAY, 30)],
+      ['T-3', sessionOf(3, 2 * HOUR, 5)],
+      ['T-4', sessionOf(4, 3 * HOUR, 5)],
+    ]);
+
+    const bug = await readFrom<ConsumptionReport>(filed, '/api/reports/consumption?type=all&limit=10&category=bug');
+    expect(bug.body.rows.map((row) => row.key)).toEqual(['T-4']);
+    expect(bug.body.totals.sessions).toBe(1);
+
     const none = await readFrom<ConsumptionReport>(filed, '/api/reports/consumption?type=all&limit=10&category=none');
     expect(none.body.rows.map((row) => row.key).sort()).toEqual(['T-1', 'T-2', 'T-3']);
 
     const unknown = await readFrom<ConsumptionReport>(filed, '/api/reports/consumption?type=all&limit=10&category=chore');
-    expect(unknown.body.totals.sessions).toBe(3);
+    expect(unknown.body.totals.sessions).toBe(4);
   });
 
   it('ranks by tokens and caps at the limit, counting what matched before the cap', async () => {
@@ -604,6 +615,16 @@ describe('GET /api/reports/cumulative-flow by category', () => {
     expect(total(all.body.points)).toBe(3);
     expect(total(bugs.body.points)).toBe(2);
     expect(total(features.body.points)).toBe(1);
+  });
+
+  it('counts a bug type set to none as a bug, and leaves it out of none', async () => {
+    const withBug = { ...base, issues: [...base.issues, ...issuesOf([{ key: 'T-4', type: 'bug', title: 'B', statusId: doing, createdAt: before(10 * DAY) }])] };
+    const filed = categorised(withBug, { 'T-4': 'none' });
+    const bugs = await readFrom<CumulativeFlow>(filed, '/api/reports/cumulative-flow?category=bug');
+    const none = await readFrom<CumulativeFlow>(filed, '/api/reports/cumulative-flow?category=none');
+
+    expect(total(bugs.body.points)).toBe(1);
+    expect(total(none.body.points)).toBe(3);
   });
 
   it('has no points where nothing is in the category', async () => {
