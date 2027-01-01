@@ -281,14 +281,15 @@ internal static partial class SplitPlans
                     .Select(e => (e.IssueId, e.DependsOnId)),
                 cut ? brief : null),
             criteria, alsoSaid,
-            cut && refusal is null ? NewHalf() : null);
+            cut && refusal is null ? NewHalf(HalfColumn()) : null);
 
-        SplitNewHalfDto NewHalf()
+        SplitNewHalfDto NewHalf(EfHatchStatus where) =>
+            new(cutsSplit ? "ticket" : rows[splitId].Type == "epic" ? "epic" : "parent", where.Name);
+
+        // Its own column while the work is still being broken down, else the one that feeds
+        // implementation; then left past whatever only a person, or nobody, may put work in.
+        EfHatchStatus HalfColumn()
         {
-            var kind = cutsSplit ? "ticket" : rows[splitId].Type == "epic" ? "epic" : "parent";
-
-            // Its own column while the work is still being broken down, else the one that feeds
-            // implementation; then left past whatever only a person, or nobody, may put work in.
             var target = Columns.LeftOfImplementation(statuses, askedColumn.Id)
                 ? askedColumn
                 : Columns.SendBack(statuses) ?? askedColumn;
@@ -296,7 +297,7 @@ internal static partial class SplitPlans
             var at = board.FindIndex(s => s.Id == target.Id);
             while (at >= 0 && (board[at].IsProtected || board[at].IsTerminal)) at--;
 
-            return new SplitNewHalfDto(kind, (at >= 0 ? board[at] : askedColumn).Name);
+            return at >= 0 ? board[at] : askedColumn;
         }
 
         return new SplitRead(
@@ -304,7 +305,8 @@ internal static partial class SplitPlans
             plan.Moved, plan.Cut, stuckAt, Visible,
             outside.Where(e => e.DependsOnId != splitId && Moving(e.DependsOnId)).Select(e => (e.IssueId, e.DependsOnId)).ToList(),
             outside.Where(e => e.DependsOnId == splitId).Select(e => e.IssueId).Distinct().ToList(),
-            unmet);
+            unmet,
+            cut && refusal is null ? HalfColumn().Id : null);
     }
 
     /// <summary>The ticket itself if it is an epic, else the nearest epic above, else the topmost ticket above.</summary>
@@ -386,6 +388,7 @@ internal static partial class SplitPlans
 /// <param name="Waiters">Unfinished tickets outside the split one that wait on something that moves, and what, hidden ones included.</param>
 /// <param name="WaitOnEpic">Unfinished tickets outside the split one that wait on the split ticket itself, hidden ones included.</param>
 /// <param name="Unmet">Every dependency that still holds, among the tickets the tree knows.</param>
+/// <param name="HalfColumnId">The id of the column a cut's new half is put in, the one <see cref="SplitPlanDto.NewHalf"/> names; null without a cut.</param>
 internal sealed record SplitRead(
     bool NotFound,
     string? BadRequest,
@@ -400,7 +403,8 @@ internal sealed record SplitRead(
     Func<long, bool> Visible,
     IReadOnlyList<(long IssueId, long DependsOnId)> Waiters,
     IReadOnlyList<long> WaitOnEpic,
-    IReadOnlyList<SplitRule.Edge> Unmet)
+    IReadOnlyList<SplitRule.Edge> Unmet,
+    int? HalfColumnId = null)
 {
     /// <summary>No ticket by that key, or none the reader may ask about.</summary>
     public static SplitRead Missing { get; } = Nothing(true, null, null, 0, []);

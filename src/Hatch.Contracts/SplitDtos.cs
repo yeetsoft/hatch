@@ -81,6 +81,7 @@ public sealed record SplitStuckDto(string Key, string Title, string Why);
 /// <param name="Stamp">The plan's <see cref="SplitPlanDto.Stamp"/> the person saw; a write whose plan now differs is refused.</param>
 /// <param name="NotWaiting">Tickets elsewhere that should not wait on the new ticket, though they waited on what moved.</param>
 /// <param name="Whole">The plan said nothing would stay, so the split ticket itself carries on as the new one and nothing is made.</param>
+/// <param name="Cut">Cut the ticket asked about, which has nothing under it, in two, in place of treating it as blocked; null for an ordinary split.</param>
 public sealed record SplitRequest(
     string[]? Blocked,
     string[]? Stays,
@@ -89,7 +90,30 @@ public sealed record SplitRequest(
     string? Title,
     string Stamp,
     string[]? NotWaiting,
-    bool Whole);
+    bool Whole,
+    SplitCutRequest? Cut = null);
+
+/// <summary>
+/// How one ticket with nothing under it is cut in two. Every part is nullable so that a missing one is a refusal
+/// with a sentence and not a failed bind.
+/// </summary>
+/// <param name="Stays">What the original keeps.</param>
+/// <param name="Moves">What the new half takes, with the title it is given.</param>
+/// <param name="StandsAlone">One sentence of at most 300 characters saying why what stays is worth landing on its own.</param>
+/// <param name="LeftOnBranch">Code already written that stays on the original's branch, or null.</param>
+/// <param name="NeedsOnlyWhatStays">Tickets waiting on the cut one that need only the half that stays.</param>
+public sealed record SplitCutRequest(
+    SplitHalfRequest? Stays,
+    SplitHalfRequest? Moves,
+    string? StandsAlone,
+    string? LeftOnBranch,
+    string[]? NeedsOnlyWhatStays);
+
+/// <summary>One side of a cut.</summary>
+/// <param name="Title">The side's title; null on the side that stays keeps it as it is. The side that moves must have one.</param>
+/// <param name="Specification">The Specification the side is given, in full.</param>
+/// <param name="Criteria">The numbers of the acceptance criteria placed on this side, as the plan numbered them.</param>
+public sealed record SplitHalfRequest(string? Title, string? Specification, int[]? Criteria);
 
 /// <summary>
 /// What a split did.
@@ -101,6 +125,7 @@ public sealed record SplitRequest(
 /// <param name="Second">The tickets cut in two, each with the second half's key.</param>
 /// <param name="QuestionId">The question the new ticket waits for, or null.</param>
 /// <param name="Whole">Nothing was made: the split ticket itself is the parked one.</param>
+/// <param name="Half">The key of the new half of a cut ticket; null for a split that was not a cut. <paramref name="Moved"/> stays the tickets that moved whole.</param>
 public sealed record SplitResultDto(
     string Key,
     string NewKey,
@@ -108,7 +133,8 @@ public sealed record SplitResultDto(
     IReadOnlyList<string> Moved,
     IReadOnlyList<SplitSecondDto> Second,
     long? QuestionId,
-    bool Whole);
+    bool Whole,
+    string? Half = null);
 
 /// <summary>A story cut in two: the one that stays, and the second half made for what moved.</summary>
 public sealed record SplitSecondDto(string Key, string NewKey);

@@ -959,7 +959,7 @@ public class IssueSplitWriteControllerTests
 
     // ---- Harness ----
 
-    private static SplitResultDto Created(ActionResult<SplitResultDto> result)
+    internal static SplitResultDto Created(ActionResult<SplitResultDto> result)
     {
         if (result.Result is ObjectResult { StatusCode: not 201 } refused) Assert.Fail($"{refused.StatusCode}: {refused.Value}");
         var created = Assert.IsType<CreatedResult>(result.Result);
@@ -969,11 +969,11 @@ public class IssueSplitWriteControllerTests
     private static SplitRequest Request(string[]? blocked, string? question, string stamp) =>
         new(blocked, null, null, question, null, stamp, null, false);
 
-    private sealed record Seeded(long Id, string Key);
+    internal sealed record Seeded(long Id, string Key);
 
-    private sealed record Payments(Seeded Epic, Seeded[] Done, Seeded Blocked, Seeded Waiting);
+    internal sealed record Payments(Seeded Epic, Seeded[] Done, Seeded Blocked, Seeded Waiting);
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public required DbContextOptions<HatchContext> Options { get; init; }
         public required HatchContext Db { get; init; }
@@ -1123,7 +1123,7 @@ public class IssueSplitWriteControllerTests
             return result;
         }
 
-        private IssueSplitController Reader() =>
+        internal IssueSplitController Reader() =>
             new(Db, Actors, TestClaims.With(), new Dispatch(Db, Actors, TestClaims.With(), new FakeTimeProvider(Now)), new FakeTimeProvider(Now));
 
         public static IssueSplitWriteController On(HatchContext db, StubActorDirectory actors)
@@ -1135,7 +1135,7 @@ public class IssueSplitWriteControllerTests
         }
     }
 
-    private static async Task<Harness> NewAsync()
+    internal static async Task<Harness> NewAsync()
     {
         var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         var db = new HatchContext(options);

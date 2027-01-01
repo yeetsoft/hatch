@@ -312,6 +312,127 @@ public class IssueSplitWriteDatabaseTests
         await AssertParkedAsync();
     }
 
+    // ---- A cut ----
+
+    private const string FiveCriteria = "Quotes show live terms.\n\n## Acceptance criteria\n\n- first\n- second\n- third\n- fourth\n- fifth\n";
+
+    private static SplitCutRequest CutOf(int[] stays, int[] moves) => new(
+        new SplitHalfRequest(null, "Body.\n\n## Acceptance criteria\n\n" + string.Join("\n", stays.Select(n => $"- criterion {n}")) + "\n", stays),
+        new SplitHalfRequest("Quotes, live terms", "Body.\n\n## Acceptance criteria\n\n" + string.Join("\n", moves.Select(n => $"- criterion {n}")) + "\n", moves),
+        "the page works with sample quotes", null, null);
+
+    /// <summary>
+    /// HA-4156's own case: five criteria cut three and two by a key holding its claim. Placing four is refused and
+    /// names the fifth; the claim stands; the original records a pull request and goes to review; and no runner is
+    /// offered the new half.
+    /// </summary>
+    [SkippableFact]
+    public async Task AKeysCut_IsRefusedForAMissingCriterion_ThenMade_AndTheOriginalGoesToReview_WhileTheHalfIsNeverOffered()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
+        var w = await World.SeedForCutAsync();
+        await w.ClaimAsync(w.Blocked, "a-session");
+        var before = await w.CountsAsync();
+
+        async Task<ActionResult<SplitResultDto>> CutAsync(SplitCutRequest cut)
+        {
+            await using var db = w.Context();
+            var actors = new StubActorDirectory();
+            var claims = TestClaims.With();
+            var time = new FakeTimeProvider(Now);
+            var stamp = (await new IssueSplitController(db, actors, claims, new Dispatch(db, actors, claims, time), time)
+                .GetSplit(w.Blocked.Key, null, null, default, true, null)).Value!.Stamp;
+            return await w.ControllerForKey(db, "a-session").PostSplit(
+                w.Blocked.Key, new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, cut), default);
+        }
+
+        var refused = await CutAsync(CutOf([1, 2, 3], [4]));
+
+        Assert.Equal("criterion 5 is on neither side: \"fifth\"", Assert.IsType<ConflictObjectResult>(refused.Result).Value);
+        Assert.Equal(before, await w.CountsAsync());
+        await using (var read = w.Context())
+            Assert.Equal("a-session", (await read.Issues.AsNoTracking().SingleAsync(i => i.Id == w.Blocked.Id)).ClaimedBy);
+
+        var made = Assert.IsType<SplitResultDto>(Assert.IsType<CreatedResult>((await CutAsync(CutOf([1, 2, 3], [4, 5]))).Result).Value);
+
+        await using var db2 = w.Context();
+        var original = await db2.Issues.AsNoTracking().SingleAsync(i => i.Id == w.Blocked.Id);
+        Assert.Equal("a-session", original.ClaimedBy);
+        Assert.NotNull(original.ClaimToken);
+        var half = await db2.Issues.AsNoTracking().SingleAsync(i => i.Title == "Quotes, live terms");
+        Assert.Equal(made.Half, IssueKey.Format("AER", half.Number));
+
+        // The session goes on: it opens its pull request and moves the original to review, untouched by the cut.
+        await using (var db = w.Context())
+        {
+            var row = await db.Issues.SingleAsync(i => i.Id == w.Blocked.Id);
+            row.PullRequestUrl = "https://example.test/pull/1";
+            row.StatusId = (await db.Statuses.SingleAsync(s => s.Name == "review")).Id;
+            await db.SaveChangesAsync();
+        }
+
+        var parked = await db2.Issues.AsNoTracking().Where(i => i.Id == half.Id || i.Id == half.ParentId).Select(i => i.Id).ToListAsync();
+        Assert.Equal(2, parked.Count);
+        foreach (var id in parked)
+        {
+            var row = await w.ScanRowAsync(id);
+            Assert.True(row is { Blocked: not null }, $"the new half is offered ({id})");
+        }
+
+        Assert.Equal("https://example.test/pull/1", (await db2.Issues.AsNoTracking().SingleAsync(i => i.Id == w.Blocked.Id)).PullRequestUrl);
+    }
+
+    [SkippableFact]
+    public async Task AFailingSecondSave_OfACut_LeavesNoRow_AndTheOriginalKeepsItsText()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
+        var w = await World.SeedForCutAsync();
+        await using var plan = w.Context();
+        var actors = new StubActorDirectory();
+        var claims = TestClaims.With();
+        var time = new FakeTimeProvider(Now);
+        var stamp = (await new IssueSplitController(plan, actors, claims, new Dispatch(plan, actors, claims, time), time)
+            .GetSplit(w.Blocked.Key, null, null, default, true, null)).Value!.Stamp;
+        var before = await w.CountsAsync();
+
+        var fail = new FailOnSave(2);
+        await using var db = w.Context(fail);
+        var result = await w.Controller(db).PostSplit(
+            w.Blocked.Key, new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, CutOf([1, 2, 3], [4, 5])), default);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(2, fail.Saves);
+        Assert.Equal(before, await w.CountsAsync());
+        await using var read = w.Context();
+        Assert.Equal(FiveCriteria, (await read.Issues.AsNoTracking().SingleAsync(i => i.Id == w.Blocked.Id)).Specification);
+        Assert.Empty(await read.IssueEvents.AsNoTracking().Where(e => e.IssueId == w.Blocked.Id && e.Kind == EfHatchIssueEvent.Respecified).ToListAsync());
+    }
+
+    [SkippableFact]
+    public async Task TwoCutsAtOnce_WriteOne_AndRefuseTheOtherAsStale()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
+        var w = await World.SeedForCutAsync();
+        await using var plan = w.Context();
+        var actors = new StubActorDirectory();
+        var claims = TestClaims.With();
+        var time = new FakeTimeProvider(Now);
+        var stamp = (await new IssueSplitController(plan, actors, claims, new Dispatch(plan, actors, claims, time), time)
+            .GetSplit(w.Blocked.Key, null, null, default, true, null)).Value!.Stamp;
+        var request = new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, CutOf([1, 2, 3], [4, 5]));
+
+        await using var one = w.Context();
+        await using var two = w.Context();
+        var results = await Task.WhenAll(
+            w.Controller(one).PostSplit(w.Blocked.Key, request, default),
+            w.Controller(two).PostSplit(w.Blocked.Key, request, default));
+
+        Assert.Equal(1, results.Count(r => r.Result is CreatedResult));
+        Assert.Equal(1, results.Count(r => r.Result is ConflictObjectResult));
+        await using var read = w.Context();
+        Assert.Equal(1, await read.Issues.AsNoTracking().CountAsync(i => i.Title == "Quotes, live terms"));
+    }
+
     // ---- Harness ----
 
     private sealed record Seeded(long Id, string Key);
@@ -463,6 +584,55 @@ public class IssueSplitWriteDatabaseTests
                 Epic = new Seeded(epic.Id, $"AER-{epic.Number}"),
                 Blocked = new Seeded(blocked.Id, $"AER-{blocked.Number}"),
                 Waiting = new Seeded(waiting.Id, $"AER-{waiting.Number}"),
+            };
+        }
+
+        /// <summary>
+        /// An epic in progress with one story in progress under it, whose Specification holds five criteria, on a
+        /// board with a review column. <see cref="Blocked"/> is the story.
+        /// </summary>
+        public static async Task<World> SeedForCutAsync()
+        {
+            var connection = await HatchDatabase.PrepareAsync();
+            await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connection).Options);
+
+            var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
+            var todo = new EfHatchStatus { Name = "todo", SortOrder = 10 };
+            var doing = new EfHatchStatus { Name = "in progress", SortOrder = 20 };
+            var review = new EfHatchStatus { Name = "review", SortOrder = 25 };
+            var done = new EfHatchStatus { Name = "done", SortOrder = 30, IsTerminal = true };
+            db.AddRange(project, todo, doing, review, done);
+            await db.SaveChangesAsync();
+            foreach (var (from, to) in new[] { (todo, doing), (doing, review) })
+            {
+                db.Playbooks.Add(new EfHatchPlaybook
+                {
+                    FromStatusId = from.Id, ToStatusId = to.Id, Types = "", Shape = "any", Prompt = "do the thing",
+                    Model = "sonnet", Effort = "high", CreatedAt = Now, UpdatedAt = Now,
+                });
+            }
+
+            var number = 0;
+            EfHatchIssue Issue(string type, string title, EfHatchStatus status, EfHatchIssue? parent) => new()
+            {
+                ProjectId = project.Id, Number = ++number, Type = type, Title = title, StatusId = status.Id,
+                Parent = parent, Rank = number * RankService.Gap, CreatedBy = "a person", CreatedAt = Now, UpdatedAt = Now,
+            };
+
+            var epic = Issue("epic", "Payments", doing, null);
+            var story = Issue("story", "Quotes", doing, epic);
+            story.Specification = FiveCriteria;
+            story.StartedAt = Now.AddHours(-1);
+            db.Issues.AddRange(epic, story);
+            project.NextIssueNumber = number + 1;
+            await db.SaveChangesAsync();
+
+            return new World
+            {
+                Connection = connection,
+                Epic = new Seeded(epic.Id, $"AER-{epic.Number}"),
+                Blocked = new Seeded(story.Id, $"AER-{story.Number}"),
+                Waiting = new Seeded(story.Id, $"AER-{story.Number}"),
             };
         }
 
