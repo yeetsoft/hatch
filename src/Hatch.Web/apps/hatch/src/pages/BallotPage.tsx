@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@hatch/ui';
-import { getBallot, getStatuses } from '../api/client';
+import { getBallot, getIssue, getStatuses, searchIssues } from '../api/client';
 import { BallotCards } from '../components/BallotCards';
 import { BallotPeek } from '../components/BallotPeek';
 import type { BallotPeekTarget } from '../components/BallotPeek';
 import { BallotTree } from '../components/BallotTree';
+import { RemandDialog } from '../components/RemandDialog';
 import { ScopeGate } from '../components/ScopeGate';
 import { SplitDialog } from '../components/SplitDialog';
+import { message } from '../lib/errors';
+import { cardFromIssue } from '../lib/peekCard';
+import { remandOffer, showCloud } from '../lib/remand';
 import { scopedPath } from '../lib/scope';
 import { deferredNames, notNowAsk, splitConfirmation } from '../lib/split';
 import { useAttentionContext } from '../lib/useAttentionContext';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
 import { useLoaded } from '../lib/useLoaded';
+import { useRemand } from '../lib/useRemand';
 import { useScope } from '../lib/useScope';
 import { useSplit } from '../lib/useSplit';
+import { subtreeBoard } from '../lib/subtree';
 import type { Ballot, Question, Status } from '../types';
 
 interface BallotView {
@@ -116,6 +122,22 @@ function BallotContent() {
   const columns = useLoaded<Status[]>(getStatuses);
   const notNow = (q: Question) => splitting.ask(notNowAsk(q.issueKey, q));
 
+  /* **Give up** on a parked card: the dialog the board's dream cloud raises, over
+     the ticket and what is under it, read now rather than held. */
+  const remanding = useRemand(reloadBoth);
+  const statuses = columns.data ?? [];
+  const giveUp = showCloud(statuses)
+    ? async (key: string) => {
+        setPeekError(null);
+        try {
+          const [issue, subtree] = await Promise.all([getIssue(key), searchIssues({ ancestorKey: key })]);
+          remanding.ask(remandOffer(subtreeBoard(cardFromIssue(issue, 0), subtree, statuses), key));
+        } catch (err) {
+          setPeekError(message(err));
+        }
+      }
+    : undefined;
+
   /* Only a ballot fetched for the scope now in force is drawn, so an unscoped
      read that lands before the project list never flashes another project's
      questions. */
@@ -147,6 +169,10 @@ function BallotContent() {
         <BallotTree
           roots={data.ballot.roots}
           splits={new Map(data.ballot.questions.flatMap((q) => (q.split ? [[q.question.id, q.split] as const] : [])))}
+          lookAgains={
+            new Map(data.ballot.questions.flatMap((q) => (q.lookAgain ? [[q.question.id, q.lookAgain] as const] : [])))
+          }
+          onGiveUp={giveUp}
           projects={scope.allProjects}
           onAnswered={answered}
           onPreview={(node) => setPeeking({ key: node.key, openQuestions: node.questions.length })}
@@ -160,6 +186,7 @@ function BallotContent() {
           onClose={close}
           onList={() => setView(true)}
           onNotNow={notNow}
+          onGiveUp={giveUp}
         />
       )}
 
@@ -172,6 +199,15 @@ function BallotContent() {
       />
 
       <SplitDialog split={splitting} deferred={deferredNames(columns.data ?? [])} />
+
+      <RemandDialog
+        offer={remanding.offer}
+        busy={remanding.busy}
+        error={remanding.error}
+        onChoose={remanding.choose}
+        onConfirm={remanding.confirm}
+        onClose={remanding.close}
+      />
     </div>
   );
 }

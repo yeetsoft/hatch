@@ -17,7 +17,7 @@ export interface DemoState extends DemoSample {
 
 /** A fresh copy of the sample, dated from `now`. Each call starts afresh. */
 export function createDemoState(now: Date): DemoState {
-  // One parked ticket with a day, five days on, so the mark and the sentence show.
-  const lookAgain = { 'CAFE-32': new Date(now.getTime() + 5 * 86_400_000).toISOString().slice(0, 10) };
+  // One parked ticket whose day has come, so the Ballot holds its card and the mark and the sentence show.
+  const lookAgain = { 'CAFE-32': new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10) };
   return { ...resolveSample(sample, now), now, readinessViews: { views: [], opens: null }, lookAgain };
 }

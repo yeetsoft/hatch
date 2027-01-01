@@ -292,6 +292,75 @@ describe('Not now on the card', () => {
   });
 });
 
+describe('BallotCards, a day to look again that has come', () => {
+  const lookAgain = { key: 'PRJ-9', on: '2026-03-03', parkedSince: '2026-01-22T09:00:00Z', under: 3 };
+  const due = (over: Partial<BallotQuestion> = {}): BallotQuestion => ({
+    ...ask({ id: 7, level: 'build', options, undo: 'easy', settle: null }, 2),
+    lookAgain,
+    ...over,
+  });
+  const drawn = (item: BallotQuestion, onGiveUp?: (key: string) => void): string =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <BallotCards
+          questions={[item]}
+          roots={roots}
+          onAnswered={noop}
+          onClose={noop}
+          onList={noop}
+          onNotNow={noop}
+          onGiveUp={onGiveUp}
+        />
+      </MemoryRouter>,
+    );
+
+  it('says when and how long, names the parked ticket and what is under it, and offers the three presses', () => {
+    vi.useFakeTimers({ now: new Date('2026-03-03T12:00:00Z') });
+    const html = drawn(due(), noop);
+    vi.useRealTimers();
+
+    expect(html).toContain('You asked to see this again on 3 March. Parked 40 days.');
+    expect(html).toContain('href="/issues/PRJ-9"');
+    expect(html).toContain('href="/issues/PRJ-9#progress"');
+    expect(html).toContain('3 tickets');
+    expect(html).toContain('min="2026-03-04"');
+    expect(html).toContain('>Later<');
+    expect(html).toContain('>Give up<');
+    expect(html).toContain('None of these lifts the pause.');
+    expect(html).toContain('Change it');
+    expect(html).toContain('Say something else');
+    expect(html).toContain('>Skip<');
+  });
+
+  it('draws no pills, level control, clock stop or Not now', () => {
+    const html = drawn(due({ question: question({ id: 7, options, settle: { at: '2030-01-01T00:00:00Z' } as Question['settle'] }) }), noop);
+
+    expect(html).not.toContain('hatch-ballot-card-pill');
+    expect(html).not.toContain('Stop the clock');
+    expect(html).not.toContain('Not now');
+    expect(html).not.toContain('hatch-question-level');
+  });
+
+  it('says no ticket, with no link, where nothing is under it, and offers no Give up where nothing can shelve it', () => {
+    const html = drawn(due({ lookAgain: { ...lookAgain, under: 0 } }));
+
+    expect(html).toContain('no ticket');
+    expect(html).not.toContain('#progress');
+    expect(html).not.toContain('Give up');
+  });
+
+  it('is one card with both marks and one pause sentence where a session also split it', () => {
+    const html = drawn(due({ split: { key: 'PRJ-9', fromKey: 'PRJ-1', by: 'a-session', setAside: 3 } }), noop);
+
+    expect(html).toContain('a-session split ');
+    expect(html).toContain('>Leave it parked<');
+    expect(html).toContain('>Later<');
+    expect(html).toContain('>Give up<');
+    expect(html).not.toContain('neither does Leave it parked');
+    expect(html.split('lifts the pause').length - 1).toBe(1);
+  });
+});
+
 describe('BallotCards, a split a session made', () => {
   const split = { key: 'PRJ-9', fromKey: 'PRJ-1', by: 'a-session', setAside: 3 };
   const marked = (over: Partial<BallotQuestion> = {}): BallotQuestion => ({

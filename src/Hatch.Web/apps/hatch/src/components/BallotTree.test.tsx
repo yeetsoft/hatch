@@ -331,3 +331,30 @@ describe('BallotTree, a split a session made', () => {
     expect(html.split('aria-label="Not now: set this work aside"').length - 1).toBe(1);
   });
 });
+
+describe('BallotTree, a day to look again that has come', () => {
+  const lookAgain = { key: 'PRJ-1', on: '2026-03-03', parkedSince: '2026-01-22T09:00:00Z', under: 1 };
+
+  it('draws the note with Later and Give up under the question, and no Not now', () => {
+    stubWindow(false);
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <BallotTree
+          roots={[node({ questions: [question(), question({ id: 2, body: 'Another?' })] })]}
+          lookAgains={new Map([[1, lookAgain]])}
+          projects={[]}
+          onAnswered={noop}
+          onPreview={noop}
+          onNotNow={noop}
+          onGiveUp={noop}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('You asked to see this again on 3 March.');
+    expect(html.split('>Later<').length - 1).toBe(1);
+    expect(html.split('>Give up<').length - 1).toBe(1);
+    expect(html).toContain('1 ticket');
+    expect(html.split('aria-label="Not now: set this work aside"').length - 1).toBe(1);
+  });
+});

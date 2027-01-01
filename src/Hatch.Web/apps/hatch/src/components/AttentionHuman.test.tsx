@@ -1055,11 +1055,11 @@ describe('AttentionHuman findings', () => {
   });
 });
 
-describe('AttentionHuman, splits nobody has seen', () => {
+describe('AttentionHuman, parked questions on the Ballot', () => {
   it('counts them on the Ballot row, with no question listed beside it', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <AttentionHuman attention={attention({ splitsUnseen: 2 })} now={new Date()} reload={noop} />
+        <AttentionHuman attention={attention({ parkedOnBallot: 2 })} now={new Date()} reload={noop} />
       </MemoryRouter>,
     );
 
@@ -1069,7 +1069,7 @@ describe('AttentionHuman, splits nobody has seen', () => {
   });
 
   it('adds them to the questions, in the row and in the group’s row count', () => {
-    const withBoth = attention({ questions: [question()], splitsUnseen: 2 });
+    const withBoth = attention({ questions: [question()], parkedOnBallot: 2 });
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <AttentionHuman attention={withBoth} now={new Date()} reload={noop} />

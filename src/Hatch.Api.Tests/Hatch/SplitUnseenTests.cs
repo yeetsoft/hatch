@@ -322,7 +322,7 @@ public class SplitUnseenTests
         await h.Db.SaveChangesAsync();
 
         var attention = (await h.Attention.GetAttention(default)).Value!;
-        Assert.Equal(1, attention.SplitsUnseen);
+        Assert.Equal(1, attention.ParkedOnBallot);
         Assert.Empty(attention.Questions);
 
         // The unparked original is stuck here for want of a playbook; nothing lists the parked one.
@@ -344,7 +344,7 @@ public class SplitUnseenTests
 
         var attention = (await h.Attention.GetAttention(default)).Value!;
 
-        Assert.Equal(0, attention.SplitsUnseen);
+        Assert.Equal(0, attention.ParkedOnBallot);
         Assert.Single(attention.Questions);
         Assert.Null(Assert.Single((await BallotAsync(h)).Questions).Split);
     }

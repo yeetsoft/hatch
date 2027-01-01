@@ -56,6 +56,17 @@ export function parkedOf(state: DemoState, issue: Issue): Parked | null {
 }
 
 /**
+ * `issue`'s pause where its own day to look again has come and the question it waits for has no answer, else
+ * null: the one the Ballot shows though the ticket is parked. A date comes at its midnight in UTC.
+ */
+export function dueParkOf(state: DemoState, issue: Issue): Parked | null {
+  const parked = parkedOf(state, issue);
+  if (parked?.pause !== 'own' || !parked.waitsFor || parked.waitsFor.answered) return null;
+  if (!parked.lookAgainOn || Date.parse(parked.lookAgainOn) > state.now.getTime()) return null;
+  return parked;
+}
+
+/**
  * Each split of `issue`, oldest first, read off its `split_off` events as the server reads them: `original` and
  * `cut` name the rest in `to`, `new` and `second` name what it was split from in `from`. A whole park names the
  * same ticket twice and has no other half, and `moved` has none either.

@@ -12,49 +12,18 @@ namespace Hatch.Api.Modules.Hatch;
 /// parked or changes the pause.
 /// </summary>
 /// <remarks>
-/// The one place the rule is: <see cref="Ballot"/> lists these, <see cref="AttentionRead"/> counts them, and a
-/// person's answer ends them. Neither <see cref="Questions.WaitingAsync"/> nor anything that reads it knows of
+/// <see cref="ParkedOnBallot"/> finds them, with the parked tickets whose day has come; this says what a card
+/// says of a split and takes the mark off. Neither <see cref="Questions.WaitingAsync"/> nor anything that reads it knows of
 /// them, so a split nobody has seen holds no limit and lights nothing but the Ballot's own row.
 /// </remarks>
 public static class SplitUnseen
 {
-    /// <param name="IssueId">The marked ticket: the one the split made.</param>
-    /// <param name="QuestionIssueId">The ticket the question is on: the marked one, or one that moved under it.</param>
-    public sealed record Listed(long IssueId, long QuestionId, long QuestionIssueId, DateTimeOffset MarkedAt);
-
-    /// <summary>
-    /// Every marked ticket the reader can see whose question still wants a person: not set aside, answered by no
-    /// one but a key, and neither ticket done or shelved. A question a key answered stays listed. Whether the
-    /// ticket is parked is the caller's to judge, with <see cref="Parked"/>.
-    /// </summary>
-    public static async Task<List<Listed>> ReadAsync(HatchContext db, CancellationToken ct) =>
-        await (
-            from issue in db.Issues.AsNoTracking()
-            where issue.SplitUnseenAt != null && !issue.Status!.IsTerminal && !issue.Status!.IsDeferred
-            join question in db.Comments.AsNoTracking() on issue.WaitsForQuestionId equals (long?)question.Id
-            where question.Kind == EfHatchComment.Question && question.AskedAgainId == null
-                && !question.Issue!.Status!.IsTerminal && !question.Issue!.Status!.IsDeferred
-                // A null kind is a person, as a row answered before the column existed is.
-                && !db.Comments.Any(a => a.AnswersId == question.Id && a.AuthorKind != ActorKind.Key)
-            select new Listed(issue.Id, question.Id, question.IssueId, issue.SplitUnseenAt!.Value))
-            .ToListAsync(ct);
-
-    /// <summary>
-    /// The listed questions whose ticket is parked, by question: the ones only the mark keeps on the Ballot. One
-    /// whose ticket is not parked waits on a person in the ordinary way, and is not here to be counted twice.
-    /// </summary>
-    public static Dictionary<long, Listed> Parked(IEnumerable<Listed> listed, Func<long, bool> isParked) =>
-        listed
-            .Where(l => isParked(l.QuestionIssueId))
-            .GroupBy(l => l.QuestionId)
-            .ToDictionary(g => g.Key, g => g.OrderBy(l => l.MarkedAt).ThenBy(l => l.IssueId).First());
-
     /// <summary>
     /// What each card says of its split, by question id. The ticket it was split from is named only where the
     /// reader can see it, and the key the history holds is never sent for it.
     /// </summary>
     public static async Task<Dictionary<long, BallotSplitDto>> DescribeAsync(
-        HatchContext db, IReadOnlyCollection<Listed> splits, CancellationToken ct)
+        HatchContext db, IReadOnlyCollection<ParkedOnBallot.Listed> splits, CancellationToken ct)
     {
         if (splits.Count == 0) return [];
 

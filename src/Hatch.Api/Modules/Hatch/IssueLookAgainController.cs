@@ -47,14 +47,24 @@ public class IssueLookAgainController(
 
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
-        var issue = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
-        if (issue is null) return NotFound();
+        var id = await db.Issues.AsNoTracking().WithKey(projectKey, number)
+            .Select(i => (long?)i.Id).FirstOrDefaultAsync(ct);
+        if (id is null) return NotFound();
+
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+
+        // Two presses queue on the row, and the second reads the day already set.
+        if (db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM hatch.\"Issues\" WHERE \"Id\" = {id} FOR UPDATE", ct);
+
+        var issue = await db.Issues.Include(i => i.Project).FirstAsync(i => i.Id == id, ct);
         var label = IssueKey.Format(projectKey, number);
         var now = time.GetUtcNow();
 
         if (clearing)
         {
             if (issue.LookAgainOn is not null) await WriteAsync(issue, null, now, ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
             return await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct);
         }
 
@@ -77,6 +87,7 @@ public class IssueLookAgainController(
             await WriteAsync(issue, day.At, now, ct);
         }
 
+        if (transaction is not null) await transaction.CommitAsync(ct);
         return await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct);
     }
 

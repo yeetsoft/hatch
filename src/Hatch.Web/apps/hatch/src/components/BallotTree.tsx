@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Button, ProjectMark } from '@hatch/ui';
+import { LookAgainDue } from './LookAgainDue';
 import { LookBackPresses } from './LookBackPresses';
 import { Asked } from './OpenQuestions';
 import { SplitUnseen } from './SplitUnseen';
@@ -13,7 +14,7 @@ import { fromQuestion } from '../lib/questions';
 import { scopedPath } from '../lib/scope';
 import { useScope } from '../lib/useScope';
 import { useStandalone } from '../lib/viewport';
-import type { BallotNode, BallotSplit, Project, Question } from '../types';
+import type { BallotLookAgain, BallotNode, BallotSplit, Project, Question } from '../types';
 
 /**
  * The ballot's drawing, apart from the page that fetches it, so it can be read
@@ -28,14 +29,18 @@ import type { BallotNode, BallotSplit, Project, Question } from '../types';
 export function BallotTree({
   roots,
   splits,
+  lookAgains,
   projects,
   onAnswered,
   onPreview,
   onNotNow,
+  onGiveUp,
 }: {
   roots: BallotNode[];
   /** The splits nobody has seen, by question id: each such question says who parked what. */
   splits?: ReadonlyMap<number, BallotSplit>;
+  /** The parked tickets whose day has come, by question id: each such question draws Later and Give up. */
+  lookAgains?: ReadonlyMap<number, BallotLookAgain>;
   /** Every project, for each node's mark; a key naming none is drawn as letters. */
   projects: Project[];
   /** An answer landed: the page re-reads, and the question leaves. */
@@ -44,6 +49,8 @@ export function BallotTree({
   onPreview: (node: BallotNode) => void;
   /** **Not now** was pressed beside a question. */
   onNotNow?: (question: Question) => void;
+  /** **Give up** was pressed, for the ticket with the day. */
+  onGiveUp?: (key: string) => void;
 }) {
   if (roots.length === 0) return <p className="hatch-attention-empty">{questionEmptyWords()}</p>;
 
@@ -54,10 +61,12 @@ export function BallotTree({
           key={root.key}
           node={root}
           splits={splits}
+          lookAgains={lookAgains}
           projects={projects}
           onAnswered={onAnswered}
           onPreview={onPreview}
           onNotNow={onNotNow}
+          onGiveUp={onGiveUp}
           top
         />
       ))}
@@ -68,18 +77,22 @@ export function BallotTree({
 function BallotBranch({
   node,
   splits,
+  lookAgains,
   projects,
   onAnswered,
   onPreview,
   onNotNow,
+  onGiveUp,
   top = false,
 }: {
   node: BallotNode;
   splits?: ReadonlyMap<number, BallotSplit>;
+  lookAgains?: ReadonlyMap<number, BallotLookAgain>;
   projects: Project[];
   onAnswered: () => void;
   onPreview: (node: BallotNode) => void;
   onNotNow?: (question: Question) => void;
+  onGiveUp?: (key: string) => void;
   top?: boolean;
 }) {
   const project = projects.find((p) => p.key === node.projectKey) ?? null;
@@ -126,6 +139,8 @@ function BallotBranch({
         <ul className="hatch-question-list">
           {node.questions.map((q) => {
             const split = splits?.get(q.id);
+            const lookAgain = lookAgains?.get(q.id);
+            const parked = Boolean(split || lookAgain);
             return (
               <Asked
                 key={q.id}
@@ -135,13 +150,18 @@ function BallotBranch({
                 onAnswered={onAnswered}
                 onLeveled={onAnswered}
                 after={
-                  split ? (
-                    <SplitUnseen split={split} onDone={onAnswered} />
+                  parked ? (
+                    <>
+                      {split && <SplitUnseen split={split} onDone={onAnswered} noPauseNote={Boolean(lookAgain)} />}
+                      {lookAgain && (
+                        <LookAgainDue lookAgain={lookAgain} splitKey={split?.key} onGiveUp={onGiveUp} onDone={onAnswered} />
+                      )}
+                    </>
                   ) : (
                     q.lookBack && <LookBackAfter question={q} onAnswered={onAnswered} />
                   )
                 }
-                onNotNow={onNotNow && !q.lookBack && !split ? () => onNotNow(q) : undefined}
+                onNotNow={onNotNow && !q.lookBack && !parked ? () => onNotNow(q) : undefined}
               />
             );
           })}
@@ -155,10 +175,12 @@ function BallotBranch({
               key={child.key}
               node={child}
               splits={splits}
+              lookAgains={lookAgains}
               projects={projects}
               onAnswered={onAnswered}
               onPreview={onPreview}
               onNotNow={onNotNow}
+              onGiveUp={onGiveUp}
             />
           ))}
         </div>

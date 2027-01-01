@@ -1872,6 +1872,18 @@ export interface BallotSplit {
   setAside: number;
 }
 
+/** A parked ticket whose day to look again has come: the card on the Ballot says it. */
+export interface BallotLookAgain {
+  /** The ticket with the day, which is parked. */
+  key: string;
+  /** The day, as `yyyy-MM-dd`. */
+  on: string;
+  /** When it was parked. */
+  parkedSince: string;
+  /** How many open tickets are under it. */
+  under: number;
+}
+
 /** One waiting question and the work it holds. The look-back fields are null on any other question. */
 export interface BallotQuestion {
   question: Question;
@@ -1888,6 +1900,8 @@ export interface BallotQuestion {
   landings: BallotLanding[] | null;
   /** Set where the question is on the Ballot only because a session split a ticket and nobody has seen it. */
   split: BallotSplit | null;
+  /** Set where the ticket is parked and the day a person chose has come. Absent from a board that predates it. */
+  lookAgain?: BallotLookAgain | null;
 }
 
 export type IssueEventKind =
@@ -4756,9 +4770,10 @@ export interface Attention {
       from a board that predates it. */
   findings?: AttentionFinding[];
   /** How many questions are on the Ballot only because a session split a ticket
-      nobody has seen. Not among `questions`: only the Ballot's own row counts
-      them. Absent from a board that predates it. */
-  splitsUnseen?: number;
+      nobody has seen, or a day to look again that has come. Not among
+      `questions`: only the Ballot's own row counts them. Absent from a board
+      that predates it. */
+  parkedOnBallot?: number;
   /** The goose's own state: when it last swept, and whether it has stopped.
       Absent from a board that predates it. */
   goose?: AttentionGoose;

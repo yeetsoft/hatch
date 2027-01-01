@@ -1700,7 +1700,7 @@ the list. An issue linking none carries an empty list.
 `questions` is the same waiting questions as one list, in the order to answer
 them, narrowed by `?projectId=` as `roots` is. Each `BallotQuestionDto` is
 `Question` (a `QuestionDto`), `Holds`, `Pictures` (of the issue the question is
-on, as a node carries them), `Split` (below), and five look-back fields, null on a
+on, as a node carries them), `Split` and `LookAgain` (below), and five look-back fields, null on a
 question that is not a look-back. `Holds` is the issue the question is on and
 every issue beneath it outside a terminal or deferred column, and then every open issue
 that waits on any of those by `depends`, with the open issues beneath it, followed to the end - the same
@@ -1708,8 +1708,9 @@ count `GET /waiting` makes. A question on an open leaf with nothing waiting on i
 look-back on a closed issue with nothing open beneath it holds none. It is read across the whole house, so a
 reader whose scope is narrowed has the issues they cannot see counted, as a number and never a name. The order is the questions that are not look-backs
 first, by `Holds` descending, then by level with `hold` before `build` before
-`merge`, then oldest asked first; those carrying a `Split` follow, the oldest split
-first; look-backs follow, oldest first. A look-back
+`merge`, then oldest asked first; those carrying a `Split` or a `LookAgain` follow,
+the oldest first, by the day where there is one and else by the split; look-backs
+follow, oldest first. A look-back
 also carries `WentAheadOn` (the first line of a key's answer, else the option the
 board settled on, else the recommended option's label, null when there is none of
 these), `IssueStatus` (the issue's column name), `ClosedAt`, `Merged` (whether
@@ -1723,6 +1724,13 @@ tickets](questions-and-decisions#parked-tickets)). It is a `BallotSplitDto`:
 from, null where the reader cannot see it), `By` (who split it) and `SetAside`
 (how many tickets the split moved under `Key`). Such a question carries no
 look-back field, even where a session's answer makes it a look-back.
+
+`LookAgain` is null but on a question listed because its ticket is parked and the
+day a person chose to look again has come, with no answer to the question (see
+[parked tickets](questions-and-decisions#parked-tickets)). It is a
+`BallotLookAgainDto`: `Key` (the ticket with the day), `On` (`yyyy-MM-dd`),
+`ParkedSince` and `Under` (the open tickets beneath `Key`). A question can carry
+`Split` and `LookAgain` both; it is then one entry.
 
 `GET /waiting` answers one ranked list of what waits on a person: `{ items: [...] }`,
 a `WaitingDto` of `WaitingItemDto`s. A ticket is one item. Where it waits for several reasons, the first
@@ -4667,7 +4675,7 @@ API](deployment-overview#sizing-the-api) says how to read it.
 | GET | `/reports/consumption` | What each issue matching the filter - and everything beneath it - consumed in a window: tokens, notional USD and runner time, as `{ from, to, type, sort, limit, matched, totals, firstSessionAt, lastSessionAt, rows, history, category }`. `type` is one of the issue types or `all` (default `epic`, which also lists each `work` ticket with children; `work` lists every work ticket); `sort` is `activity` (default, `lastSessionAt` descending), `tokens`, `cost` (rows with nothing priced last) or `time`; `limit` is 1-500 (default 100) and caps `rows` only - `matched`, `totals`, `firstSessionAt` and `lastSessionAt` cover the whole filter. `statusId` and `projectId` are repeatable. A row's own `totals` is its subtree's in-window sum; a sub-epic is its own row and inside its parent's, and `totals`/`history` count each session once. `400`s, in order: a bad range bound, an offset outside +-1440 minutes, an unrecognised `type`, `sort` or an id in `statusId` or `projectId` that does not exist, or a `limit` outside 1-500. Open to a key `category` (`feature`, `bug` or `none`) counts only the sessions run on tickets that count as it - a ticket's own category, or `bug` where it has none and is of the bug type - so the totals for the three add up to the total with none; the rows keep the `type` filter and lose only cost, so `category=bug` with the default type lists each epic with what bug fixes beneath it cost, and an epic with none is no row. The answer echoes it as `category`, `null` when left out; a blank value reads as left out. An unrecognised `category` is a `400` after the `type` and before the `sort`: `"<name>" is not a category - feature, bug or none` |
 | GET | `/reports/consumption.csv` | The same filter as `/reports/consumption`, with no `limit` at all - every matching row, uncapped, as `consumption-<from date>-<to date>.csv`: UTF-8 with a byte-order mark, a header row, CRLF line ends, RFC 4180 quoting. Columns: `key, title, type, project, statusId, parentKey, sessions, errors, inputTokens, outputTokens, cacheCreationTokens, cacheReadTokens, totalTokens, costUsd, unpricedSessions, runnerMs, firstSessionAt, lastSessionAt`; `costUsd` is empty rather than `0` on a row with nothing priced. The same `400`s as the JSON route, in the same order, minus the limit step. Open to a key `category` as on the JSON route, with the same `400` |
 | GET | `/utilization` | The caller's own Claude headroom - the battery in the nav strip |
-| GET | `/attention` | What the loop is waiting on a person for, in one request. Among its lists, `standingTrains` holds the key of every project whose merge train is standing, by key, for the projects the caller may see: the projects `GET /trains` gives the lamp `standing`, decided by the same function. It adds to no count and lights the control for nothing; the train button's pip reads it. Empty, not absent, on every board shape, and absent from a board that predates it. It folds one scan load and one issue tree that it shares with `GET /work/queue` for up to `Hatch:ReviewShareSeconds` (default 5; `0` turns sharing off), until a write to anything either reads, so the work-in-progress meter may trail a claim by that long; the claim lineage and the playbooks are laid over it for the caller afterwards. A claim take and `GET /work/next` never use the shared copy. `part` is the board's part as `GET /parts/board` gives its `state` (`{ on, stopped, why, lastLookAt, lastPassAt }`), for an admin whose scope is every project, and `null` for everybody else; it adds to no count here, and is absent from a board that predates it. `splitsUnseen` is how many questions are on the Ballot only because a session split a ticket nobody has seen; they are not among `questions`, and only the **Answer on the Ballot** row counts them. |
+| GET | `/attention` | What the loop is waiting on a person for, in one request. Among its lists, `standingTrains` holds the key of every project whose merge train is standing, by key, for the projects the caller may see: the projects `GET /trains` gives the lamp `standing`, decided by the same function. It adds to no count and lights the control for nothing; the train button's pip reads it. Empty, not absent, on every board shape, and absent from a board that predates it. It folds one scan load and one issue tree that it shares with `GET /work/queue` for up to `Hatch:ReviewShareSeconds` (default 5; `0` turns sharing off), until a write to anything either reads, so the work-in-progress meter may trail a claim by that long; the claim lineage and the playbooks are laid over it for the caller afterwards. A claim take and `GET /work/next` never use the shared copy. `part` is the board's part as `GET /parts/board` gives its `state` (`{ on, stopped, why, lastLookAt, lastPassAt }`), for an admin whose scope is every project, and `null` for everybody else; it adds to no count here, and is absent from a board that predates it. `parkedOnBallot` is how many parked questions are on the Ballot all the same, a session's split nobody has seen or a day to look again that has come, each counted once; they are not among `questions`, and only the **Answer on the Ballot** row counts them. |
 
 All nine a key's. `timeline` takes `from`, `to` (default the ninety days
 ending now), a repeatable `projectId` and `createdBy`; `cumulative-flow`

@@ -5,6 +5,7 @@ import { addComment, setQuestionLevel, stopQuestionClock } from '../api/client';
 import { LookBackPresses } from './LookBackPresses';
 import { PictureRow } from './PictureRow';
 import { NotNow, QuestionLevelControl, QuestionOptions } from './OpenQuestions';
+import { LookAgainDue } from './LookAgainDue';
 import { SplitUnseen } from './SplitUnseen';
 import { questionEmptyWords } from '../lib/attention';
 import { cardQueue, holdsWords, optionsRecommendedFirst, otherOptions, outcomeWords, programAnswer, rootOf, settledWords, shownCard, settleWords, thenWords } from '../lib/ballotCards';
@@ -31,6 +32,7 @@ export function BallotCards({
   onClose,
   onList,
   onNotNow,
+  onGiveUp,
 }: {
   questions: BallotQuestion[];
   roots: BallotNode[];
@@ -41,6 +43,8 @@ export function BallotCards({
   onList: () => void;
   /** **Not now** was pressed beside the card's question. */
   onNotNow?: (question: Question) => void;
+  /** **Give up** was pressed on a parked card, for the ticket with the day. */
+  onGiveUp?: (key: string) => void;
 }) {
   const [skipped, setSkipped] = useState<number[]>([]);
   const [held, setHeld] = useState<{ item: BallotQuestion; root: BallotNode | null; position: string } | null>(null);
@@ -83,13 +87,17 @@ export function BallotCards({
       }}
       onClose={onClose}
       onNotNow={onNotNow}
+      onGiveUp={onGiveUp}
     />
   );
 }
 
-/** Whether a card is drawn as a look back. One for a split nobody has seen is to
-    answer, whether or not a session answered its question first. */
-const drawnAsLookBack = (item: BallotQuestion): boolean => item.question.lookBack && !item.split;
+/** Whether a card is for parked work: a split nobody has seen, or a day to look again that has come. */
+const isParkedCard = (item: BallotQuestion): boolean => Boolean(item.split || item.lookAgain);
+
+/** Whether a card is drawn as a look back. One for parked work is to answer,
+    whether or not a session answered its question first. */
+const drawnAsLookBack = (item: BallotQuestion): boolean => item.question.lookBack && !isParkedCard(item);
 
 function BallotCard({
   item,
@@ -103,6 +111,7 @@ function BallotCard({
   onAnswered,
   onClose,
   onNotNow,
+  onGiveUp,
 }: {
   item: BallotQuestion;
   root: BallotNode | null;
@@ -116,8 +125,10 @@ function BallotCard({
   onAnswered: () => void;
   onClose: () => void;
   onNotNow?: (question: Question) => void;
+  onGiveUp?: (key: string) => void;
 }) {
-  const { question, split } = item;
+  const { question, split, lookAgain } = item;
+  const parked = isParkedCard(item);
   const decided = drawnAsLookBack(item);
   const asked = fromQuestion(question);
   const program = programAnswer(question.answers);
@@ -177,7 +188,7 @@ function BallotCard({
     : overturnOpen
       ? otherOptions(question.options, item.wentAheadOn)
       : null;
-  const settle = decided || split ? '' : settleWords(question, new Date());
+  const settle = decided || parked ? '' : settleWords(question, new Date());
   const settledLine = decided ? settledWords(question) : '';
 
   return (
@@ -204,8 +215,13 @@ function BallotCard({
 
       <PictureRow pictures={picturesOffOptions(item.pictures, optionsDrawn)} />
 
-      {split ? (
-        <SplitUnseen split={split} onDone={onAnswered} />
+      {parked ? (
+        <>
+          {split && <SplitUnseen split={split} onDone={onAnswered} noPauseNote={Boolean(lookAgain)} />}
+          {lookAgain && (
+            <LookAgainDue lookAgain={lookAgain} splitKey={split?.key} onGiveUp={onGiveUp} onDone={onAnswered} />
+          )}
+        </>
       ) : (
         <div className="hatch-ballot-card-pills">
           <span className="hatch-ballot-card-pill">{holdsWords(item.holds)}</span>
@@ -267,8 +283,8 @@ function BallotCard({
             />
           )}
 
-          {/* A split's card is a parked ticket's question: already set aside. */}
-          {onNotNow && !split && <NotNow onPress={() => onNotNow(question)} />}
+          {/* A parked card's question is already set aside. */}
+          {onNotNow && !parked && <NotNow onPress={() => onNotNow(question)} />}
 
           {other ? (
             <div className="hatch-answer-box">
@@ -293,14 +309,14 @@ function BallotCard({
           )}
           {error && <p className="text-danger">{error}</p>}
 
-          {!split && question.settle?.at && (
+          {!parked && question.settle?.at && (
             <Button className="hatch-ballot-card-stop" loading={stopping} onClick={() => void stopClock()}>
               Stop the clock
             </Button>
           )}
           {stopError && <p className="text-danger">{stopError}</p>}
 
-          {!split && (
+          {!parked && (
             <QuestionLevelControl
               level={question.level}
               canRaise={canRaise(asked)}

@@ -216,9 +216,9 @@ export function AttentionHuman({
 }) {
   const reviews = attention?.reviews ?? [];
   const questions = attention?.questions ?? [];
-  /* The Ballot also holds the splits a session made that nobody has seen, which are
-     not among `questions`: only this row and its section count them. */
-  const onBallot = questions.length + (attention?.splitsUnseen ?? 0);
+  /* The Ballot also holds parked questions - a split nobody has seen, a day that has
+     come - which are not among `questions`: only this row and its section count them. */
+  const onBallot = questions.length + (attention?.parkedOnBallot ?? 0);
   const ballot = ballotRowWords(onBallot);
   const trunkBuilds = attention?.trunkBuilds ?? [];
   const approvedHeld = attention?.approvedHeld ?? [];

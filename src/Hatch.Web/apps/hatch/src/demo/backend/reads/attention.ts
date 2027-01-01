@@ -5,7 +5,7 @@
 
 import type { Attention, ExhaustedRunner, Review, Runner, Utilization, UtilizationRunner } from '../../../types';
 import { runnerActivity } from '../../../lib/runners';
-import { inBoardOrder } from '../cards';
+import { dueParkOf, inBoardOrder } from '../cards';
 import { get, json, noContent, type Route } from '../router';
 import type { DemoState } from '../state';
 import { isParked } from './boardHealth';
@@ -45,8 +45,15 @@ function attentionOf(state: DemoState): Attention {
   );
   exhaustedRunners.sort((a, b) => Date.parse(a.exhaustedUntil) - Date.parse(b.exhaustedUntil) || a.name.localeCompare(b.name));
 
+  // Parked questions whose day has come are on the Ballot and counted by its row alone.
+  const parkedOnBallot = state.questions.filter((question) => {
+    const issue = state.issues.find((candidate) => candidate.key === question.issueKey);
+    return question.answers.length === 0 && issue !== undefined && dueParkOf(state, issue) !== null;
+  }).length;
+
   return {
     reviews,
+    parkedOnBallot,
     inReviewWithoutPullRequest: inReview.length - reviews.length,
     questions: state.questions
       .filter((question) => question.answers.length === 0 && !parked.has(question.issueKey))
