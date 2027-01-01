@@ -583,8 +583,7 @@ again. Where the brief is the Specification that sentence is left off, because
 - With several repositories in play, it names which checkout is the root.
 - `start` is printed only on the increment bound for the implementation
   column. On any other, the section says the claim is the marker and the ticket
-  moves once, at the end, to the column named under *Where this increment
-  ends*.
+  moves once, at the end.
 - Beside the paragraph on filing through `api`, a sentence says that work which
   cannot start until another issue lands is declared with `hatch depends`, one
   call per edge, because filing issues in order does not order them.
@@ -702,11 +701,22 @@ to wait for a person when the work can carry on without what they would add:
 it carries on and says what was left out, unless the work would be wrong
 without it. Outside a check it never asks whether to wait for another ticket,
 since `hatch depends` says that, and where part of the work needs a key, site,
-file or device the runner cannot reach, it lands the rest and files that part as
+file or device only another runner or a person has, it lands the rest and files that part as
 a task, or a work ticket where the ticket is one, unless that part is the point
 of the ticket. It is human work where only a person can do it, and it is filed
 even where the Specification says to ask. A check files and orders nothing, so
 it is not told those two.
+
+A session on a ticket that takes a cut is also told when to split and when to
+ask. It asks when a person could settle the call from the Ballot. It splits when
+the answer needs something outside the board, or a person said "not now", and
+the rest is worth landing alone; where nothing would be, it asks. Work that is
+only large is filed as tasks. A ticket with nothing under it is told both forms:
+moving a blocked ticket under an epic whole, and cutting part of this one, with
+`hatch split <key> --plan` and `hatch split -h`. A ticket with children is told
+only the first, since a cut is refused on it. A check, and a session that
+answers a question, works out a change, shapes an ambition or designs, is told
+nothing about splitting. See [`split`](cli-reference#split).
 
 Some things are not the session's to choose, and it is told not to
 guess. It asks with `hatch ask`, naming the choices: `--recommend` for the one

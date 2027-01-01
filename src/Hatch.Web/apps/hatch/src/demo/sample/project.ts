@@ -172,6 +172,14 @@ export const playbooks: Playbook[] = [
     'Shape the ambition: tighten its title, write its Specification, and list the capabilities that would show it is real. Edit nothing in the tree.',
     { shapesAmbition: true, model: 'opus' },
   ),
+  playbook(
+    7,
+    STATUS.breakdown,
+    STATUS.backlog,
+    [],
+    'Read the ticket and what it waits on. Keep what can be finished now, park what cannot, and write each half as a whole Specification. Write no code and move nothing.',
+    { splits: true, shape: 'leaf', effort: 'high', deniedTools: ['Edit', 'NotebookEdit'] },
+  ),
 ];
 
 /** The failures the project already has: one confirmed lately, one gone stale, one retired. */

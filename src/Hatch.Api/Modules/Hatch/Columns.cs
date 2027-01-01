@@ -216,13 +216,20 @@ public static class Columns
     /// on that edge is reachable when its <paramref name="types"/> name one of the four. Empty
     /// types do not count, and a row naming any other type there keeps the sentence.</para>
     ///
+    /// <para>A row that <paramref name="splits"/> is the last: the board reads neither of its columns, so it is
+    /// never unreachable.</para>
+    ///
     /// <para>It reads the list it is handed, with no database call.</para>
     /// </summary>
     public static string? UnreachableReason(
         List<EfHatchStatus> statuses, int fromStatusId, int toStatusId, bool isCheck,
         string types = "", bool answersQuestions = false, bool worksOutChanges = false, bool shapesAmbition = false,
-        bool designs = false)
+        bool designs = false, bool splits = false)
     {
+        // A row that splits is never read by the board, so its two columns are never
+        // "unreachable": it stands for any open column.
+        if (splits) return null;
+
         var from = statuses.FirstOrDefault(s => s.Id == fromStatusId);
         if (from is null) return null;
 

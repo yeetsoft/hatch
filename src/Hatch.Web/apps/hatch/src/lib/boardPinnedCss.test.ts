@@ -86,6 +86,10 @@ describe('the pinned stacked board at phone width', () => {
     expect(section['overflow-y']).toBe('auto');
   });
 
+  it('keeps each column at its own height, so the stack scrolls rather than squeezing them into each other', () => {
+    expect(declarationsWithin(appCss, 'max-width: 40rem', '.hatch-board--stacked .hatch-column')['flex']).toBe('none');
+  });
+
   it('still gives each column no scrollbox of its own', () => {
     expect(declarationsWithin(appCss, 'max-width: 40rem', '.hatch-board--stacked .hatch-column-cards')['overflow-y']).toBe('visible');
   });

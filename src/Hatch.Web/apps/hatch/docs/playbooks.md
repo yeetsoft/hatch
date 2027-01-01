@@ -333,7 +333,7 @@ nothing but the prompt keeps a session to that. These go further:
 
 A row can be flagged as answering questions. It is for the session that is
 asked to answer one question on an issue. A row is a check, answers questions,
-works out changes, shapes an ambition or designs - never more than one - and a save that sets two is
+works out changes, shapes an ambition, designs or splits - never more than one - and a save that sets two is
 refused with those words. The flag is set beside the check flag, on the
 Playbooks page, and a person sets it; the seeded row is the only one that
 carries it by default. A flagged row shows an "answers questions" badge on the
@@ -353,7 +353,7 @@ columns](the-board-and-its-columns#who-moves-work).
 
 A row can be flagged as working out changes. It is for the session that is
 asked what one change to an ambition does to its epics in flight. A row is a
-check, answers questions, works out changes, shapes an ambition or designs - never more than one - and a
+check, answers questions, works out changes, shapes an ambition, designs or splits - never more than one - and a
 save that sets two is refused with those words. The flag is set beside the
 other three, on the Playbooks page, and a person sets it; the seeded row is the
 only one that carries it by default. A flagged row shows a "works out
@@ -370,7 +370,7 @@ a project's trunk cannot flag a row.
 A row can be flagged as shaping an ambition. It is for the session that is
 asked to turn a draft ambition into a title, a Specification and capabilities,
 each added as a row and never listed in the Specification. A row is a check, answers questions, works out changes, shapes
-an ambition or designs - never more than one - and a save that sets two is refused with
+an ambition, designs or splits - never more than one - and a save that sets two is refused with
 those words. The flag is set beside the other three, on the Playbooks page, and
 a person sets it; the seeded row is the only one that carries it by default. A
 flagged row shows a "shapes an ambition" badge on the page, and a proposed
@@ -400,7 +400,7 @@ A row can be flagged as designing. It is for the session that explores a ticket
 the way a design conversation does, before anyone breaks it down: the flows, the
 pictures and a direction, written into the Specification under a `## Design`
 heading. A row is a check, answers questions, works out changes, shapes an
-ambition or designs - never more than one - and a save that sets two is refused
+ambition, designs or splits - never more than one - and a save that sets two is refused
 with those words. The flag is set beside the other four, on the Playbooks page,
 and a person sets it; the seeded row is the only one that carries it by default.
 A flagged row shows a "designs" badge on the page, and a proposed change to the
@@ -422,7 +422,43 @@ flagged row, whatever its types say, so the row's empty types do not make it the
 breakdown row for every type. Hatch does not yet send a session to the row on its
 own, so for now it is only listed. A file on a project's trunk cannot flag a row.
 
-## The nineteen rows Hatch seeds
+### Rows that split
+
+A row can be flagged as splitting. It is for the session that cuts one ticket in
+two when it has stopped on a question and only part of it is blocked: what can be
+done stays and finishes, and the rest is parked until the answer comes. A row is a
+check, answers questions, works out changes, shapes an ambition, designs or
+splits - never more than one - and a save that sets two is refused with those
+words. The flag is set beside the other four, on the Playbooks page, and a person
+sets it; the seeded row is the only one that carries it by default. A flagged row
+shows a "splits" badge on the page, and a proposed change to the flag shows on its
+proposal card like any other field.
+
+The board reads neither of a splitting row's two columns. Every row has them, so
+the stock row is filed from Breakdown to Backlog, but the page says "Any open
+column" where the two pills would go, and never draws the "can never run" badge on
+it. The stock row covers every type in shape `leaf`, so a ticket with children
+never takes it. It denies the edit tools and the git commands that move the tree,
+and allows writing a file, since `hatch split` takes its two texts from files. Its
+model and effort are the ones the stock breakdown row for stories has.
+
+A session on it reads the ticket, its comments, its answered questions, its branch
+and its pull request, then runs `hatch split <key> --plan`. It puts on the parked
+side only what cannot be met without the answer, writes each half as a whole
+Specification with its criteria under `## Acceptance criteria`, loses nothing the
+plan prints under "also said", says in one sentence why what stays is worth landing
+alone and names any code on the branch that belongs to the parked half. Where
+nothing is worth landing alone it says so with `hatch split <key> --not-alone
+"why"` and splits nothing. It writes no code, pushes nothing, moves nothing and
+asks nothing else. [`hatch split`](cli-reference#split) has the command.
+
+The ordinary match, the reflection match and the weave match never return a
+flagged row, whatever its types say. Hatch does not yet send a session to the row
+on its own, so for now it is only listed. A file on a project's trunk cannot flag a
+row. The seed adds nothing where a row that splits exists already, and taking it
+out removes only a row nobody has edited.
+
+## The twenty rows Hatch seeds
 
 The column names below are the stock ones.
 
@@ -438,6 +474,7 @@ The column names below are the stock ones.
 | Breakdown → Review | shapings | Reads one call for the area, what it holds, its numbers and the levels above its goal, reads as much of the repository as it needs, drafts the next two levels or fewer with the numbers in mind, writes the Specification, naming the numbers that changed a draft, and declares no code | Judges, with denied tools |
 | Breakdown → Backlog | ambitions | Shapes a draft ambition: keeps to its title's level, writes its Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
 | Breakdown → Backlog | any type, marked for design | Designs before anyone breaks the ticket down: writes a `## Design` into the Specification with flows as diagrams and screens as mockups, asks where a creative choice is the person's, and files nothing | Edits nothing in the tree, no denied tools |
+| Any open column | any type, leaf, marked to split | Cuts a ticket in two where only part of it waits on an answer: reads the ticket, its comments, answered questions, branch and pull request, runs `hatch split <key> --plan`, parks only what cannot be met without the answer, writes each half as a whole Specification, says why what stays is worth landing alone, and writes no code | Denies edits to files in the checkout and git writes; may write a file |
 | To Do → In Progress | epics | Chooses which story starts | Judges |
 | To Do → In Progress | any type | Final analysis: sharpens the criteria, keeps the Specification a brief (writing one where there is none), writes the implementation detail onto the ticket, and files children only where the work splits along a real seam, work tickets under a work ticket and tasks under anything else, each titled in one short line, keeping the summary at the top first and plain; the tasks open their own pull requests unless the ticket shares one branch (`hatch one-pr`), in which case the last task opens the one; where it cuts no tasks, sets the ticket's [coding pick](#the-picks-a-session-makes); leaves no question for a later session | Judges |
 | In Progress → In Progress | ambitions | Reads the ambition's capabilities against the trunk, records a verdict on each, and carves as many epics under it as its own limit allows | Judges, with denied tools |
@@ -505,7 +542,7 @@ and kept the words, model, limits and denied tools of the row it copied. A copy 
 the shape only it covers: `leaf` where a closing check of shape `parent` already
 covers work tickets with children, and `parent` or `any` in the same way, because a
 copy of shape `any` would otherwise beat the closing check and a work ticket with
-children would be built. Rows for designs, ambition work and answers are left out
+children would be built. Rows for designs, splits, ambition work and answers are left out
 both as sources and as cover. A board with no story row on a move gets no row for it:
 deleting one is how a person takes a column back.
 

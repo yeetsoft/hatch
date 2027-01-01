@@ -4840,6 +4840,11 @@ public static class ClaudeTools
 /// written into its Specification. The ordinary match never returns it, and it is never also a check, a row that
 /// answers questions, a row that works out changes or a row that shapes an ambition.
 /// </param>
+/// <param name="Splits">
+/// A row a session runs on to split a ticket in two: what stays, and what is parked until an answer comes. The board
+/// reads neither of its columns, and the ordinary match never returns it. It is never also a check, a row that answers
+/// questions, a row that works out changes, a row that shapes an ambition or a row that designs. Only a person sets it.
+/// </param>
 /// <param name="Source">
 /// Which layer the row that matched came from: <c>"board"</c>, <c>"project"</c>
 /// (today's own-project-row case) or <c>"file"</c>, a row read off a repo-sourced
@@ -4873,7 +4878,8 @@ public record PlaybookDto(
     bool AnswersQuestions = false,
     bool WorksOutChanges = false,
     bool ShapesAmbition = false,
-    bool Designs = false);
+    bool Designs = false,
+    bool Splits = false);
 
 /// <summary>
 /// The repo copy a dispatch was judged against - <see cref="Path"/> is always
@@ -4946,6 +4952,10 @@ public record LocalModelCreateRequest(
 /// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
 /// changes, shapes an ambition or designs - never more than one.
 /// </param>
+/// <param name="Splits">
+/// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
+/// changes, shapes an ambition, designs or splits - never more than one.
+/// </param>
 /// <param name="MaxRunSeconds">
 /// The seconds a session under this row may run before it is cut off. Null
 /// means none (on create) or leaves it alone (on patch); <c>""</c> or
@@ -4976,7 +4986,8 @@ public record PlaybookCreateRequest(
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
     bool? ShapesAmbition = null,
-    bool? Designs = null);
+    bool? Designs = null,
+    bool? Splits = null);
 
 /// <summary>Null leaves a field alone, as everywhere else in Hatch.</summary>
 /// <param name="Prompt">
@@ -5020,6 +5031,10 @@ public record PlaybookCreateRequest(
 /// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs -
 /// never more than one.
 /// </param>
+/// <param name="Splits">
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition, designs or splits -
+/// never more than one.
+/// </param>
 /// <param name="MaxRunSeconds">
 /// The seconds a session under this row may run before it is cut off. Null
 /// leaves it alone; <c>""</c> or whitespace clears it; a parsed positive
@@ -5049,7 +5064,8 @@ public record PlaybookPatchRequest(
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
     bool? ShapesAmbition = null,
-    bool? Designs = null);
+    bool? Designs = null,
+    bool? Splits = null);
 
 /// <summary>
 /// One change in a proposal submission: the playbook, then every field
@@ -5073,7 +5089,8 @@ public record PlaybookProposalChangeRequest(
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
     bool? ShapesAmbition = null,
-    bool? Designs = null)
+    bool? Designs = null,
+    bool? Splits = null)
 {
     /// <summary>The fields alone, in <see cref="PlaybookPatchRequest"/>'s own shape.</summary>
     public PlaybookPatchRequest ToPatch() => new(
@@ -5093,15 +5110,16 @@ public record PlaybookProposalChangeRequest(
         AnswersQuestions: AnswersQuestions,
         WorksOutChanges: WorksOutChanges,
         ShapesAmbition: ShapesAmbition,
-        Designs: Designs);
+        Designs: Designs,
+        Splits: Splits);
 
-    /// <summary>Whether any of the seventeen patch fields is present - <c>""</c> and an empty list count.</summary>
+    /// <summary>Whether any of the eighteen patch fields is present - <c>""</c> and an empty list count.</summary>
     public bool NamesAField =>
         FromStatusId is not null || ToStatusId is not null || Types is not null || Prompt is not null ||
         Model is not null || Effort is not null || Budget is not null || BriefLimit is not null ||
         Shape is not null || DeniedTools is not null || ProjectId is not null || IsCheck is not null ||
         LocalModel is not null || AnswersQuestions is not null || WorksOutChanges is not null ||
-        ShapesAmbition is not null || Designs is not null;
+        ShapesAmbition is not null || Designs is not null || Splits is not null;
 }
 
 /// <summary>A session's proposal: why, the ticket it was working, and the changes.</summary>

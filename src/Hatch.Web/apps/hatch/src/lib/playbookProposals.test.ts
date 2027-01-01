@@ -91,6 +91,7 @@ describe('proposalFieldRows', () => {
     'worksOutChanges',
     'shapesAmbition',
     'designs',
+    'splits',
     'projectId',
   ];
 

@@ -87,22 +87,22 @@ public class PlaybookPatchesTests
         Assert.False(cleared.ShapesAmbition);
     }
 
-    /// <summary>Every one of the thirty-two ways to tick the five kinds.</summary>
-    public static TheoryData<bool, bool, bool, bool, bool> EveryKindCombination()
+    /// <summary>Every one of the sixty-four ways to tick the six kinds.</summary>
+    public static TheoryData<bool, bool, bool, bool, bool, bool> EveryKindCombination()
     {
-        var data = new TheoryData<bool, bool, bool, bool, bool>();
-        for (var bits = 0; bits < 32; bits++)
-            data.Add((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0, (bits & 16) != 0);
+        var data = new TheoryData<bool, bool, bool, bool, bool, bool>();
+        for (var bits = 0; bits < 64; bits++)
+            data.Add((bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0, (bits & 16) != 0, (bits & 32) != 0);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(EveryKindCombination))]
-    public void A_row_is_one_of_the_five_kinds_at_most(bool isCheck, bool answers, bool worksOut, bool shapes, bool designs)
+    public void A_row_is_one_of_the_six_kinds_at_most(bool isCheck, bool answers, bool worksOut, bool shapes, bool designs, bool splits)
     {
-        var ticked = new[] { isCheck, answers, worksOut, shapes, designs }.Count(k => k);
+        var ticked = new[] { isCheck, answers, worksOut, shapes, designs, splits }.Count(k => k);
 
-        Assert.Equal(ticked > 1, PlaybookPatches.MoreThanOneKind(isCheck, answers, worksOut, shapes, designs));
+        Assert.Equal(ticked > 1, PlaybookPatches.MoreThanOneKind(isCheck, answers, worksOut, shapes, designs, splits));
     }
 
     [Fact]
@@ -119,10 +119,23 @@ public class PlaybookPatchesTests
     }
 
     [Fact]
-    public void The_refusal_names_all_five_kinds()
+    public void Splits_is_set_kept_when_null_and_cleared_when_false()
+    {
+        var set = PlaybookPatches.Apply(State(), new PlaybookPatchRequest(null, null, null, null, null, null, Splits: true));
+        Assert.True(set.Splits);
+
+        var kept = PlaybookPatches.Apply(set, Patch(model: "opus"));
+        Assert.True(kept.Splits);
+
+        var cleared = PlaybookPatches.Apply(set, new PlaybookPatchRequest(null, null, null, null, null, null, Splits: false));
+        Assert.False(cleared.Splits);
+    }
+
+    [Fact]
+    public void The_refusal_names_all_six_kinds()
     {
         Assert.Equal(
-            "a playbook is a check, answers questions, works out changes, shapes an ambition or designs - never more than one",
+            "a playbook is a check, answers questions, works out changes, shapes an ambition, designs or splits - never more than one",
             PlaybookPatches.OneKindRefusal);
     }
 

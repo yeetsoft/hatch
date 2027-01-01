@@ -194,8 +194,67 @@ public sealed class PromptTests
         // The text is wrapped for the terminal, so read it as the words it says.
         var words = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         Assert.Equal(ordersAndFiles, words.Contains(
-            "needs a key, site, file or device this runner lacks, land the rest and file that part as a task, human work if only a person can do it, even where the Specification says to ask, unless it is the point.",
+            "needs a key, site, file or device only another runner or a person has, land the rest and file that part as a task, human work if only a person can do it, even where the Specification says to ask, unless it is the point.",
             StringComparison.Ordinal));
+    }
+
+    private static string Words(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    [Fact]
+    public void A_ticket_with_nothing_under_it_is_told_when_to_split_and_when_to_ask()
+    {
+        var text = Prompt.Compose(Fixtures.Work("AER-12"));
+        var start = text.IndexOf("Ask when a person could settle it", StringComparison.Ordinal);
+        Assert.True(start >= 0, text);
+        var block = text[start..text.IndexOf("\n\n", start, StringComparison.Ordinal)];
+
+        Assert.True(block.Split('\n').Length <= 7, block);
+        Assert.Contains("hatch split AER-12 --plan", block, StringComparison.Ordinal);
+        Assert.Contains("hatch split -h", block, StringComparison.Ordinal);
+        Assert.Contains("--waits-for", block, StringComparison.Ordinal);
+        Assert.Contains("file tasks", block, StringComparison.Ordinal);
+        foreach (var flag in new[] { "--keep", "--park", "--alone" })
+            Assert.DoesNotContain(flag, block, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_ticket_with_children_is_told_only_the_first_form()
+    {
+        var child = new IssueCardDto("AER-13", "AER", "story", "A story", 1, 0, null, null, null);
+        var text = Prompt.Compose(Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", type: "epic"), children: [child]));
+        var words = Words(text);
+
+        Assert.Contains("--waits-for", words, StringComparison.Ordinal);
+        Assert.Contains("See `hatch split -h`.", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("hatch split AER-12 --plan", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("Part of this one", words, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_work_ticket_is_told_to_file_work_tickets()
+    {
+        var text = Prompt.Compose(Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", type: "work")));
+        Assert.Contains("file work tickets", Words(text), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("check")]
+    [InlineData("answer")]
+    [InlineData("change")]
+    [InlineData("shape")]
+    [InlineData("design")]
+    public void A_session_that_only_checks_answers_changes_shapes_or_designs_is_told_nothing_about_splitting(string kind)
+    {
+        var text = kind switch
+        {
+            "check" => Prompt.Compose(Fixtures.Work("AER-12", isCheck: true)),
+            "answer" => Prompt.Compose(AnswerWork()),
+            "change" => Prompt.Compose(ChangeWork()),
+            "shape" => Prompt.Compose(ShapeWork(Given())),
+            _ => Prompt.Compose(DesignWork()),
+        };
+
+        Assert.DoesNotContain("hatch split", text, StringComparison.Ordinal);
     }
 
     [Theory]
