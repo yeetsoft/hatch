@@ -156,5 +156,27 @@ public class AcceptanceCriteriaTests
     public void OtherLineEndings_ReadTheSame(string ending) =>
         Assert.Equal(["one\nwraps", "two"], Read(string.Join(ending, "## Acceptance", "", "- one", "  wraps", "- two")).Criteria);
 
+    [Theory]
+    [InlineData("# Acceptance", "## Split off")]
+    [InlineData("## Acceptance", "## Split off")]
+    [InlineData("## Acceptance", "### Split off")]
+    [InlineData("### Acceptance", "## Split off")]
+    [InlineData("### Acceptance", "# Split off")]
+    [InlineData("**Acceptance criteria**", "## Split off")]
+    [InlineData("## Acceptance", "## split off:")]
+    public void ASplitOffHeading_EndsTheCriteria_AtAnyLevel(string heading, string splitOff) =>
+        Assert.Equal(
+            ["one", "two"],
+            Read($"{heading}\n\n- one\n- two\n\n{splitOff}\n\n- **3** three\n\n- **4** four\n").Criteria);
+
+    [Fact]
+    public void CriteriaQuotedUnderSplitOff_AreNeverReadBack_EvenWithTheirOwnHeading()
+    {
+        var text = "Intro.\n\n## Split off\n\n2026-12-31: which?\n\nCriteria that moved:\n- **4** four\n  ## Acceptance criteria\n  - nested\n\n## Acceptance criteria\n\n- one\n- two\n";
+
+        Assert.Equal(["one", "two"], Read(text).Criteria);
+        Assert.Empty(Read("## Split off\n\n- **4** four\n  ## Acceptance criteria\n  - nested\n").Criteria);
+    }
+
     private static AcceptanceCriteria.Result Read(string text) => AcceptanceCriteria.Read(text);
 }

@@ -34,6 +34,9 @@ public class TitleWriteAuditTests
         [("IssuesController", "issue.Retitle(title);")] = (1,
             "The edit. PatchIssue refuses a key's new title at a locked issue before it stages anything, and "
             + "the bulk edit's request has no title to pass."),
+        [("IssueSplitWriteController", "target.Retitle(retitled);")] = (1,
+            "A cut gives the original the title the person or session sent with it. The call refuses a key's "
+            + "title at a locked issue with a 403 before it stages anything; IssueSplitCutTests pins it."),
         [("Entities", "public void Retitle(string to)")] = (1,
             "The one writer of an existing issue's title. Every caller is listed on its own line, and a "
             + "caller that is a key is refused at locked before it gets here."),

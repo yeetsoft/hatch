@@ -5980,7 +5980,7 @@ none for a set already there), `remanded` (`POST /issues/{key}/remand` shelved
 this issue into a [dream](#dream) - payload `{ dreamId, to, toId, root }`, the
 column named and numbered as `status_changed` does, `root` true on the issue
 the remand was made from; written on the root and on every descendant that
-moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut`, `second` and `made` (a key's own claim held the ticket this role lands on), `from` and `to` the keys the work left and reached, and on `original` and `cut` also `question`, `epic`, `moved` and `shared`, and on `new` also `setAside`, how many tickets moved; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
+moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut`, `second` and `made` (a key's own claim held the ticket this role lands on), `from` and `to` the keys the work left and reached, and on `original` and `cut` also `question`, `epic`, `moved` and `shared`, and on a cut ticket `kept`, `criteria`, `also`, `standsAlone` and `leftOnBranch`, and on `new` also `setAside`, how many tickets moved; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
 had already gone quiet past its terms and is taking it over — payload
 `{ from, heardAt }`, the previous holder and when it was last heard from,
 written immediately before the `claim_taken` for the runner taking over),
@@ -6734,7 +6734,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
 | `/issues/{key}/split` | GET | [What a split would move](#what-a-split-would-move). `?blocked=…&stays=…`, both repeatable, and `?cut=true&needsOnlyWhatStays=…` for a cut through one ticket; writes nothing |
-| `/issues/{key}/split` | POST | [What a split writes](#what-a-split-writes). `{ blocked, stays, questionId, question, title, stamp, notWaiting, whole }`. A key may call it across the line of a claim it already holds; `403` otherwise and for `whole: true` from a key, `409` for a plan that reads whole for a key or a second split of a ticket it already moved |
+| `/issues/{key}/split` | POST | [What a split writes](#what-a-split-writes). `{ blocked, stays, questionId, question, title, stamp, notWaiting, whole, cut }`. A key may call it across the line of a claim it already holds; `403` otherwise and for `whole: true` from a key, `409` for a plan that reads whole for a key or a second split of a ticket it already moved |
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
 | `/issues/{key}/questions` | GET | `?open=false` for the answered ones too |
@@ -7023,6 +7023,47 @@ moved, is a `409` and nothing is written, as is a plan with a `refusal`. Then:
 
 With `whole: true`, allowed only where the plan says `whole`, nothing is made: the
 split ticket itself is paused and points at the question.
+
+**A cut.** With `cut` (`{ stays, moves, standsAlone, leftOnBranch, needsOnlyWhatStays }`, a side
+being `{ title, specification, criteria }`) the ticket asked about, which has nothing under it,
+is cut in two. The read is `cut: true`, with `needsOnlyWhatStays`, and is read again under
+the lock after the asked and the split ticket's rows are held `FOR UPDATE` in id order, so a
+person's edit made since is not overwritten. Every text is built and checked before the first
+save, so a refusal writes nothing. `400` for a missing side, specification or criteria, a blank
+or long title, `moves.title` missing, a `standsAlone` missing, over 300 characters or with a
+line break, `whole` beside it, and a top-level `title` where the ticket is cut alone. `403` for a
+key that changes a `locked` title. `409`, after the stamp, for each criterion on neither side
+(named by number and quoted), a number the ticket does not have, a composed Specification that
+reads fewer criteria than were placed on it or is too long, and a comment too long. Then:
+
+- **The original** keeps its key, column, claim, branch, pull request and comments. It takes the
+  text sent for it, with a block under `## Split off` (date, question, `Now HALF` or
+  `Now HALF, under NEW`, the moved criteria as `- **4** text`, the other moved keys, `Left on the
+  branch:`); where the sent text has no such section and the old one had, the old blocks are
+  carried over. A `Split off` heading ends the criteria section at any level, so quoted criteria
+  are never read back. Its title changes only where one is sent. A `respecified` event holds the
+  old Specification; no description changes; the breakdown row follows.
+- **The new half** is a copy of the ticket, with the read's column and that column's bottom
+  rank, and an empty description. Its Specification is `Paused until this is decided: Q`, a
+  `Split from [KEY](/issues/KEY).` line, then the text sent. Where the split ticket is another
+  ticket, the half hangs under the new parked epic or parent, or under the second half of the
+  story it sat under, and the split ticket's own `## Split off` lists it with the moved keys.
+  Where the ticket cut is the split ticket itself, the half is the new parked ticket, titled
+  `moves.title`, and holds the question.
+- **Waiting.** The half waits on the original. Each unfinished ticket with an unmet wait on the
+  original, except one above it, waits on the half too, less `needsOnlyWhatStays` and
+  `notWaiting`, and one outside the split ticket is told once in a comment. One under the same
+  epic that waits on both moves to the parked epic. Tasks sharing a branch hold no unmet wait,
+  so they wait on the original only.
+- **The question** on the ticket cut is set aside and asked again on the parked ticket.
+- **One comment** on the original, `Split at:`, `Stays in KEY, title`, `Moved to HALF, title
+  (parked)`, `Also moved:`, `What stays is worth landing alone:` and `Left on the branch:`,
+  with the criteria quoted as they were and empty parts left out.
+- **History.** The original's `split_off` is `original` (cut alone) or `cut`, with `to` the half,
+  `epic` the half and `moved` `[half]`, and `kept`, `criteria` (the moved ones, `{ number, text }`),
+  `also`, `standsAlone` and `leftOnBranch`. The half is `second`, or `new` where cut alone, and
+  `setAside` counts it. The split ticket and each story above list the half as moved. The
+  answer's `half` is its key; `moved` stays the tickets that moved whole.
 
 Before it commits, every ticket that moved, and each new one, is read again as the
 dispatcher reads it. One that does not read as paused rolls everything back, with a

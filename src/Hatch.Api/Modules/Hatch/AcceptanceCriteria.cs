@@ -11,6 +11,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// fence, a list marker and a rule line, and treats everything else as prose. No markdown
 /// library. The section read is the first under a heading that names the criteria, and
 /// inside it each top-level list item is one criterion; with no list, each paragraph is.
+/// A heading that says <c>Split off</c> ends the section at whatever level the criteria sit, and is
+/// never searched for them, so the criteria a split quotes there are not read back as the ticket's own.
 /// </remarks>
 public static partial class AcceptanceCriteria
 {
@@ -53,13 +55,46 @@ public static partial class AcceptanceCriteria
                 continue;
             }
 
-            if (Indent(lines[i]) <= 3 && HeadingOf(line) is { } heading && Name().IsMatch(heading.Words))
-                return (i + 1, heading.Level);
+            if (Indent(lines[i]) <= 3 && HeadingOf(line) is { } heading)
+            {
+                if (IsSplitOff(heading.Words))
+                {
+                    i = SplitOffEnd(lines, i, heading.Level);
+                    continue;
+                }
+
+                if (Name().IsMatch(heading.Words)) return (i + 1, heading.Level);
+            }
 
             fence = Fenced.OpenedBy(AfterMarker(line));
         }
 
         return null;
+    }
+
+    private static bool IsSplitOff(string words) => words.Equals("Split off", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The line before the next heading as high as the <c>Split off</c> one at <paramref name="at"/>, or the last line.</summary>
+    private static int SplitOffEnd(string[] lines, int at, int level)
+    {
+        Fenced? fence = null;
+        for (var i = at + 1; i < lines.Length; i++)
+        {
+            var line = lines[i].Trim();
+            if (fence is { } open)
+            {
+                if (open.ClosedBy(line)) fence = null;
+                continue;
+            }
+
+            // Only a heading at the margin ends it: a criterion quoted there is set in, whatever its own lines say.
+            if (Indent(lines[i]) == 0 && HeadingOf(line) is { } heading && (level == 0 || (heading.Level > 0 && heading.Level <= level)))
+                return i - 1;
+
+            fence = Fenced.OpenedBy(AfterMarker(line));
+        }
+
+        return lines.Length - 1;
     }
 
     /// <summary>The words of a heading or of a whole line of bold, marks off, or null for any other line.</summary>
@@ -146,7 +181,7 @@ public static partial class AcceptanceCriteria
 
             if (indent <= 3 && HeadingOf(line) is { } heading)
             {
-                if (level == 0 || (heading.Level > 0 && heading.Level <= level)) break;
+                if (level == 0 || (heading.Level > 0 && heading.Level <= level) || IsSplitOff(heading.Words)) break;
                 current = null;
                 continue;
             }
