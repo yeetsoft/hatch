@@ -42,6 +42,7 @@ export function ParkedLine({ card, clamp = false }: { card: Pick<IssueCard, 'par
               </span>
             </>
           )}
+          {waits.answered && <> {waits.answered}</>}
         </>
       )}
     </p>

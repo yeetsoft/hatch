@@ -75,12 +75,24 @@ public class ParkedBoardReadTests
         }
 
         /// <summary>Asks a question on <paramref name="on"/> and makes <paramref name="waiting"/> wait for it, as a split's dialog does.</summary>
-        public async Task WaitsForAsync(EfHatchIssue waiting, EfHatchIssue on, string body)
+        public async Task<EfHatchComment> WaitsForAsync(EfHatchIssue waiting, EfHatchIssue on, string body)
         {
             var question = new EfHatchComment { IssueId = on.Id, Author = "nimbus", Body = body, Kind = EfHatchComment.Question, CreatedAt = Now };
             Db.Comments.Add(question);
             await Db.SaveChangesAsync();
             waiting.WaitsForQuestionId = question.Id;
+            await Db.SaveChangesAsync();
+            return question;
+        }
+
+        /// <summary>Answers <paramref name="question"/>, on the ticket it was asked on.</summary>
+        public async Task AnswerAsync(EfHatchComment question, DateTimeOffset at, string by, string body)
+        {
+            Db.Comments.Add(new EfHatchComment
+            {
+                IssueId = question.IssueId, Author = by, Body = body, Kind = EfHatchComment.Answer,
+                AnswersId = question.Id, CreatedAt = at,
+            });
             await Db.SaveChangesAsync();
         }
 
@@ -377,6 +389,101 @@ public class ParkedBoardReadTests
         Assert.Equal(new ParkedWaitsForDto(null, null), ParkedRead.Shown(raw, hidden)!.WaitsFor);
         Assert.Equal(new ParkedWaitsForDto("HID-1", Question), ParkedRead.Shown(raw, seen)!.WaitsFor);
         Assert.Null(ParkedRead.Shown(raw with { WaitsFor = false }, seen)!.WaitsFor);
+    }
+
+    // ---- Its answer (HA-4149) ----
+
+    private const string Answer = "Yes, signed off on the 12th.";
+
+    [Fact]
+    public async Task AnAnsweredWait_CarriesTheAnswer_WithWhoAndWhen()
+    {
+        var h = await NewAsync();
+        var waiting = await h.IssueAsync("bug", h.Todo);
+        var below = await h.IssueAsync("task", h.Todo);
+        await h.PausedAsync(waiting, Now.AddDays(-3));
+        var question = await h.WaitsForAsync(waiting, below, Question);
+        await h.AnswerAsync(question, Now.AddDays(-1), "Cel", Answer);
+
+        var parked = Assert.Single(Value(await h.Board.GetBoard(default)).Issues, i => i.Key == h.KeyOf(waiting)).Parked!;
+
+        Assert.Equal(new ParkedWaitsForDto(h.KeyOf(below), Question, new ParkedAnsweredDto(Now.AddDays(-1), "Cel", Answer)), parked.WaitsFor);
+    }
+
+    [Fact]
+    public async Task AnUnansweredWait_HasNoAnswered()
+    {
+        var h = await NewAsync();
+        var waiting = await h.IssueAsync("bug", h.Todo);
+        var below = await h.IssueAsync("task", h.Todo);
+        await h.PausedAsync(waiting, Now.AddDays(-3));
+        await h.WaitsForAsync(waiting, below, Question);
+
+        var parked = Assert.Single(Value(await h.Board.GetBoard(default)).Issues, i => i.Key == h.KeyOf(waiting)).Parked!;
+
+        Assert.Null(parked.WaitsFor!.Answered);
+    }
+
+    [Fact]
+    public async Task AQuestionAnsweredTwice_ShowsTheNewestAnswer()
+    {
+        var h = await NewAsync();
+        var waiting = await h.IssueAsync("bug", h.Todo);
+        var below = await h.IssueAsync("task", h.Todo);
+        await h.PausedAsync(waiting, Now.AddDays(-3));
+        var question = await h.WaitsForAsync(waiting, below, Question);
+        await h.AnswerAsync(question, Now.AddDays(-2), "Cel", "First answer.");
+        await h.AnswerAsync(question, Now.AddDays(-1), "Dev", Answer);
+
+        var parked = Assert.Single(Value(await h.Board.GetBoard(default)).Issues, i => i.Key == h.KeyOf(waiting)).Parked!;
+
+        Assert.Equal(new ParkedAnsweredDto(Now.AddDays(-1), "Dev", Answer), parked.WaitsFor!.Answered);
+    }
+
+    [Fact]
+    public async Task AnEpicsAnsweredQuestion_ReachesItsStory()
+    {
+        var h = await NewAsync();
+        var epic = await h.IssueAsync("epic", h.Todo);
+        var story = await h.IssueAsync("story", h.Todo, parentId: epic.Id);
+        await h.PausedAsync(epic, Now.AddDays(-2));
+        var question = await h.WaitsForAsync(epic, epic, Question);
+        await h.AnswerAsync(question, Now.AddDays(-1), "Cel", Answer);
+
+        var parked = (await h.CardAsync(story)).Parked!;
+
+        Assert.Equal(new ParkedAnsweredDto(Now.AddDays(-1), "Cel", Answer), parked.WaitsFor!.Answered);
+    }
+
+    [Fact]
+    public async Task AReaderWhoMayNotSeeTheTicketTheQuestionIsOn_IsToldItWasAnswered_AndNoMore()
+    {
+        var h = await NewAsync();
+        var hidden = await h.AddProjectAsync("HID");
+        var waiting = await h.IssueAsync("bug", h.Todo);
+        var elsewhere = await h.IssueAsync("task", h.Todo, projectId: hidden);
+        await h.PausedAsync(waiting, Now.AddDays(-3));
+        var question = await h.WaitsForAsync(waiting, elsewhere, Question);
+        await h.AnswerAsync(question, Now.AddDays(-1), "Cel", Answer);
+
+        await using var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var card = Assert.Single(Value(await new BoardController(
+            scoped, new StubActorDirectory(), TestClaims.With(), new FakeTimeProvider(Now), TestClaims.DoneHorizon(48)).GetBoard(default)).Issues);
+
+        Assert.Equal(new ParkedAnsweredDto(Now.AddDays(-1), null, null), card.Parked!.WaitsFor!.Answered);
+        Assert.DoesNotContain("Cel", System.Text.Json.JsonSerializer.Serialize(card.Parked));
+        Assert.DoesNotContain("signed off", System.Text.Json.JsonSerializer.Serialize(card.Parked));
+    }
+
+    [Fact]
+    public void Shown_AnsweredHidesWhoAndWhatWhereItsTicketIsHidden_AndAtAlwaysLeaves()
+    {
+        var raw = new ParkedRead.Raw(ParkedPauses.Own, null, Now, "Ann", Question, "HID-1", true, Now.AddDays(-1), "Cel", Answer);
+        var hidden = new Disclosure(["AER-1"], false, false);
+        var seen = new Disclosure(["AER-1", "HID-1"], false, false);
+
+        Assert.Equal(new ParkedAnsweredDto(Now.AddDays(-1), null, null), ParkedRead.Shown(raw, hidden)!.WaitsFor!.Answered);
+        Assert.Equal(new ParkedAnsweredDto(Now.AddDays(-1), "Cel", Answer), ParkedRead.Shown(raw, seen)!.WaitsFor!.Answered);
     }
 
     // ---- The board read ----

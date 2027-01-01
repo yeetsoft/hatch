@@ -21,7 +21,8 @@ internal static class ParkedRead
     /// <summary>One parked ticket as read: the key of the ancestor is still here, for <see cref="Shown"/> to hide from a reader who may not see it.</summary>
     internal sealed record Raw(
         string Pause, string? FromKey, DateTimeOffset Since, string? By,
-        string? WaitsForBody = null, string? WaitsForIssueKey = null, bool WaitsFor = false);
+        string? WaitsForBody = null, string? WaitsForIssueKey = null, bool WaitsFor = false,
+        DateTimeOffset? WaitsForAnsweredAt = null, string? WaitsForAnsweredBy = null, string? WaitsForAnsweredBody = null);
 
     /// <summary>What the read needs of a ticket: its id, its column and when it was filed.</summary>
     internal readonly record struct Subject(long Id, int StatusId, DateTimeOffset CreatedAt);
@@ -62,9 +63,17 @@ internal static class ParkedRead
             ? []
             : await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(i => sources.Contains(i.Id) && i.WaitsForQuestionId != null)
-                .Select(i => new { i.Id, i.WaitsForQuestion!.Body, i.WaitsForQuestion!.IssueId })
+                .Select(i => new
+                {
+                    i.Id,
+                    i.WaitsForQuestion!.Body,
+                    i.WaitsForQuestion!.IssueId,
+                    Answer = i.WaitsForQuestion!.AnsweredBy
+                        .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
+                        .Select(a => new { a.CreatedAt, a.Author, a.Body }).FirstOrDefault(),
+                })
                 .ToListAsync(ct);
-        var questions = questionRows.ToDictionary(q => q.Id, q => (q.Body, Key: tree.KeyOf(q.IssueId)));
+        var questions = questionRows.ToDictionary(q => q.Id, q => (q.Body, Key: tree.KeyOf(q.IssueId), q.Answer));
 
         var projectIds = parked.Where(p => p.Pause.IssueId is null).Select(p => tree.ProjectOf(p.Subject.Id)).Distinct().ToList();
         var projects = projectIds.Count == 0
@@ -83,6 +92,8 @@ internal static class ParkedRead
             string? fromKey = null;
             var waits = false;
             string? waitsBody = null, waitsKey = null;
+            DateTimeOffset? answeredAt = null;
+            string? answeredBy = null, answeredBody = null;
 
             if (pause.IssueId is not { } source)
             {
@@ -105,12 +116,18 @@ internal static class ParkedRead
                     : began?.By;
                 if (pause.Kind == ParkedPauses.Ancestor) fromKey = tree.KeyOf(source);
                 if (questions.TryGetValue(source, out var question))
+                {
                     (waits, waitsBody, waitsKey) = (true, question.Body, question.Key);
+                    if (question.Answer is not null)
+                        (answeredAt, answeredBy, answeredBody) = (question.Answer.CreatedAt, question.Answer.Author, question.Answer.Body);
+                }
             }
 
             // Never before the ticket was filed: an ancestor's pause may be older than the ticket.
             if (since < subject.CreatedAt) since = subject.CreatedAt;
-            result[subject.Id] = new Raw(pause.Kind, fromKey, since, string.IsNullOrWhiteSpace(by) ? null : by, waitsBody, waitsKey, waits);
+            result[subject.Id] = new Raw(
+                pause.Kind, fromKey, since, string.IsNullOrWhiteSpace(by) ? null : by, waitsBody, waitsKey, waits,
+                answeredAt, answeredBy, answeredBody);
         }
 
         return result;
@@ -136,6 +153,9 @@ internal static class ParkedRead
     {
         if (!raw.WaitsFor) return null;
         var key = disclosed.Key(DisclosedValues.WaitsFor, raw.WaitsForIssueKey);
-        return key is null ? new ParkedWaitsForDto(null, null) : new ParkedWaitsForDto(key, raw.WaitsForBody);
+        var answered = raw.WaitsForAnsweredAt is { } at
+            ? new ParkedAnsweredDto(at, key is null ? null : raw.WaitsForAnsweredBy, key is null ? null : raw.WaitsForAnsweredBody)
+            : null;
+        return key is null ? new ParkedWaitsForDto(null, null, answered) : new ParkedWaitsForDto(key, raw.WaitsForBody, answered);
     }
 }

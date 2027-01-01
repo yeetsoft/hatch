@@ -378,6 +378,88 @@ public class BoardParkingLotTests(ITestOutputHelper output)
         });
     }
 
+    private const string SplitAnswer = "Yes, signed off on the 12th";
+
+    private static readonly System.Text.RegularExpressions.Regex AnsweredMarkWords = new(@"^\s*⏸\s*answered\s*(<1m|\d+m)\s*$");
+
+    private static readonly System.Text.RegularExpressions.Regex AnsweredSentence = new(
+        $@"Answered (just now|\d+ seconds? ago|1 minute ago|\d+ minutes ago)( by .+)?: {System.Text.RegularExpressions.Regex.Escape(SplitAnswer)}$");
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ASplitPairsQuestion_IsAnsweredFromTheLot_AndTheMarkAndLineSaySo_AtTheDesktopProfile() =>
+        RunAsync("BoardParkingLotSplitAnswered", null, async (harness, deadline, baseUrl, seeded) =>
+        {
+            var page = harness.Page!;
+            var strip = page.Locator(Strip);
+            await deadline.BoundAsync("pressing the strip", () => strip.ClickAsync());
+            await deadline.BoundAsync("waiting for it to open", () => Attribute(strip, "aria-expanded", "true"));
+            var card = page.Locator($".hatch-lot-cell {Card(seeded.SplitEpic!)}");
+            await deadline.BoundAsync("waiting for the epic's card", () => card.WaitForAsync());
+
+            // The question is answered from the card's own peek, opened from the lot, as on any ticket.
+            await deadline.BoundAsync("peeking it", () => card.ClickAsync());
+            var peek = page.Locator(".hatch-peek");
+            await deadline.BoundAsync("typing the answer", () => peek.GetByLabel("Your answer").FillAsync(SplitAnswer));
+            await deadline.BoundAsync("sending", () => peek.GetByRole(AriaRole.Button, new() { Name = "Answer", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("waiting for the question to clear", () => Count(peek.Locator(".hatch-question"), 0));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "split-answered-peek")}");
+            await harness.PressKeyAsync(deadline, "Escape");
+
+            // A fresh load reads the answer back: the mark says "answered", and the line carries it whole.
+            // By way of another page, since going to the same address is a reload rather than a fresh mount.
+            await harness.GoToAsync(deadline, "/plan");
+            await harness.GoToAsync(deadline, "/");
+            await deadline.BoundAsync("pressing the strip", () => strip.ClickAsync());
+            await deadline.BoundAsync("waiting for the epic's card, answered", () => card.WaitForAsync());
+            var mark = card.Locator(".hatch-card-parked");
+            await deadline.BoundAsync("reading the mark", () => Assertions.Expect(mark).ToHaveTextAsync(AnsweredMarkWords, new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading its title", () => Assertions.Expect(mark).ToHaveAttributeAsync("title", AnsweredSentence, new() { Timeout = 20_000 }));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "split-answered-mark")}");
+
+            await deadline.BoundAsync("peeking it", () => card.ClickAsync());
+            var line = page.Locator(".hatch-peek .hatch-parked-line");
+            await deadline.BoundAsync("reading the line", () => Assertions.Expect(line).ToContainTextAsync("It comes back when its pause is lifted.", new() { Timeout = 20_000 }));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "split-answered-line")}");
+        });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ASplitPairsQuestion_IsAnsweredFromTheLot_AndTheMarkAndLineSaySo_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        return RunAsync("BoardParkingLotSplitAnsweredPhone", DeviceProfile.IPhone14Pro, async (harness, deadline, _, seeded) =>
+        {
+            var page = harness.Page!;
+            var head = page.Locator($"{Section} > summary");
+            await deadline.BoundAsync("opening the section", () => head.ClickAsync());
+            var card = page.Locator(Section).Locator(Card(seeded.SplitEpic!));
+            await deadline.BoundAsync("waiting for the epic's card", () => card.WaitForAsync());
+
+            // A tap at the phone profile opens the issue's own page rather than a peek; the page shows the
+            // same options and answer box as the peek does.
+            await deadline.BoundAsync("tapping it", () => card.ClickAsync());
+            await harness.WaitForAddressAsync(deadline, $"**/issues/{seeded.SplitEpic}");
+            await deadline.BoundAsync("typing the answer", () => page.GetByLabel("Your answer").FillAsync(SplitAnswer));
+            await deadline.BoundAsync("sending", () => page.GetByRole(AriaRole.Button, new() { Name = "Answer", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("waiting for the question to clear", () => Count(page.Locator(".hatch-question"), 0));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone-split-answered-page", cssPixels: true)}");
+
+            // A fresh load of the board reads the answer back: the mark says "answered".
+            await harness.GoToAsync(deadline, "/");
+            await deadline.BoundAsync("opening the section", () => head.ClickAsync());
+            await deadline.BoundAsync("waiting for the epic's card, answered", () => card.WaitForAsync());
+            var mark = card.Locator(".hatch-card-parked");
+            await deadline.BoundAsync("reading the mark", () => Assertions.Expect(mark).ToHaveTextAsync(AnsweredMarkWords, new() { Timeout = 20_000 }));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone-split-answered-mark", cssPixels: true)}");
+
+            // The issue page's own parked line carries the whole answer, and what brings it back.
+            await harness.GoToAsync(deadline, $"/issues/{seeded.SplitEpic}");
+            var line = page.Locator(".hatch-parked-line");
+            await deadline.BoundAsync("reading the line", () => Assertions.Expect(line).ToContainTextAsync("It comes back when its pause is lifted.", new() { Timeout = 20_000 }));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone-split-answered-line", cssPixels: true)}");
+        });
+    }
+
     /// <summary>The two pages of a split pair: what stayed says where the rest waits, and the epic says what it was split from and waits for.</summary>
     private static async Task SplitPagesAsync(E2eHarness harness, Deadline deadline, Seeded seeded)
     {

@@ -4614,7 +4614,18 @@ public record ParkedDto(string Pause, string? From, DateTimeOffset Since, string
 /// </summary>
 /// <param name="IssueKey">The key of the ticket the question is asked on.</param>
 /// <param name="Body">The question, as it was asked.</param>
-public record ParkedWaitsForDto(string? IssueKey, string? Body);
+/// <param name="Answered">The newest answer to the question, or null where it is still open. Trailing and defaulted.</param>
+public record ParkedWaitsForDto(string? IssueKey, string? Body, ParkedAnsweredDto? Answered = null);
+
+/// <summary>
+/// The newest answer to a parked ticket's question. <see cref="By"/> and <see cref="Body"/> are both null
+/// where the reader may not see the ticket the question is asked on; <see cref="At"/> always leaves, so a
+/// reader who cannot see the answer can still see how long ago it was given.
+/// </summary>
+/// <param name="At">When the answer was given.</param>
+/// <param name="By">Who gave it, as a name. Null where the reader may not see the ticket the question is asked on.</param>
+/// <param name="Body">The answer, as it was given. Null where the reader may not see the ticket the question is asked on.</param>
+public record ParkedAnsweredDto(DateTimeOffset At, string? By, string? Body);
 
 /// <summary>
 /// One split of a ticket, read off history, so it outlives the pause.

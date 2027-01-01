@@ -464,16 +464,36 @@ describe('what a parked ticket waits for, and where a split went', () => {
   const comment = (id: number, over: Record<string, unknown> = {}) =>
     ({ id, author: 'Nimbus', body: 'Has the payments provider approved our account?', kind: 'question', answersId: null, ...over }) as never;
 
-  it('reads the open question of the pausing ticket, and nothing where there is none', () => {
+  it('reads the newest question of the pausing ticket, and nothing where there is none', () => {
     const state = createDemoState(now);
     const parked = state.issues.find((issue) => issue.key === 'CAFE-24')!;
     expect(parkedOf(state, parked)).not.toHaveProperty('waitsFor');
 
     state.comments['CAFE-22'] = [comment(9001)];
     expect(parkedOf(state, parked)?.waitsFor).toEqual({ issueKey: 'CAFE-22', body: 'Has the payments provider approved our account?' });
+  });
 
-    state.comments['CAFE-22'] = [comment(9001), comment(9002, { kind: 'answer', answersId: 9001 })];
-    expect(parkedOf(state, parked)).not.toHaveProperty('waitsFor');
+  it('carries the newest answer of the question it waits for, once one is given', () => {
+    const state = createDemoState(now);
+    const parked = state.issues.find((issue) => issue.key === 'CAFE-24')!;
+
+    state.comments['CAFE-22'] = [comment(9001)];
+    expect(parkedOf(state, parked)?.waitsFor).not.toHaveProperty('answered');
+
+    state.comments['CAFE-22'] = [
+      comment(9001),
+      comment(9002, { kind: 'answer', answersId: 9001, author: 'Cel', body: 'Yes, signed off.', createdAt: '2031-03-02T00:00:00Z' }),
+    ];
+    expect(parkedOf(state, parked)?.waitsFor).toEqual({
+      issueKey: 'CAFE-22',
+      body: 'Has the payments provider approved our account?',
+      answered: { at: '2031-03-02T00:00:00Z', by: 'Cel', body: 'Yes, signed off.' },
+    });
+
+    state.comments['CAFE-22'].push(
+      comment(9003, { kind: 'answer', answersId: 9001, author: 'Dev', body: 'Confirmed.', createdAt: '2031-03-03T00:00:00Z' }),
+    );
+    expect(parkedOf(state, parked)?.waitsFor?.answered).toEqual({ at: '2031-03-03T00:00:00Z', by: 'Dev', body: 'Confirmed.' });
   });
 
   it('reads each split off the ticket\'s own history, and skips a whole park and a move', () => {

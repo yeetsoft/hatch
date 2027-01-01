@@ -120,5 +120,48 @@ describe('parkedWords', () => {
       expect(words(park({ waitsFor: null }))!.hover).toBe('Parked 12 days ago by Cass Nebula');
       expect(words(park())!.waits).toBeUndefined();
     });
+
+    describe('once answered', () => {
+      const A = 'Yes, signed off on the 12th.';
+
+      it('becomes "answered <span>" on the mark, adds the answer to the hover, and sets waits.answered', () => {
+        const said = words(park({
+          waitsFor: { issueKey: 'CAFE-40', body: Q, answered: { at: agoMs(3 * DAY), by: 'Dev Orrery', body: A } },
+        }))!;
+
+        expect(said.mark).toBe('answered 3d');
+        expect(said.hover).toBe(`Parked 12 days ago by Cass Nebula. Waiting for: ${Q}. Answered 3 days ago by Dev Orrery: ${A}`);
+        expect(said.line).toBe(`Parked 12 days ago by Cass Nebula. Set its priority to bring it back. Waiting for: ${Q}`);
+        expect(said.waits).toEqual({
+          lead: 'Parked 12 days ago by Cass Nebula. Set its priority to bring it back.',
+          label: 'Waiting for:',
+          body: Q,
+          key: 'CAFE-40',
+          answered: `Answered 3 days ago by Dev Orrery: ${A}. It comes back when its pause is lifted.`,
+        });
+      });
+
+      it('becomes "answered <span>" for an ancestor pause too, not only an own one', () => {
+        const said = words(park({
+          pause: 'ancestor', from: 'CAFE-22', by: null,
+          waitsFor: { issueKey: 'CAFE-22', body: Q, answered: { at: agoMs(3 * DAY), by: 'Dev Orrery', body: A } },
+        }))!;
+
+        expect(said.mark).toBe('answered 3d');
+      });
+
+      it('gives no name and no answer where the reader may not see the ticket the question is on', () => {
+        const said = words(park({
+          waitsFor: { issueKey: null, body: null, answered: { at: agoMs(3 * DAY), by: null, body: null } },
+        }))!;
+
+        expect(said.mark).toBe('answered 3d');
+        expect(said.hover).toBe(
+          'Parked 12 days ago by Cass Nebula. Waiting for a decision on a ticket you cannot see. Answered 3 days ago',
+        );
+        expect(said.waits!.answered).toBe('Answered 3 days ago. It comes back when its pause is lifted.');
+        expect(JSON.stringify(said)).not.toMatch(/[A-Z]+-\d+/);
+      });
+    });
   });
 });
