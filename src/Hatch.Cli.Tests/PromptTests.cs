@@ -3263,4 +3263,114 @@ public sealed class PromptTests
         Assert.Contains("repo-a:", prompt, StringComparison.Ordinal);
         Assert.Contains("repo-b:", prompt, StringComparison.Ordinal);
     }
+
+    // ---- While it was parked ----
+
+    private const string ParkedCloseForCode =
+        "Things may have changed while it was parked. Before writing any code, check the Specification against the trunk: "
+        + "the files, routes, environments and accounts it names. Where one no longer holds, say so on the ticket and revise the Specification, or ask.";
+
+    private static readonly string ParkedCloseForPlanning =
+        ParkedCloseForCode.Replace("Before writing any code", "Before planning from it", StringComparison.Ordinal);
+
+    private static WorkWhileParkedDto Parked(
+        string from = "2027-01-03", string to = "2027-02-14", bool waited = false, QuestionDto? question = null) =>
+        new(Utc(from), Utc(to), waited || question is not null, question);
+
+    private static DateTimeOffset Utc(string date) =>
+        DateTimeOffset.Parse($"{date}T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static QuestionDto WaitedFor(AskedAgainDto? askedAgain = null, params CommentDto[] answers) =>
+        new(1, "AER-40", "the epic", "which processor?\nsay which", "hatch-agent", Utc("2027-01-02"), null, answers, AskedAgain: askedAgain);
+
+    private static string ParkedPrompt(WorkWhileParkedDto parked) =>
+        Prompt.Compose(Fixtures.Work("AER-12", failStatusName: "In Progress", whileParked: parked));
+
+    [Fact]
+    public void While_it_was_parked_comes_after_what_changed_since_the_brief_and_before_the_children()
+    {
+        var work = Fixtures.Work("AER-12", children: [Fixtures.Card("AER-13")], whileParked: Parked());
+
+        var prompt = Prompt.Compose(work, since: [Landed()]);
+
+        var since = prompt.IndexOf("## Changed since this brief", StringComparison.Ordinal);
+        var parked = prompt.IndexOf("## While it was parked", StringComparison.Ordinal);
+        var children = prompt.IndexOf("## Its children", StringComparison.Ordinal);
+        Assert.True(since >= 0 && since < parked && parked < children, $"{since} {parked} {children}");
+    }
+
+    [Fact]
+    public void While_it_was_parked_is_said_only_where_the_board_says_so() =>
+        Assert.DoesNotContain("## While it was parked", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("2027-01-03", "2027-02-14", "Parked from 3 January to 14 February 2027, 42 days.")]
+    [InlineData("2026-12-03", "2027-02-14", "Parked from 3 December 2026 to 14 February 2027, 73 days.")]
+    [InlineData("2027-01-03", "2027-01-04", "Parked from 3 January to 4 January 2027, 1 day.")]
+    [InlineData("2027-01-03", "2027-01-03", "Parked on 3 January 2027, less than a day.")]
+    public void While_it_was_parked_says_when_and_for_how_long(string from, string to, string line) =>
+        Assert.Contains(line, ParkedPrompt(Parked(from, to)), StringComparison.Ordinal);
+
+    [Fact]
+    public void While_it_was_parked_gives_the_question_and_who_said_each_answer()
+    {
+        var question = WaitedFor(
+            answers:
+            [
+                new CommentDto(2, "Ann", "the first one\nfor now", "answer", 1, null, Utc("2027-01-05")),
+                new CommentDto(3, "Bo", "agreed", "answer", 1, null, Utc("2027-01-06")),
+            ]);
+
+        var prompt = ParkedPrompt(Parked(question: question));
+
+        Assert.Contains("It waited for a question on AER-40: which processor? say which", prompt, StringComparison.Ordinal);
+        Assert.Contains("Ann answered: the first one for now", prompt, StringComparison.Ordinal);
+        Assert.Contains("Bo answered: agreed", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("It is still open.", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void While_it_was_parked_says_an_unanswered_question_is_still_open() =>
+        Assert.Contains("It is still open.", ParkedPrompt(Parked(question: WaitedFor())), StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData("AER-50", "It was set aside and is asked again on AER-50.")]
+    [InlineData(null, "It was set aside and is asked again on another ticket.")]
+    public void While_it_was_parked_says_where_a_set_aside_question_is_asked_now(string? key, string line)
+    {
+        var prompt = ParkedPrompt(Parked(question: WaitedFor(new AskedAgainDto(key))));
+
+        Assert.Contains(line, prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("It is still open.", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void While_it_was_parked_only_says_a_hidden_question_exists() =>
+        Assert.Contains(
+            "It waited for a question on a ticket you cannot see.", ParkedPrompt(Parked(waited: true)), StringComparison.Ordinal);
+
+    [Fact]
+    public void While_it_was_parked_asks_a_coding_session_to_check_before_writing_code()
+    {
+        var prompt = ParkedPrompt(Parked());
+
+        Assert.Contains(ParkedCloseForCode, prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("It waited for", prompt, StringComparison.Ordinal);
+    }
+
+    /// <summary>An analysis session may run git, and still writes no code.</summary>
+    [Fact]
+    public void While_it_was_parked_asks_an_analysis_session_to_check_before_planning()
+    {
+        var work = Fixtures.Work(
+            "AER-12", from: "To Do", to: "In Progress", failStatusName: "In Progress", whileParked: Parked()) with
+        {
+            FromStatus = Fixtures.Status(2, "To Do"),
+        };
+
+        var prompt = Prompt.Compose(work);
+
+        Assert.Contains(ParkedCloseForPlanning, prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Before writing any code, check", prompt, StringComparison.Ordinal);
+    }
 }
