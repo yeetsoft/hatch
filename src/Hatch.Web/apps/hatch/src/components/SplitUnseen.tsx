@@ -38,11 +38,24 @@ export function SplitUnseen({
 
   return (
     <div className="hatch-ballot-card-decided hatch-ballot-split">
-      <p>
-        {split.by} split <Link to={`/issues/${split.key}`}>{split.key}</Link> off{' '}
-        {split.fromKey ? <Link to={`/issues/${split.fromKey}`}>{split.fromKey}</Link> : 'another ticket'} and set{' '}
-        {split.setAside} {split.setAside === 1 ? 'ticket' : 'tickets'} aside.
-      </p>
+      {split.cut ? (
+        <>
+          <p>
+            {split.by} split <Link to={`/issues/${split.key}`}>{split.key}</Link>: {split.cut.moved} of {split.cut.total} criteria
+            set aside from <Link to={`/issues/${split.cut.key}`}>{split.cut.key}</Link>.
+          </p>
+          <blockquote className="hatch-ballot-split-why">{split.cut.standsAlone}</blockquote>
+          <p>
+            <Link to={`/issues/${split.cut.key}#comment-${split.cut.commentId}`}>See the comment</Link>
+          </p>
+        </>
+      ) : (
+        <p>
+          {split.by} split <Link to={`/issues/${split.key}`}>{split.key}</Link> off{' '}
+          {split.fromKey ? <Link to={`/issues/${split.fromKey}`}>{split.fromKey}</Link> : 'another ticket'} and set{' '}
+          {split.setAside} {split.setAside === 1 ? 'ticket' : 'tickets'} aside.
+        </p>
+      )}
       {!noPauseNote && <p className="text-muted">Answering does not lift the pause, and neither does Leave it parked.</p>}
       <Button className="hatch-ballot-split-leave" loading={saving} onClick={() => void leave()}>
         Leave it parked

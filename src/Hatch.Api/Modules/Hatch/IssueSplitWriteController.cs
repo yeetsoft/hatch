@@ -546,7 +546,7 @@ public class IssueSplitWriteController(
                 breakdown.Specification = original.Specification;
         }
 
-        if (cutWrite is not null) await ApplyCutAsync(cutWrite, actor, now, ct);
+        var cutComment = cutWrite is null ? null : await ApplyCutAsync(cutWrite, actor, now, ct);
 
         // The ids. The mint is not retried: Postgres has ended the transaction on a first error.
         await db.SaveChangesAsync(ct);
@@ -690,9 +690,21 @@ public class IssueSplitWriteController(
 
         // The count is kept here so the Ballot card does not drift as tickets move later. It is not `moved`,
         // which is the list of keys that left a ticket. A half counts as set aside.
-        epic.Events.Add(IssueMoves.Event(
-            actor, EfHatchIssueEvent.SplitOff,
-            new { role = "new", from = originalKey, to = epicKey, setAside = movedOrder.Count + (cutWrite is null ? 0 : 1) }, now));
+        // A cut adds what the card says of it: the ticket cut, by id, so a reader who may not see it learns no key,
+        // and the comment that records it. The comment's id is there since the save above.
+        var setAside = movedOrder.Count + (cutWrite is null ? 0 : 1);
+        object made = cutWrite is null
+            ? new { role = "new", from = originalKey, to = epicKey, setAside }
+            : new
+            {
+                role = "new", from = originalKey, to = epicKey, setAside,
+                cutId = target!.Id,
+                criteriaMoved = cutWrite.Facts.Moved.Count,
+                criteriaTotal = plan.Criteria!.Count,
+                standsAlone = cutWrite.StandsAlone,
+                commentId = cutComment!.Id,
+            };
+        epic.Events.Add(IssueMoves.Event(actor, EfHatchIssueEvent.SplitOff, made, now));
 
         // A key never raises anything, but the increment that made this split is work done: one event, on the
         // ticket its own claim held, says so. SplitOffRead skips it - it carries no `moved`.
@@ -746,7 +758,8 @@ public class IssueSplitWriteController(
     /// record of the cut, a <c>respecified</c> event holding the old one, and a title only where one was sent.
     /// Its key, column, claim, branch and pull request are not touched, and neither is its description.
     /// </summary>
-    private async Task ApplyCutAsync(CutWrite cut, string actor, DateTimeOffset now, CancellationToken ct)
+    /// <returns>The comment, which has its id once the caller has saved.</returns>
+    private async Task<EfHatchComment> ApplyCutAsync(CutWrite cut, string actor, DateTimeOffset now, CancellationToken ct)
     {
         var target = cut.Target;
 
@@ -765,7 +778,9 @@ public class IssueSplitWriteController(
         if (await db.IssueBreakdowns.FirstOrDefaultAsync(b => b.IssueId == target.Id, ct) is { } breakdown)
             breakdown.Specification = cut.OriginalText;
 
-        db.Comments.Add(new EfHatchComment { IssueId = target.Id, Author = actor, Body = cut.Comment, CreatedAt = now });
+        var comment = new EfHatchComment { IssueId = target.Id, Author = actor, Body = cut.Comment, CreatedAt = now };
+        db.Comments.Add(comment);
+        return comment;
     }
 
     /// <summary>One comment on each unfinished ticket outside the split one that waits on the ticket cut, and now on its half.</summary>

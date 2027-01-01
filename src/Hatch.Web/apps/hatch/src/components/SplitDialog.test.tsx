@@ -37,6 +37,9 @@ const plan = (over: Partial<SplitPlan> = {}): SplitPlan => ({
 const view = (over: Partial<SplitView> = {}): SplitView => ({
   open: true,
   opened: 'AER-20',
+  leaf: false,
+  choice: false,
+  marked: false,
   epic: 'AER-12',
   opening: false,
   plan: plan(),
@@ -65,11 +68,13 @@ const split = (over: Partial<SplitView> = {}): Split => ({
   setDay: vi.fn(),
   toggleNotWaiting: vi.fn(),
   confirm: vi.fn(),
+  askSession: vi.fn(),
   close: vi.fn(),
   handle: vi.fn(),
 });
 
-const html = (s: Split) => renderToStaticMarkup(<SplitDialog split={s} deferred={new Set(['Dreams'])} />).replace(/<!-- -->/g, '');
+const html = (s: Split, canAsk = true) =>
+  renderToStaticMarkup(<SplitDialog split={s} deferred={new Set(['Dreams'])} canAsk={canAsk} />).replace(/<!-- -->/g, '');
 const text = (s: Split) => html(s).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('SplitDialog', () => {
@@ -217,5 +222,62 @@ describe('SplitDialog', () => {
 
     expect(out).toContain('hatch-modal__foot');
     expect(out).toContain('Leave it as it is');
+  });
+});
+
+describe('SplitDialog, a ticket with nothing under it', () => {
+  const alone = (over: Partial<SplitView> = {}) =>
+    split({
+      opened: 'AER-40',
+      epic: 'AER-40',
+      leaf: true,
+      choice: true,
+      plan: plan({ key: 'AER-40', whole: true, moves: [], stays: [], elsewhere: [], waitOnEpic: [], closes: 'Nothing would stay to close.' }),
+      words: 'Which terms?',
+      ...over,
+    });
+  const press = (markup: string, name: string) => markup.match(new RegExp(`<button[^>]*>(?:<[^>]*>)*${name}<`))?.[0];
+
+  it('offers Park it whole and then a session, and only Leave it in the footer', () => {
+    const markup = html(alone());
+
+    expect(markup).toContain('Split AER-40 at its blocker');
+    expect(markup).toContain('>What is it waiting for?<');
+    expect(markup).toContain('Is all of it blocked, or only a part?');
+    expect(markup.indexOf('Park it whole')).toBeLessThan(markup.indexOf('Have a session split it'));
+    expect(markup).toContain('Nothing in it goes on until you lift the pause.');
+    expect(markup).toContain('What can be built goes on.');
+    expect(markup.split('Park it whole')).toHaveLength(2);
+    expect(markup).not.toContain('Split and park');
+  });
+
+  it('offers no tick for who waits on both halves, since nothing is cut here', () => {
+    const waits = plan({ key: 'AER-40', whole: true, moves: [], waitOnEpic: [{ key: 'AER-50', title: 'Waits', waitsOn: 'AER-40' }] });
+
+    expect(html(alone({ plan: waits }))).not.toContain('waits for both halves');
+  });
+
+  it('turns the session press off while the field is empty', () => {
+    expect(press(html(alone({ words: ' ' })), 'Have a session split it')).toContain('disabled');
+    expect(press(html(alone()), 'Have a session split it')).not.toContain('disabled');
+  });
+
+  it('draws no session press for a reader who may not ask, or on a marked ticket', () => {
+    expect(html(alone(), false)).not.toContain('Have a session split it');
+    expect(html(alone({ marked: true }))).not.toContain('Have a session split it');
+    expect(html(alone(), false)).toContain('Park it whole');
+  });
+
+  it('under another ticket, asks about a part below the lists and keeps the footer press', () => {
+    const markup = html(split({ leaf: true }));
+
+    expect(markup).toContain('Only part of <code>AER-20</code> is blocked?');
+    expect(markup.indexOf('Only part of')).toBeGreaterThan(markup.indexOf('Stays, and finishes'));
+    expect(markup).toContain('Have a session split it');
+    expect(markup).toContain('Split and park');
+  });
+
+  it('asks nothing of the kind where the ticket has something under it', () => {
+    expect(html(split())).not.toContain('Have a session split it');
   });
 });

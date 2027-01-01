@@ -15337,6 +15337,53 @@ button.hatch-steer-bar__item[aria-current='true'] {
   text-decoration: underline;
 }
 
+/* The mark on a card a person asked a session to split, and the block the issue page and the summary draw. */
+.hatch-card-split-asked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-pill);
+  background: var(--line-strong);
+  color: var(--ink);
+  font-size: var(--t-micro);
+}
+
+.hatch-split-asked {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-1);
+  padding: var(--sp-1-5) var(--sp-2-5);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-in);
+  font-size: var(--t-label);
+  line-height: var(--lh-tight);
+}
+
+.hatch-split-asked p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* One of the dialog's two presses, beside what it does; stacked on a phone. */
+.hatch-split-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.hatch-split-choice > span {
+  flex: 1 1 14rem;
+}
+
+.hatch-ballot-split-why {
+  margin: 0;
+  padding-left: var(--sp-3);
+  border-left: 3px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
 /* The lines that say where the rest of a split is: one for each split, under the parked line. */
 .hatch-split-lineage-lines {
   display: grid;

@@ -81,17 +81,18 @@ describe('the words', () => {
 describe('Split is offered', () => {
   const column = (over: Partial<Status> = {}) => ({ id: 1, name: 'To Do', isTerminal: false, isDeferred: false, ...over }) as Status;
 
-  it('on an open epic, and on an open ticket the board calls stuck', () => {
-    expect(canSplit('epic', column(), null)).toBe(true);
-    expect(canSplit('story', column(), 'A person has to answer.')).toBe(true);
-    expect(canSplit('story', column(), null)).toBe(false);
-    expect(canSplit('story', column(), undefined)).toBe(false);
+  it('on an open epic, on an open ticket the board calls stuck, and on one with nothing under it', () => {
+    expect(canSplit('epic', column(), null, true)).toBe(true);
+    expect(canSplit('story', column(), 'A person has to answer.', true)).toBe(true);
+    expect(canSplit('story', column(), null, false)).toBe(true);
+    expect(canSplit('story', column(), null, true)).toBe(false);
+    expect(canSplit('story', column(), undefined, true)).toBe(false);
   });
 
   it('on nothing that has stopped or been parked', () => {
-    expect(canSplit('epic', column({ isTerminal: true }), null)).toBe(false);
-    expect(canSplit('epic', column({ isDeferred: true }), 'x')).toBe(false);
-    expect(canSplit('epic', undefined, null)).toBe(false);
+    expect(canSplit('epic', column({ isTerminal: true }), null, false)).toBe(false);
+    expect(canSplit('epic', column({ isDeferred: true }), 'x', false)).toBe(false);
+    expect(canSplit('epic', undefined, null, false)).toBe(false);
   });
 });
 

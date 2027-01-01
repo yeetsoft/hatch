@@ -93,7 +93,7 @@ import type { MoveResult } from '../lib/useConsole';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useRemand } from '../lib/useRemand';
 import { useSplit } from '../lib/useSplit';
-import { deferredNames, splitConfirmation } from '../lib/split';
+import { deferredNames, splitAskedConfirmation, splitConfirmation } from '../lib/split';
 import { dreamHref, remandOffer, remandedSentence, showCloud } from '../lib/remand';
 import type { RemandOffer } from '../lib/remand';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
@@ -369,6 +369,7 @@ function BoardContent() {
       },
       [raiseSplit],
     ),
+    useCallback((issue) => raiseSplit(splitAskedConfirmation(issue)), [raiseSplit]),
   );
   const { ask: askSplit } = splitting;
 
@@ -1389,7 +1390,7 @@ function BoardContent() {
           await send(key, statusId);
         }}
         onRemand={offerRemand}
-        onSplit={(key) => askSplit({ key })}
+        onSplit={(key) => askSplit({ key, marked: !!peeked?.splitAskedAt })}
         onDelete={remove}
         onClose={closePeek}
         reread={splits}
@@ -1414,7 +1415,7 @@ function BoardContent() {
       />
 
       {/* After the peek, so Escape closes this first and leaves the peek under it. */}
-      <SplitDialog split={splitting} deferred={deferredNames(board.statuses)} />
+      <SplitDialog split={splitting} deferred={deferredNames(board.statuses)} canAsk={directory?.me?.kind === 'person'} />
 
       <WipOverrideDialog
         asking={wip.asking}

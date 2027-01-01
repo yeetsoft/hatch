@@ -988,6 +988,14 @@ export const getSplitPlan = (key: string, { blocked, stays }: SplitPlanParams) =
   const query = params.toString();
   return fetchJson<SplitPlan>(`/api/issues/${seg(key)}/split${query ? `?${query}` : ''}`);
 };
+/** Mark the ticket to be split by a session, at an open question on it or at typed words. */
+export const putSplitRequest = (key: string, request: { questionId: number } | { words: string }) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/split-request`, { method: 'PUT', ...asJson(request) });
+
+/** Take the mark back. */
+export const deleteSplitRequest = (key: string) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/split-request`, { method: 'DELETE' });
+
 /** Makes the split the plan described. A `409` is a plan gone stale or refused. */
 export const postSplit = (key: string, request: SplitRequest) =>
   fetchJson<SplitResult>(`/api/issues/${seg(key)}/split`, { method: 'POST', ...asJson(request) });

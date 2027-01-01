@@ -5,6 +5,7 @@ import {
   addComment,
   addDependency,
   clearClaim,
+  deleteSplitRequest,
   deleteIssue,
   getAmbitionProgress,
   getAmbitionRow,
@@ -153,7 +154,7 @@ import { DatedAt } from '../components/DatedAt';
 import { ParkedLine } from '../components/ParkedMark';
 import { SplitLineageLines } from '../components/SplitLineageLines';
 import { heldBy } from '../lib/stall';
-import { claimMessages, messageState, watchEvery, watching } from '../lib/messages';
+import { CLAIM_WATCH_MS, claimMessages, messageState, watchEvery, watching } from '../lib/messages';
 import { mayRefresh } from '../lib/refresh';
 import { waitingChild } from '../lib/next';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -174,7 +175,8 @@ import { moneyPhrase } from '../lib/workLog';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useRemand } from '../lib/useRemand';
 import { useSplit } from '../lib/useSplit';
-import { deferredNames, notNowAsk, splitConfirmation } from '../lib/split';
+import { deferredNames, notNowAsk, splitAskedConfirmation, splitConfirmation } from '../lib/split';
+import { SplitAskedLine } from '../components/SplitAsked';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
 import { remandOffer } from '../lib/remand';
 import { usePullIn } from '../lib/usePullIn';
@@ -802,7 +804,14 @@ export function IssuePage() {
           if (liveKey.current !== key) return;
           if (loadedStuck.status === 'fulfilled') {
             const stuck = loadedStuck.value.stuck ?? null;
-            setIssue((held) => (held?.key === key && held.stuck !== stuck ? { ...held, stuck } : held));
+            const splitAskedBy = loadedStuck.value.splitAskedBy ?? null;
+            const splitHeld = loadedStuck.value.splitHeld ?? null;
+            setIssue((held) =>
+              held?.key === key &&
+              (held.stuck !== stuck || (held.splitAskedBy ?? null) !== splitAskedBy || (held.splitHeld ?? null) !== splitHeld)
+                ? { ...held, stuck, splitAskedBy, splitHeld }
+                : held,
+            );
           }
           if (loadedComments.status === 'fulfilled') setComments(loadedComments.value);
           if (loadedEvents.status === 'fulfilled') applyEventsPage(loadedEvents.value);
@@ -848,9 +857,16 @@ export function IssuePage() {
      good save also ends an old refusal, which `load` does the same way. */
   const drawSaved = useCallback(
     (saved: Issue) => {
-      /* A write's answer carries no `stuck`, which only the single read says:
-         keep the one held for this issue, and `refreshAround` reads it again. */
-      setIssue((held) => (saved.stuck === undefined && held?.key === saved.key ? { ...saved, stuck: held.stuck } : saved));
+      /* A write's answer carries no `stuck`, `splitAskedBy` or `splitHeld`, which only
+         the single read says: keep the ones held for this issue, and `refreshAround`
+         reads them again. */
+      setIssue((held) => {
+        if (held?.key !== saved.key) return saved;
+        const next = saved.stuck === undefined ? { ...saved, stuck: held.stuck } : saved;
+        return saved.splitAskedAt && saved.splitAskedAt === held.splitAskedAt
+          ? { ...next, splitAskedBy: held.splitAskedBy, splitHeld: held.splitHeld }
+          : next;
+      });
       setError(null);
       /* An issue retyped into an ambition has not had the reads one draws from. */
       if (saved.type === 'ambition' && ambitionReadFor.current !== key) void readAmbition(key);
@@ -912,7 +928,9 @@ export function IssuePage() {
      A failed read is dropped and the next tick tries again: the page already
      says what it knows, and an error line every few seconds would say it
      louder than a message that has not been read yet. */
-  const every = watchEvery(comments, issue?.claim ?? null);
+  /* A marked ticket is watched too, claimed or not: a session answers the mark on its own. */
+  const marked = issue?.key === key && !!issue.splitAskedAt;
+  const every = watchEvery(comments, issue?.claim ?? null) ?? (marked ? CLAIM_WATCH_MS : null);
   const waiting = watching(comments, issue?.claim ?? null);
   useEffect(() => {
     if (every === null) return;
@@ -942,6 +960,18 @@ export function IssuePage() {
       document.removeEventListener('visibilitychange', refreshIf);
     };
   }, [key, every, waiting]);
+
+  /* When the mark goes - the split made, declined or taken back - the whole page reads again,
+     for the comment, the question and the other half. */
+  const markedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (marked) {
+      markedFor.current = key;
+    } else if (markedFor.current === key && issue?.key === key) {
+      markedFor.current = null;
+      void load();
+    }
+  }, [marked, issue?.key, key, load]);
 
   /* Sends what was typed into the Claim panel to the session holding the claim.
      Answers whether it went, so the box is emptied only when it did. */
@@ -1428,7 +1458,20 @@ export function IssuePage() {
   const splitting = useSplit(
     load,
     useCallback((result) => raiseSplit(splitConfirmation(result)), [raiseSplit]),
+    useCallback((asked) => raiseSplit(splitAskedConfirmation(asked)), [raiseSplit]),
   );
+
+  const [takingBack, setTakingBack] = useState(false);
+  const takeBackSplit = useCallback(async () => {
+    setTakingBack(true);
+    try {
+      drawSaved(await deleteSplitRequest(key));
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setTakingBack(false);
+    }
+  }, [key, drawSaved]);
 
   // The dialog "Pull in" raises, making a todo from this issue. Declared
   // with the other hooks for the same reason remanding is.
@@ -1568,9 +1611,15 @@ export function IssuePage() {
     }
     /* Once for each address: pressing Edit later must not pull the page back. */
     if (landedAt.current === key + hash) return;
+    const target = document.getElementById(hash.slice(1));
+    /* A comment is drawn once the thread is read, which can be after the page: wait for it. */
+    if (hash.startsWith('#comment-')) {
+      if (!target) return;
+      for (let at = target.closest('details'); at; at = at.parentElement?.closest('details') ?? null) at.open = true;
+    }
     landedAt.current = key + hash;
-    document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'center' });
-  }, [drawn, hash, key, editingPrimary]);
+    target?.scrollIntoView({ block: 'center' });
+  }, [drawn, hash, key, editingPrimary, comments]);
 
   const consoleCard = useMemo(() => (issue ? cardFromIssue(issue, 0) : null), [issue]);
 
@@ -1658,6 +1707,11 @@ export function IssuePage() {
       <ParkedLine key={issue.key} card={issue} onLookAgain={(on) => void saveLookAgain(on)} busy={lookAgainBusy} />
       {/* From history, so it stays once the ticket is closed and no longer parked. */}
       <SplitLineageLines lineage={issue.splitLineage} />
+      <SplitAskedLine
+        issue={issue}
+        busy={takingBack}
+        onTakeBack={directory?.me?.kind === 'person' ? () => void takeBackSplit() : undefined}
+      />
 
       <IssueScopeNotice projectKey={issue.projectKey} />
 
@@ -1669,7 +1723,7 @@ export function IssuePage() {
           until this card is empty the ticket does not move. And deliberately
           not an IssueSection: collapsing this would let a reader hide the
           thing that's stopping the ticket. */}
-      <Waiting issueKey={key} questions={openQuestions(comments).map((t) => fromComment(t.question))} pictures={ticketPictures(issue.specification, issue.description)} obviated={obviated} deferred={questionStatus?.isDeferred} onAnswered={() => void load()} onLeveled={() => void load()} onError={setError} parked={!!issue.parked} lookBacks={new Set(answered.filter((q) => q.lookBack).map((q) => q.id))} onNotNow={(q) => splitting.ask(notNowAsk(key, q))} />
+      <Waiting issueKey={key} questions={openQuestions(comments).map((t) => fromComment(t.question))} pictures={ticketPictures(issue.specification, issue.description)} obviated={obviated} deferred={questionStatus?.isDeferred} onAnswered={() => void load()} onLeveled={() => void load()} onError={setError} parked={!!issue.parked} lookBacks={new Set(answered.filter((q) => q.lookBack).map((q) => q.id))} onNotNow={(q) => splitting.ask({ ...notNowAsk(key, q), marked: !!issue.splitAskedAt })} />
 
       {/* Beside Waiting and for the same reason: something else is acting on
           this ticket right now, and that is worth knowing before pressing
@@ -1745,7 +1799,7 @@ export function IssuePage() {
         onRemand={(statusId) => {
           if (subtree !== null) remanding.ask(remandOffer(subtreeBoard(cardFromIssue(issue, 0), subtree, statuses), key, statusId));
         }}
-        onSplit={() => splitting.ask({ key })}
+        onSplit={() => splitting.ask({ key, marked: !!issue.splitAskedAt })}
         blocked={(status) =>
           subtree !== null ? moveBlocked(status, project, issue) : 'What is under this issue is still loading.'
         }
@@ -2200,7 +2254,7 @@ export function IssuePage() {
         onClose={remanding.close}
       />
 
-      <SplitDialog split={splitting} deferred={deferredNames(statuses)} />
+      <SplitDialog split={splitting} deferred={deferredNames(statuses)} canAsk={directory?.me?.kind === 'person'} />
 
       <PullInDialog issueKey={issue.key} pullIn={pullIn} />
 
@@ -4276,7 +4330,7 @@ export function Comments({
 
       <ul className="hatch-comments">
         {newestFirst(comments).map((comment) => (
-          <li key={comment.id} className={`hatch-comment${comment.kind ? ` hatch-comment-${comment.kind}` : ''}`}>
+          <li key={comment.id} id={`comment-${comment.id}`} className={`hatch-comment${comment.kind ? ` hatch-comment-${comment.kind}` : ''}`}>
             <div className="hatch-comment-head">
               <strong>{comment.author}</strong>
               {comment.authorKind === 'key' && <Badge>a session</Badge>}

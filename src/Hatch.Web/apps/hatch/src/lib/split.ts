@@ -16,12 +16,17 @@ import { todayUtc } from './parkedWords';
 import type { SplitCut, SplitPlan, SplitRequest, SplitResult, SplitTicket, Status } from '../types';
 
 /**
- * Whether Split is offered on a ticket: it is open, and it is an epic or the
- * board calls it stuck under one. `stuck` is the single issue read's sentence;
- * the page does not work it out.
+ * Whether Split is offered on a ticket: it is open, and it has nothing under
+ * it, or it is an epic, or the board calls it stuck under one. `stuck` is the
+ * single issue read's sentence; the page does not work it out.
  */
-export const canSplit = (type: string, status: Status | undefined, stuck: string | null | undefined): boolean =>
-  status !== undefined && !status.isTerminal && !status.isDeferred && (type === 'epic' || !!stuck);
+export const canSplit = (
+  type: string,
+  status: Status | undefined,
+  stuck: string | null | undefined,
+  hasChildren: boolean,
+): boolean =>
+  status !== undefined && !status.isTerminal && !status.isDeferred && (type === 'epic' || !!stuck || !hasChildren);
 
 /** The dialog's heading. It is about the epic, wherever the dialog was
     opened, and never the ticket it was opened on: `null` while the first
@@ -266,6 +271,13 @@ export const notNowAsk = (
   issueKey: string,
   { id, body }: { id: number; body: string },
 ): { key: string; question: SplitQuestion } => ({ key: issueKey, question: { id, issueKey, body } });
+
+/** What the corner says once a ticket is marked for a session to split. */
+export const splitAskedConfirmation = (issue: { key: string; title: string }): { issueKey: string; title: string; note: string } => ({
+  issueKey: issue.key,
+  title: issue.title,
+  note: `${issue.key} will be split by the next free runner`,
+});
 
 /** What the chicklet in the corner is raised with: the epic the work moved to, and the sentence. */
 export const splitConfirmation = (result: SplitResult): { issueKey: string; title: string; note: string } => ({

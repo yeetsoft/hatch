@@ -102,6 +102,11 @@ playbook names the issue types it applies to. Rename **Breakdown** to
 anything you like and it is still a session's; add a column nobody writes a
 playbook for and it is a person's.
 
+A ticket a person has asked a session to
+[split](issues#marking-a-ticket-to-be-split) is offered to a runner in the column
+it stands in, and nothing else moves it. Its card wears `✂ to be split`, and the
+mark's title says what it waits to be split at.
+
 The hops the board makes are below. A work ticket with children is an epic
 wherever they say epic, and one with none is a story wherever they say story.
 

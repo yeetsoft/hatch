@@ -60,6 +60,11 @@ describe('GET /api/issues/:key/split', () => {
     expect(body.waitOnEpic.map((w) => w.key)).toEqual(['W-1']);
   });
 
+  it('lists criteria only where the ticket asked about has nothing under it', async () => {
+    expect((await readFrom<SplitPlan>(state, '/api/issues/S-2/split')).body.criteria).toEqual([]);
+    expect((await readFrom<SplitPlan>(state, '/api/issues/E-1/split')).body.criteria).toBeUndefined();
+  });
+
   it('refuses a name that is not an open ticket under the epic', async () => {
     expect((await readFrom<SplitPlan>(state, '/api/issues/E-1/split?blocked=S-3')).status).toBe(400);
     expect((await readFrom<SplitPlan>(state, '/api/issues/E-1/split?blocked=X-1')).status).toBe(400);

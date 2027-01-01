@@ -19,19 +19,22 @@ import { createLedger } from './refresh';
 import { HttpError, message } from './errors';
 import { oldestOpenQuestion, pressOff, readParams, splitRequest, ticksSignature, toggled } from './split';
 import type { PressOff, SplitQuestion, Ticks } from './split';
-import type { Question, SplitPlan, SplitPlanParams, SplitRequest, SplitResult } from '../types';
+import type { Issue, Question, SplitPlan, SplitPlanParams, SplitRequest, SplitResult } from '../types';
 
 /** The calls the session makes, passed in so a test can answer them. */
 export interface SplitReads {
   getSplitPlan: (key: string, params: SplitPlanParams) => Promise<SplitPlan>;
   getIssueQuestions: (key: string) => Promise<Question[]>;
   postSplit: (key: string, request: SplitRequest) => Promise<SplitResult>;
+  putSplitRequest: (key: string, request: { questionId: number } | { words: string }) => Promise<Issue>;
 }
 
 /** What a caller may hand the dialog: the ticket it was opened on, and a question to start from. */
 export interface SplitAsk {
   key: string;
   question?: SplitQuestion;
+  /** The ticket is already marked for a session to split, so that press is not offered again. */
+  marked?: boolean;
 }
 
 /** Everything the dialog draws. A new object after every change. */
@@ -39,6 +42,12 @@ export interface SplitView {
   open: boolean;
   /** The key the dialog was opened on. */
   opened: string | null;
+  /** The opened ticket has nothing under it, so a session may be asked to split it. */
+  leaf: boolean;
+  /** It has nothing under it and is under no ticket: the dialog asks which of two presses. */
+  choice: boolean;
+  /** It is already marked to be split. */
+  marked: boolean;
   /** The epic being split, once the first read has said which. */
   epic: string | null;
   /** The first reads are not done: no lists are drawn yet. */
@@ -82,8 +91,10 @@ export interface SplitSession {
   setDay: (day: string) => void;
   /** Ticks or unticks a ticket that waits on the epic itself. */
   toggleNotWaiting: (key: string) => void;
-  /** The one call that writes. */
+  /** Splits the ticket, or parks it whole. */
   confirm: () => void;
+  /** Marks the opened ticket for a session to split, at the question or the words in the field. */
+  askSession: () => void;
   /** Leaves everything as it is: nothing is sent. */
   close: () => void;
   /** Swaps in the latest `reload` and `onSplit`, which a page that renders again hands over. */
@@ -95,11 +106,15 @@ export interface SplitHandlers {
   reload: () => Promise<void>;
   /** Told once the split went through and the page has read again. */
   onSplit?: (result: SplitResult) => void;
+  /** Told once the ticket is marked for a session and the page has read again. */
+  onAsked?: (issue: Issue) => void;
 }
 
 interface State {
   open: boolean;
   opened: string | null;
+  leaf: boolean;
+  marked: boolean;
   epic: string | null;
   opening: boolean;
   plan: SplitPlan | null;
@@ -128,6 +143,8 @@ const none: Ticks = { blocked: new Set(), off: new Set() };
 const closed: State = {
   open: false,
   opened: null,
+  leaf: false,
+  marked: false,
   epic: null,
   opening: false,
   plan: null,
@@ -158,9 +175,10 @@ export function createSplitSession({
   onChange,
   reload,
   onSplit,
+  onAsked,
 }: { reads: SplitReads; onChange: () => void } & SplitHandlers): SplitSession {
   const ledger = createLedger();
-  let handlers: SplitHandlers = { reload, onSplit };
+  let handlers: SplitHandlers = { reload, onSplit, onAsked };
   let state: State = closed;
   let snapshot: SplitView | null = null;
   /** Moving tickets already asked with no open question, so a tick does not
@@ -179,6 +197,9 @@ export function createSplitSession({
     snapshot = {
       open: state.open,
       opened: state.opened,
+      leaf: state.leaf,
+      choice: state.leaf && state.plan !== null && state.plan.key === state.opened,
+      marked: state.marked,
       epic: state.epic,
       opening: state.opening,
       plan: state.plan,
@@ -227,6 +248,16 @@ export function createSplitSession({
     return null;
   };
 
+  /** The oldest open question on one ticket, or null where it has none or cannot be read. */
+  const questionOn = async (key: string): Promise<SplitQuestion | null> => {
+    try {
+      const found = oldestOpenQuestion(await reads.getIssueQuestions(key));
+      return found ? { id: found.id, issueKey: found.issueKey, body: found.body } : null;
+    } catch {
+      return null;
+    }
+  };
+
   const open = async (ask: SplitAsk, ticket: number) => {
     try {
       let plan = await reads.getSplitPlan(ask.key, bare);
@@ -239,6 +270,8 @@ export function createSplitSession({
       }
 
       const epic = plan.key;
+      // The first read is for the opened ticket, so only it says whether that one has anything under it.
+      const leaf = plan.criteria != null;
       // Named at once, so the heading is never about the ticket it was opened
       // on: the lists still wait on `plan`, which stays null until the read
       // below lands.
@@ -261,11 +294,13 @@ export function createSplitSession({
         }
       }
 
-      const question = ask.question ?? (await findQuestion(plan));
+      // Under no ticket and with nothing under it, nothing moves, so the question is the ticket's own.
+      const question = ask.question ?? (leaf && epic === ask.key ? await questionOn(ask.key) : await findQuestion(plan));
       if (!ledger.isCurrent(ticket)) return;
 
       set({
         opening: false,
+        leaf,
         epic,
         plan,
         ticks,
@@ -360,7 +395,7 @@ export function createSplitSession({
         onChange();
         return;
       }
-      state = { ...closed, open: true, opened: ask.key, opening: true };
+      state = { ...closed, open: true, opened: ask.key, marked: ask.marked ?? false, opening: true };
       snapshot = null;
       onChange();
       void open(ask, ticket);
@@ -431,6 +466,40 @@ export function createSplitSession({
           } else {
             set({ busy: false, error: message(err) });
           }
+        }
+      })();
+    },
+
+    askSession: () => {
+      const { opened, plan, question, words } = state;
+      // Not while a plan is on its way: the read may yet change the words in the field.
+      if (!plan || opened === null || !state.leaf || state.marked || state.busy || state.reading || words.trim() === '') return;
+
+      // A question on the ticket that was left as it was is named; anything else goes as words.
+      const request =
+        question !== null && question.issueKey === opened && words === question.body
+          ? { questionId: question.id }
+          : { words: words.trim() };
+      const ticket = ledger.begin();
+      set({ busy: true, error: null, notice: null });
+
+      void (async () => {
+        try {
+          const issue = await reads.putSplitRequest(opened, request);
+          try {
+            await handlers.reload();
+          } catch {
+            // The ticket is marked; the page reports its own failure to read.
+          }
+          handlers.onAsked?.(issue);
+          if (ledger.isCurrent(ticket)) {
+            ledger.invalidate();
+            state = closed;
+            snapshot = null;
+            onChange();
+          }
+        } catch (err) {
+          if (ledger.isCurrent(ticket)) set({ busy: false, error: message(err) });
         }
       })();
     },

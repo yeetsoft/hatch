@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSplitSession } from './splitSession';
 import type { SplitReads } from './splitSession';
 import { HttpError } from './errors';
-import type { Question, SplitPlan, SplitPlanParams, SplitResult, SplitTicket } from '../types';
+import type { Issue, Question, SplitPlan, SplitPlanParams, SplitResult, SplitTicket } from '../types';
 
 const ticket = (key: string, over: Partial<SplitTicket> = {}): SplitTicket => ({
   key,
@@ -71,13 +71,15 @@ const board = (over: Partial<SplitReads> = {}) => {
       key === 'S-2' ? [question(5, 'S-2', '2026-12-02'), question(4, 'S-2', '2026-12-01')] : [],
     ),
     postSplit: vi.fn(async () => result),
+    putSplitRequest: vi.fn(async (key: string) => ({ key, title: `${key} title` }) as Issue),
     ...over,
   };
   const changes = vi.fn();
   const reload = vi.fn(async () => undefined);
   const onSplit = vi.fn();
-  const session = createSplitSession({ reads, onChange: changes, reload, onSplit });
-  return { reads, session, asked, changes, reload, onSplit };
+  const onAsked = vi.fn();
+  const session = createSplitSession({ reads, onChange: changes, reload, onSplit, onAsked });
+  return { reads, session, asked, changes, reload, onSplit, onAsked };
 };
 
 describe('opening on the epic', () => {
@@ -770,5 +772,109 @@ describe('naming the epic', () => {
     held.resolve(plan({ stuck: [] }));
     await settle();
     expect(session.view().opening).toBe(false);
+  });
+});
+
+describe('a ticket with nothing under it', () => {
+  /** S-7 under no ticket: nothing moves, and the plan says it has no child by listing its criteria. */
+  const alone = (over: Partial<SplitReads> = {}) =>
+    board({
+      getSplitPlan: vi.fn(async () => plan({ key: 'S-7', whole: true, title: null, criteria: [] })),
+      getIssueQuestions: vi.fn(async (key: string) => [question(8, key, '2026-12-01', 'Which terms?')]),
+      ...over,
+    });
+
+  it('under no ticket, asks which press, and fills its own oldest open question', async () => {
+    const { session } = alone();
+    session.ask({ key: 'S-7' });
+    await settle();
+
+    const view = session.view();
+    expect(view.leaf).toBe(true);
+    expect(view.choice).toBe(true);
+    expect(view.words).toBe('Which terms?');
+  });
+
+  it('under another, is a leaf with no choice', async () => {
+    const { session } = board({ getSplitPlan: vi.fn(async () => plan({ criteria: [], moves: [ticket('S-2')] })) });
+    session.ask({ key: 'S-2' });
+    await settle();
+
+    expect(session.view().leaf).toBe(true);
+    expect(session.view().choice).toBe(false);
+  });
+
+  it('is no leaf where the plan lists no criteria', async () => {
+    const { session, reads } = board();
+    session.ask({ key: 'E-1' });
+    await settle();
+
+    expect(session.view().leaf).toBe(false);
+    session.askSession();
+    await settle();
+    expect(reads.putSplitRequest).not.toHaveBeenCalled();
+  });
+
+  it('names the question left as it was, reads the page again, tells who asked and closes', async () => {
+    const { session, reads, reload, onAsked } = alone();
+    session.ask({ key: 'S-7' });
+    await settle();
+
+    session.askSession();
+    await settle();
+
+    expect(reads.putSplitRequest).toHaveBeenCalledWith('S-7', { questionId: 8 });
+    expect(reload).toHaveBeenCalled();
+    expect(onAsked).toHaveBeenCalledWith(expect.objectContaining({ key: 'S-7' }));
+    expect(session.view().open).toBe(false);
+    expect(reads.postSplit).not.toHaveBeenCalled();
+  });
+
+  it('sends changed words as words', async () => {
+    const { session, reads } = alone();
+    session.ask({ key: 'S-7' });
+    await settle();
+
+    session.setWords('  Which provider? ');
+    session.askSession();
+    await settle();
+
+    expect(reads.putSplitRequest).toHaveBeenCalledWith('S-7', { words: 'Which provider?' });
+  });
+
+  it('sends nothing while the field is empty, or on a ticket already marked', async () => {
+    const empty = alone();
+    empty.session.ask({ key: 'S-7' });
+    await settle();
+    empty.session.setWords('   ');
+    empty.session.askSession();
+    await settle();
+    expect(empty.reads.putSplitRequest).not.toHaveBeenCalled();
+
+    const marked = alone();
+    marked.session.ask({ key: 'S-7', marked: true });
+    await settle();
+    marked.session.askSession();
+    await settle();
+    expect(marked.reads.putSplitRequest).not.toHaveBeenCalled();
+    expect(marked.session.view().marked).toBe(true);
+  });
+
+  it('shows a refusal and stays open', async () => {
+    const { session, reload } = alone({
+      putSplitRequest: vi.fn(async () => {
+        throw new HttpError('S-7 is parked, so it cannot be split.', 409);
+      }),
+    });
+    session.ask({ key: 'S-7' });
+    await settle();
+
+    session.askSession();
+    await settle();
+
+    expect(session.view().error).toBe('S-7 is parked, so it cannot be split.');
+    expect(session.view().open).toBe(true);
+    expect(session.view().busy).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
   });
 });
