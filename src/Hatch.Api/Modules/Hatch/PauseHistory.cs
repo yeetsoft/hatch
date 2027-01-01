@@ -2,15 +2,27 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// When an issue was paused, read off the priority changes of the issue and of
-/// the ancestors whose level can reach it (<see cref="PriorityTree.PriorityChain"/>).
+/// the ancestors whose level can reach it (<see cref="PriorityTree.PriorityHistoryChain"/>).
 /// No database and no clock: the caller says which instants it means. Whether an
 /// issue is paused now is <see cref="PriorityTree.Effective"/>'s answer and not
 /// this one's, so the two cannot disagree with the dispatcher.
 /// </summary>
 internal static class PauseHistory
 {
-    /// <summary>One change to an issue's own priority; a null side is <c>inherit</c>.</summary>
-    internal sealed record Change(long IssueId, long EventId, DateTimeOffset At, int? From, int? To, string? By = null);
+    /// <summary>
+    /// One change to an issue's own priority; a null side is <c>inherit</c>. <see cref="By"/> is the name of who
+    /// made it; <see cref="FromSetter"/> and <see cref="ToSetter"/> are who set the level on each side, as far as
+    /// the event says.
+    /// </summary>
+    internal sealed record Change(
+        long IssueId, long EventId, DateTimeOffset At, int? From, int? To, string? By = null,
+        Setter FromSetter = default, Setter ToSetter = default);
+
+    /// <summary>
+    /// Who set a level, for judging it across a project line: a person, or a session's split. Neither where
+    /// nothing is recorded.
+    /// </summary>
+    internal readonly record struct Setter(Guid? Person, bool BySplit);
 
     /// <summary>A stretch of paused time, the project's or the issue's: <see cref="From"/> inside it, <see cref="To"/> outside.</summary>
     internal sealed record Span(DateTimeOffset From, DateTimeOffset To)

@@ -17,7 +17,8 @@ namespace Hatch.Api.Tests.Hatch;
 /// day to look again, the question comes back on the Ballot that day, the answer leaves the work parked, and
 /// lifting the pause puts every ticket back in its column with the first session told what it missed. A second case
 /// lifts the pause first. Each step is a call another story has already tested alone; this pins that they still
-/// fit together.
+/// fit together. The last cases put a story of a second project under the epic, and read it once the pause is
+/// lifted and nothing on the epic's row says who paused it.
 ///
 /// <para>It points at <c>HATCH_TEST_DATABASE_URL</c>, which is dropped and recreated, so it must never name a
 /// database anybody uses. Run it with <c>make test-api-db API_FILTER=ParkedSplitToReturnTests</c>.</para>
@@ -174,12 +175,73 @@ public class ParkedSplitToReturnTests
         Assert.Equal(0, (await rig.AttentionAsync()).ParkedOnBallot);
     }
 
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ASplitAcrossProjects_LiftedByAPerson_TellsTheOtherProjectsStoryWhatItMissed(bool splitByAKey)
+    {
+        Skip.IfNot(HatchDatabase.Available, SkipReason);
+        var (rig, parked, liftedAt) = await SplitAnswerAndLiftAsync(splitByAKey);
+
+        var told = (await rig.WorkAsync(parked.Other!.Key)).WhileParked;
+
+        Assert.True(told is not null, $"the first read of {parked.Other.Key} says nothing of the pause");
+        Assert.Equal((Now, liftedAt), (told!.From, told.To));
+        Assert.True(told.WaitedForQuestion);
+        Assert.Equal("which processor?", told.Question!.Body);
+        Assert.Equal(parked.Epic.Key, told.Question.IssueKey);
+        Assert.Equal("the bank's own", Assert.Single(told.Question.Answers).Body);
+    }
+
+    [SkippableFact]
+    public async Task APauseWhoseSetterHasNoSayInTheOtherProject_IsNotCountedThere()
+    {
+        Skip.IfNot(HatchDatabase.Available, SkipReason);
+        var rig = await Rig.SeedAsync(acrossProjects: true);
+        var parked = await rig.SplitAsync(lookAgainOn: null);
+
+        // Who may set a level is judged as it stands at the read, so this is the split by somebody with no say there.
+        await rig.NarrowThePersonToTheEpicsProjectAsync();
+        rig.Time.Advance(TimeSpan.FromDays(2));
+        await rig.LiftAsync(parked.Epic.Key);
+        rig.Time.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Null((await rig.WorkAsync(parked.Other!.Key)).WhileParked);
+        Assert.NotNull((await rig.WorkAsync(parked.Blocked.Key)).WhileParked);
+    }
+
+    [SkippableFact]
+    public async Task AReaderWhoCannotSeeTheEpicsProject_IsToldOfThePause_AndNothingOfTheEpic()
+    {
+        Skip.IfNot(HatchDatabase.Available, SkipReason);
+        var (rig, parked, liftedAt) = await SplitAnswerAndLiftAsync(splitByAKey: true);
+
+        var told = (await rig.WorkAsync(parked.Other!.Key, sees: rig.OtherProjectId)).WhileParked;
+
+        Assert.Equal(new WorkWhileParkedDto(Now, liftedAt, true), told);
+    }
+
+    private static async Task<(Rig Rig, Parked Parked, DateTimeOffset LiftedAt)> SplitAnswerAndLiftAsync(bool splitByAKey)
+    {
+        var rig = await Rig.SeedAsync(acrossProjects: true);
+        var parked = await rig.SplitAsync(lookAgainOn: null, byAKey: splitByAKey);
+
+        rig.Time.Advance(TimeSpan.FromDays(2));
+        await rig.AnswerAsync(
+            (await rig.WorkAsync(parked.Epic.Key)).Issue.Parked!.WaitsFor!.IssueKey, parked.QuestionId, "the bank's own");
+        var liftedAt = rig.Time.GetUtcNow();
+        await rig.LiftAsync(parked.Epic.Key);
+        rig.Time.Advance(TimeSpan.FromMinutes(1));
+
+        return (rig, parked, liftedAt);
+    }
+
     // ---- The world ----
 
     private sealed record Ticket(long Id, string Key, int StatusId);
 
     /// <summary>What a split made: the new epic, the two stories moved under it, and the question it waits for.</summary>
-    private sealed record Parked(Ticket Epic, Ticket Blocked, Ticket Waiting, long QuestionId)
+    private sealed record Parked(Ticket Epic, Ticket Blocked, Ticket Waiting, long QuestionId, Ticket? Other = null)
     {
         public IReadOnlyList<string> Keys => [Epic.Key, Blocked.Key, Waiting.Key];
     }
@@ -192,6 +254,15 @@ public class ParkedSplitToReturnTests
         public required Ticket Waiting { get; init; }
         public required long QuestionId { get; init; }
         public required int Todo { get; init; }
+
+        /// <summary>The second project's story under the epic, waiting on the blocked one; null where there is no second project.</summary>
+        public Ticket? Other { get; init; }
+
+        /// <summary>The second project's id, where there is one.</summary>
+        public int OtherProjectId { get; init; }
+
+        /// <summary>The one person who writes. Live to the reads too, so a level set by them can cross a project line.</summary>
+        private readonly Actor ada = new(ActorKind.Person, Guid.NewGuid(), "Ada");
 
         /// <summary>The one clock every controller reads, so the walk can move it.</summary>
         public FakeTimeProvider Time { get; } = new(Now);
@@ -216,7 +287,7 @@ public class ParkedSplitToReturnTests
         public HatchContext Context() =>
             new(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(Connection).Options);
 
-        public static async Task<Rig> SeedAsync()
+        public static async Task<Rig> SeedAsync(bool acrossProjects = false)
         {
             var connection = await HatchDatabase.PrepareAsync();
             await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connection).Options);
@@ -260,15 +331,53 @@ public class ParkedSplitToReturnTests
             await db.SaveChangesAsync();
 
             Ticket Of(EfHatchIssue i) => new(i.Id, IssueKey.Format(project.Key, i.Number), i.StatusId);
-            return new Rig
+
+            Ticket? other = null;
+            var otherProjectId = 0;
+            if (acrossProjects)
+            {
+                var second = new EfHatchProject { Key = "BRW", Name = "Brew", CreatedAt = Now };
+                db.Projects.Add(second);
+                await db.SaveChangesAsync();
+                otherProjectId = second.Id;
+
+                // Numbered apart from the first project's, so a number alone still names one ticket here.
+                var story = new EfHatchIssue
+                {
+                    ProjectId = second.Id, Number = 101, Type = "story", Title = "the ledger", StatusId = todo.Id,
+                    Parent = epic, Rank = 101 * RankService.Gap, CreatedBy = "a person", CreatedAt = Now, UpdatedAt = Now,
+                };
+                db.Issues.Add(story);
+                second.NextIssueNumber = 102;
+                await db.SaveChangesAsync();
+                db.Dependencies.Add(new EfHatchIssueDependency { IssueId = story.Id, DependsOnId = blocked.Id, CreatedBy = "a person", CreatedAt = Now });
+                await db.SaveChangesAsync();
+                other = new Ticket(story.Id, IssueKey.Format(second.Key, story.Number), story.StatusId);
+            }
+
+            var rig = new Rig
             {
                 Connection = connection,
+                Other = other,
+                OtherProjectId = otherProjectId,
                 Original = Of(epic),
                 Blocked = Of(blocked),
                 Waiting = Of(waiting),
                 QuestionId = question.Id,
                 Todo = todo.Id,
             };
+            rig.readers.Live.Add(rig.ada);
+            return rig;
+        }
+
+        /// <summary>Takes the second project out of the writer's scope.</summary>
+        public async Task NarrowThePersonToTheEpicsProjectAsync()
+        {
+            await using var db = Context();
+            var first = await db.Projects.AsNoTracking().SingleAsync(p => p.Key == "AER");
+            db.PersonScopes.Add(new EfHatchPersonScope { PersonId = ada.Id, Mode = PersonScopeMode.Some, UpdatedBy = "test", UpdatedAt = Now });
+            db.PersonScopeProjects.Add(new EfHatchPersonScopeProject { PersonId = ada.Id, ProjectId = first.Id });
+            await db.SaveChangesAsync();
         }
 
         // ---- Writing, as a person ----
@@ -276,17 +385,28 @@ public class ParkedSplitToReturnTests
         private StubActorDirectory Writers(out StubCallerIdentity caller)
         {
             var actors = new StubActorDirectory();
-            var ada = actors.AddPerson("Ada");
+            actors.Live.Add(ada);
             actors.Me = ada;
             caller = new StubCallerIdentity { Local = ada };
             return actors;
         }
 
         /// <summary>Plans the split of the original epic around the blocked story, then makes it, with a day to look again.</summary>
-        public async Task<Parked> SplitAsync(string? lookAgainOn)
+        public async Task<Parked> SplitAsync(string? lookAgainOn, bool byAKey = false)
         {
+            if (byAKey) await ClaimOriginalAsync();
+
             await using var db = Context();
-            var actors = Writers(out var caller);
+            var actors = Writers(out var person);
+            ICallerIdentity caller = person;
+            if (byAKey)
+            {
+                actors.Me = null;
+                caller = new WorkControllerTests.StubCallerIdentity
+                {
+                    Key = new EfApiKey { Name = "a-session", Prefix = "hatch_ak_", Hash = [], CreatedAt = Now },
+                };
+            }
             var claims = TestClaims.With();
             var dispatch = new Dispatch(db, actors, claims, Time);
 
@@ -305,23 +425,38 @@ public class ParkedSplitToReturnTests
             var epic = await read.Issues.AsNoTracking().SingleAsync(i => i.FiledFromId == Original.Id);
             var project = await read.Projects.AsNoTracking().SingleAsync(p => p.Id == epic.ProjectId);
             var moved = await read.Issues.AsNoTracking().Where(i => i.ParentId == epic.Id).ToListAsync();
-            Assert.Equal(
-                new[] { Blocked.Id, Waiting.Id }.Order(), moved.Select(i => i.Id).Order());
+            var expected = new List<long> { Blocked.Id, Waiting.Id };
+            if (Other is not null) expected.Add(Other.Id);
+            Assert.Equal(expected.Order(), moved.Select(i => i.Id).Order());
             var question = await read.Comments.AsNoTracking().SingleAsync(c => c.Id == epic.WaitsForQuestionId);
 
             Ticket Of(EfHatchIssue i) => new(i.Id, IssueKey.Format(project.Key, i.Number), i.StatusId);
             return new Parked(
-                Of(epic), Of(moved.Single(i => i.Id == Blocked.Id)), Of(moved.Single(i => i.Id == Waiting.Id)), question.Id);
+                Of(epic), Of(moved.Single(i => i.Id == Blocked.Id)), Of(moved.Single(i => i.Id == Waiting.Id)), question.Id,
+                Other);
+        }
+
+        /// <summary>The claim a key's split is let in on.</summary>
+        private async Task ClaimOriginalAsync()
+        {
+            await using var db = Context();
+            var epic = await db.Issues.SingleAsync(i => i.Id == Original.Id);
+            (epic.ClaimToken, epic.ClaimedBy, epic.ClaimRunner) = (Guid.NewGuid(), "a-session", "runner-1");
+            (epic.ClaimedAt, epic.ClaimHeartbeatAt) = (Time.GetUtcNow(), Time.GetUtcNow());
+            await db.SaveChangesAsync();
         }
 
         /// <summary>Answers a question as a person, the way the Ballot does.</summary>
-        public async Task AnswerAsync(QuestionDto question, string body)
+        public Task AnswerAsync(QuestionDto question, string body) => AnswerAsync(question.IssueKey, question.Id, body);
+
+        /// <summary>The same, for a question named by the ticket it is on and its id.</summary>
+        public async Task AnswerAsync(string issueKey, long questionId, string body)
         {
             await using var db = Context();
-            IssueKey.TryParse(question.IssueKey, out _, out var number);
+            IssueKey.TryParse(issueKey, out _, out var number);
             var on = await db.Issues.AsNoTracking().SingleAsync(i => i.Number == number);
             var written = await new QuestionAnswers(db, Time).WriteAsync(
-                on.Id, question.Id, body, new AnsweringActor("Ada", ActorKind.Person), null, default);
+                on.Id, questionId, body, new AnsweringActor("Ada", ActorKind.Person), null, default);
             Assert.NotNull(written);
         }
 
@@ -420,9 +555,14 @@ public class ParkedSplitToReturnTests
         }
 
         /// <summary>A runner's read of one ticket by key, the way a session is given it.</summary>
-        public async Task<WorkDto> WorkAsync(string key)
+        /// <param name="sees">The one project the reader's scope holds; every project where null.</param>
+        public async Task<WorkDto> WorkAsync(string key, int? sees = null)
         {
-            await using var db = Context();
+            await using var db = sees is { } project
+                ? new HatchContext(
+                    new DbContextOptionsBuilder<HatchContext>().UseNpgsql(Connection).Options,
+                    new RequestScope { Current = new VisibleProjects(false, new HashSet<int> { project }) })
+                : Context();
             var result = await WorkController(db).GetWork(key, null, default);
             return Assert.IsType<WorkDto>(result.Value ?? (result.Result as OkObjectResult)?.Value);
         }

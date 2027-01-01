@@ -1647,6 +1647,63 @@ public class WorkControllerTests
         Assert.Equal((Now.AddDays(-40), Now.AddHours(-1)), (parked!.From, parked.To));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Work_WhileParked_APauseAcrossProjectsWithNoSetterOfItsOwn_IsJudgedByTheOneItsLiftRecords(bool onRecord)
+    {
+        var h = await NewAsync();
+        var ann = h.Actors.AddPerson("Ann");
+        var (epic, story) = await EpicAcrossAsync(h);
+        await h.LogEventAsync(epic, EfHatchIssueEvent.PriorityChanged, new { from = "inherit", to = "paused" }, Now.AddDays(-40));
+        object lift = onRecord ? new { from = "paused", to = "inherit", wasBy = ann.Id } : new { from = "paused", to = "inherit" };
+        await h.LogEventAsync(epic, EfHatchIssueEvent.PriorityChanged, lift, Now.AddHours(-1));
+
+        var parked = await WhileParkedAsync(h, story);
+
+        Assert.Equal(onRecord ? new WorkWhileParkedDto(Now.AddDays(-40), Now.AddHours(-1)) : null, parked);
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_AnEpicFiledPausedInAnotherProject_IsCountedFromTheStorysFiling()
+    {
+        var h = await NewAsync();
+        var ann = h.Actors.AddPerson("Ann");
+        var (epic, story) = await EpicAcrossAsync(h);
+        // Filing it paused wrote no event, so the lift is all the trail holds.
+        await h.LogEventAsync(epic, EfHatchIssueEvent.PriorityChanged, new { from = "paused", to = "inherit", wasBy = ann.Id }, Now.AddHours(-1));
+
+        var parked = await WhileParkedAsync(h, story);
+
+        Assert.Equal(new WorkWhileParkedDto(story.CreatedAt, Now.AddHours(-1)), parked);
+    }
+
+    [Fact]
+    public async Task Work_WhileParked_TheQuestionOfAnEpicThatNeverHeldIt_IsNotShown()
+    {
+        var h = await NewAsync();
+        var (epic, story) = await EpicAcrossAsync(h);
+        await WaitsForAsync(h, epic, "the epic's?");
+        await h.LogEventAsync(epic, EfHatchIssueEvent.PriorityChanged, new { from = "inherit", to = "paused" }, Now.AddDays(-40));
+        await h.LogEventAsync(epic, EfHatchIssueEvent.PriorityChanged, new { from = "paused", to = "inherit" }, Now.AddDays(-30));
+        await ParkedAsync(h, story);
+
+        var parked = await WhileParkedAsync(h, story);
+
+        Assert.Equal(new WorkWhileParkedDto(Now.AddDays(-40), Now.AddHours(-1)), parked);
+    }
+
+    /// <summary>A story of the first project, filed 100 days ago, under an epic of a second.</summary>
+    private static async Task<(EfHatchIssue Epic, EfHatchIssue Story)> EpicAcrossAsync(Harness h)
+    {
+        var other = await h.AddProjectAsync("BBB");
+        var epic = await h.FileAsync("epic", "payments", h.InProgress, projectId: other);
+        var story = await h.FileAsync("story", "the story", h.InProgress, parentId: epic.Id);
+        story.CreatedAt = Now.AddDays(-100);
+        await h.Db.SaveChangesAsync();
+        return (epic, story);
+    }
+
     [Fact]
     public async Task Work_WhileParked_CountsItsProjectsPause()
     {
