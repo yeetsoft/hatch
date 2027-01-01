@@ -2,7 +2,7 @@ import { Badge, Card, Table, Text } from '@hatch/ui';
 import { StatusPill } from './StatusPill';
 import { TypeBadge } from './TypeBadge';
 import { PromptDiff } from './PromptDiff';
-import { deniedToolsDraft, isReviewPlaybook, playbookLabel, projectLabel } from '../lib/playbooks';
+import { ANY_OPEN_COLUMN, deniedToolsDraft, isReviewPlaybook, playbookLabel, projectLabel } from '../lib/playbooks';
 import { proposalFieldRows, promptChanged } from '../lib/playbookProposals';
 import type { Playbook, PlaybookProposalChange, Status } from '../types';
 
@@ -29,7 +29,9 @@ export function PlaybookProposalCard({
   return (
     <Card>
       <div className="hatch-playbook-proposal-head">
-        {isReviewPlaybook(before) ? (
+        {before.splits ? (
+          <Text tone="muted" as="span">{ANY_OPEN_COLUMN}</Text>
+        ) : isReviewPlaybook(before) ? (
           <>
             {fromStatus ? <StatusPill status={fromStatus} /> : <strong>{before.fromStatusName}</strong>}{' '}
             <Text tone="muted" as="span">review playbook</Text>
@@ -123,6 +125,8 @@ function fieldValue(field: string, p: Playbook, statuses: Status[]) {
       return p.shapesAmbition ? 'yes' : 'no';
     case 'designs':
       return p.designs ? 'yes' : 'no';
+    case 'splits':
+      return p.splits ? 'yes' : 'no';
     case 'projectId':
       return projectLabel(p);
     default:

@@ -27,6 +27,7 @@ const BEFORE: Playbook = {
   worksOutChanges: false,
   shapesAmbition: false,
   designs: false,
+  splits: false,
   quietLimitSeconds: null,
   unreachableReason: null,
   maxRunSeconds: null,
@@ -137,6 +138,26 @@ describe('PlaybookProposalCard', () => {
     expect(flagRow).toContain('>no<');
     expect(flagRow).toContain('>yes<');
     expect(flagRow.match(/hatch-playbook-proposal-cell--changed/g)).toHaveLength(2);
+  });
+
+  it('shows the splits flag before and after as no and yes', () => {
+    const after: Playbook = { ...BEFORE, splits: true };
+    const html = renderToStaticMarkup(
+      <PlaybookProposalCard change={change({ after, changedFields: ['splits'] })} statuses={STATUSES} />,
+    );
+    const rows = html.match(/<tr>.*?<\/tr>/gs) ?? [];
+    const flagRow = rows.find((r) => r.includes('>Splits<'))!;
+    expect(flagRow).toContain('>no<');
+    expect(flagRow).toContain('>yes<');
+    expect(flagRow.match(/hatch-playbook-proposal-cell--changed/g)).toHaveLength(2);
+  });
+
+  it('says Any open column in place of the two pills for a row that splits', () => {
+    const before: Playbook = { ...BEFORE, splits: true };
+    const html = renderToStaticMarkup(
+      <PlaybookProposalCard change={change({ before, after: before, changedFields: ['model'] })} statuses={STATUSES} />,
+    );
+    expect(html).toContain('Any open column');
   });
 
   it('shows the out-of-date badge and its exact reason', () => {

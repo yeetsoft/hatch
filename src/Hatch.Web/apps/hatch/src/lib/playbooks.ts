@@ -16,12 +16,19 @@ import type { IssueType, Playbook, PlaybookFileDto } from '../types';
 export const isReviewPlaybook = (p: Pick<Playbook, 'fromStatusId' | 'toStatusId'>): boolean =>
   p.fromStatusId === p.toStatusId;
 
+/** What a row that splits shows where its two columns would go: the board reads neither. */
+export const ANY_OPEN_COLUMN = 'Any open column';
+
 /**
  * The move a row is for, as a phrase: `todo to in progress`, or `review
- * review` for the review playbook. What a control's accessible name is
- * built from, so two rows on one page never share one.
+ * review` for the review playbook, or `Any open column` for a row that
+ * splits. What a control's accessible name is built from, so two rows on one
+ * page never share one.
  */
-export function transitionLabel(p: Pick<Playbook, 'fromStatusId' | 'toStatusId' | 'fromStatusName' | 'toStatusName'>): string {
+export function transitionLabel(
+  p: Pick<Playbook, 'fromStatusId' | 'toStatusId' | 'fromStatusName' | 'toStatusName'> & { splits?: boolean },
+): string {
+  if (p.splits) return ANY_OPEN_COLUMN;
   return isReviewPlaybook(p) ? `${p.fromStatusName} review` : `${p.fromStatusName} to ${p.toStatusName}`;
 }
 
