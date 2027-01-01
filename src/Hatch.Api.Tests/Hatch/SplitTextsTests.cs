@@ -92,6 +92,78 @@ public class SplitTextsTests
         Assert.True(text.Length - near.Length < 400);
     }
 
+    // ---- A cut ----
+
+    private static SplitTexts.Cut Facts(string? under = "HA-60", string? left = null, params string[] also) => new(
+        On, "Which terms?", "HA-61", under,
+        [new(1, "one"), new(2, "two\nwraps")], [new(3, "three"), new(4, "four\n\nafter a blank")],
+        also, "it works alone", left);
+
+    [Fact]
+    public void ACutOriginal_TakesTheSentText_AndAQuotedBlockUnderOneHeading()
+    {
+        var text = SplitTexts.OriginalCut("Old.", "Sent.\n\n## Acceptance criteria\n\n- one\n- two\n", Facts(left: "the form", also: ["HA-9", "HA-10"]));
+
+        Assert.StartsWith("Sent.\n\n## Acceptance criteria\n\n- one\n- two\n\n## Split off\n\n2026-12-31: Which terms?\n\nNow HA-61, under HA-60.", text);
+        Assert.Contains("Criteria that moved:\n- **3** three\n- **4** four\n\n  after a blank", text);
+        Assert.Contains("Also moved:\n- HA-9\n- HA-10", text);
+        Assert.EndsWith("Left on the branch: the form\n", text);
+        Assert.Equal(["one", "two"], AcceptanceCriteria.Read(text).Criteria);
+    }
+
+    [Fact]
+    public void ACutOriginal_WithNothingElse_LeavesOutTheEmptyParts()
+    {
+        var text = SplitTexts.OriginalCut("", "Sent.", Facts(under: null));
+
+        Assert.Contains("Now HA-61.\n\nCriteria that moved:", text);
+        Assert.DoesNotContain("Also moved", text);
+        Assert.DoesNotContain("Left on the branch", text);
+    }
+
+    [Fact]
+    public void ACutOriginal_CarriesTheOldRecordOver_WhereTheSentTextHasNone_AndAddsToItWhereItHas()
+    {
+        var old = SplitTexts.OriginalCut("", "First.", Facts(left: "old branch"));
+
+        var carried = SplitTexts.OriginalCut(old, "Rewritten.", Facts() with { On = On.AddDays(1), Half = "HA-70" });
+        var kept = SplitTexts.OriginalCut(old, old.Replace("First.", "Mine."), Facts() with { Half = "HA-71" });
+
+        foreach (var text in new[] { carried, kept })
+        {
+            Assert.Equal(1, Count(text, "## Split off"));
+            Assert.Contains("Left on the branch: old branch", text);
+            Assert.True(text.IndexOf("Now HA-61", StringComparison.Ordinal) < text.IndexOf("Now HA-7", StringComparison.Ordinal));
+        }
+
+        Assert.StartsWith("Rewritten.\n\n## Split off", carried);
+    }
+
+    [Fact]
+    public void ANewHalf_OpensWithWhatItWaitsFor_AndALinkToTheOriginal()
+    {
+        var text = SplitTexts.NewHalf("Paused until this is decided: Q?\n\nIt also waits on HA-3.", "HA-5", "\n\nSent.\n\n## Acceptance criteria\n\n- one\n\n");
+
+        Assert.Equal(
+            "Paused until this is decided: Q?\n\nIt also waits on HA-3.\n\nSplit from [HA-5](/issues/HA-5).\n\nSent.\n\n## Acceptance criteria\n\n- one\n",
+            text);
+    }
+
+    [Fact]
+    public void ACutComment_SaysEachPart_InOrder_AndLeavesEmptyOnesOut()
+    {
+        var full = SplitTexts.CutComment(Facts(left: "the form", also: "HA-9"), "HA-5", "Quotes", "Live terms");
+        var bare = SplitTexts.CutComment(Facts(), "HA-5", "Quotes", "Live terms");
+
+        Assert.Equal(
+            "Split at: Which terms?\n\nStays in HA-5, Quotes:\n- **1** one\n- **2** two\n  wraps\n\n"
+            + "Moved to HA-61, Live terms (parked):\n- **3** three\n- **4** four\n\n  after a blank\n\n"
+            + "Also moved: HA-9\n\nWhat stays is worth landing alone: it works alone\n\nLeft on the branch: the form",
+            full);
+        Assert.DoesNotContain("Also moved", bare);
+        Assert.DoesNotContain("Left on the branch", bare);
+    }
+
     private static int Count(string text, string part)
     {
         var n = 0;

@@ -82,11 +82,26 @@ It reads the first section headed by one of these, in any case, with or without 
 - What done means
 - What done looks like
 
-The heading may be a `#` heading of any level, or a whole line in bold, which a colon may follow. A `#` section ends at the next `#` heading of its level or higher, and a bold one at the next heading or bold line.
+The heading may be a `#` heading of any level, or a whole line in bold, which a colon may follow. A `#` section ends at the next `#` heading of its level or higher, and a bold one at the next heading or bold line. A heading that says `Split off` ends it too, whatever level the criteria sit at, and is never searched for them: a split quotes the criteria it moved under that heading, and they are not the ticket's own.
 
 Each top-level list item is one criterion, with whatever is nested under it. Where the section holds no list, each paragraph is one. Where it holds a list, the paragraphs beside it are answered apart. A list inside a code block is not read.
 
 Cutting a ticket in two needs at least two criteria. With fewer, the read says to write them under `## Acceptance criteria` in the Specification.
+
+### Cutting one ticket in two
+
+A session or a person can cut a ticket with nothing under it in two in one call, and no acceptance criterion is lost. The call is [`POST /issues/{key}/split`](api-reference#issues) with a `cut`, planned first with `cut=true` (see [splitting an epic](#splitting-an-epic)). Who may call it is the split's own rule: a key only across the line of a claim it already holds.
+
+The request says where each criterion goes, by the number the read gave it. A criterion on neither side is refused by name and quoted, so is a number the ticket does not have, and a criterion may be on both sides. Each side has at least one criterion, and the Specification sent for it must still hold every criterion placed on it. `standsAlone` is one sentence on why what stays is worth landing on its own.
+
+What the cut writes:
+
+- **The original** keeps its key, column, claim, branch, pull request and comments. It is given the Specification sent for it, with a `## Split off` section under it: the date, the question, where the rest went, the criteria that moved in their own words, the other tickets that moved and the code left on the branch. Its title changes only where one is sent, and a key may not change a `locked` title. Its description is never changed, and a `respecified` event holds the old Specification.
+- **The new half** is the same type with the same copied settings, in the column the read named. Its Specification opens with what it waits for and a link to the original, and its description is empty. It waits on the original, and is parked: under a new parked epic or parent, with a second story between where one is needed, or, with no parent, parked itself holding the question.
+- **What waited on the original** waits on both halves, less the tickets you say need only what stays or should not wait. One under the same epic that waits on both moves to the parked epic. One outside is told once, in a comment.
+- **One comment** on the original says the question, what stays, what moved, what else moved, why what stays is worth landing, and any code left on the branch, quoting the criteria as they were.
+
+A refusal writes nothing, and a stamp that no longer matches is a `409`: read the plan again.
 
 ### What the next breakdown session is shown
 

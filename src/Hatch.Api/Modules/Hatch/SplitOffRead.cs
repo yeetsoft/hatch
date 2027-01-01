@@ -14,10 +14,17 @@ namespace Hatch.Api.Modules.Hatch;
 /// <param name="Epic">The new epic's key.</param>
 /// <param name="Moved">The keys that left this ticket, hidden ones included: who may see them is judged on the read.</param>
 /// <param name="Shared">Those of <paramref name="Moved"/> that had begun on this ticket's branch.</param>
+/// <param name="Kept">On the ticket a cut left: the criteria that stay, numbered, in their own words.</param>
+/// <param name="Criteria">On the ticket a cut left: the criteria that moved to the new half, numbered, in their own words.</param>
+/// <param name="Also">On the ticket a cut left: the keys of the other tickets that moved.</param>
+/// <param name="StandsAlone">On the ticket a cut left: why what stays is worth landing on its own.</param>
+/// <param name="LeftOnBranch">On the ticket a cut left: code already written that stays on its branch.</param>
 internal sealed record SplitOffPayload(
     string Role, string From, string To,
     string? Question = null, string? Epic = null,
-    IReadOnlyList<string>? Moved = null, IReadOnlyList<string>? Shared = null)
+    IReadOnlyList<string>? Moved = null, IReadOnlyList<string>? Shared = null,
+    IReadOnlyList<SplitCriterionDto>? Kept = null, IReadOnlyList<SplitCriterionDto>? Criteria = null,
+    IReadOnlyList<string>? Also = null, string? StandsAlone = null, string? LeftOnBranch = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
