@@ -67,4 +67,6 @@ public sealed class StubActorDirectory : IActorDirectory
     public Task<Actor?> MeAsync(CancellationToken ct) => Task.FromResult(Me);
 
     public Task<Actor?> PrincipalAsync(CancellationToken ct) => Task.FromResult(Principal);
+
+    public Task<Guid?> LocalSetterAsync(CancellationToken ct) => Task.FromResult<Guid?>(null);
 }
