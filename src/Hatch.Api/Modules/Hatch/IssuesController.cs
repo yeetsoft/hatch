@@ -1265,8 +1265,7 @@ public class IssuesController(
         {
             if (PriorityWrites.LookAgainClear(issue, edit.Priority, actor, now) is { } lookAgainCleared) events.Add(lookAgainCleared);
             events.Add(IssueMoves.Event(
-                actor, EfHatchIssueEvent.PriorityChanged,
-                new { from = PriorityLevels.OwnName(issue.Priority), to = PriorityLevels.OwnName(edit.Priority) }, now));
+                actor, EfHatchIssueEvent.PriorityChanged, PriorityWrites.Payload(issue, edit.Priority, who), now));
             issue.Priority = edit.Priority;
             issue.PrioritySetBy = edit.Priority is null ? null : who;
             if (edit.Priority == PriorityLevels.Paused) SplitRequests.EndAndRecord(issue, SplitRequests.Parked, actor, now);

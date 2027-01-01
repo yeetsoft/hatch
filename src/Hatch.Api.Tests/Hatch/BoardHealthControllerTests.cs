@@ -522,6 +522,36 @@ public class BoardHealthControllerTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ALiftedPauseAcrossProjects_IsStillLeftOutOfTheAge_OnlyWhereItsSetterHasASayThere(bool hasASay)
+    {
+        var h = await NewAsync();
+        var ann = h.Actors.AddPerson("Ann");
+        var other = await h.AddProjectAsync("BRW");
+        if (!hasASay)
+        {
+            h.Db.PersonScopes.Add(new EfHatchPersonScope
+            {
+                PersonId = ann.Id, Mode = PersonScopeMode.None, UpdatedBy = "test", UpdatedAt = At(1, 0),
+            });
+        }
+
+        var epic = await h.FileTitledAsync("the epic", h.Doing, At(7, 0));
+        epic.Type = "epic";
+        var child = await h.FileTitledAsync("the child", h.Doing, At(8, 0), projectId: other);
+        child.ParentId = epic.Id;
+        PriorityWrites.Stage(epic, PriorityLevels.Paused, ann.Id, "Ann", At(9, 0));
+        PriorityWrites.Stage(epic, null, null, "Ann", At(11, 0));
+        await h.Db.SaveChangesAsync();
+
+        var row = Assert.Single(Value(await h.Health.GetBoardHealth(null, null, default)).InFlightIssues, r => r.Title == "the child");
+
+        var stood = 4 * 3600 + 7 * 60 + 30;
+        Assert.Equal(hasASay ? stood - 2 * 3600 : stood, row.Seconds);
+    }
+
+    [Theory]
     [InlineData("own")]
     [InlineData("inherited")]
     [InlineData("project")]

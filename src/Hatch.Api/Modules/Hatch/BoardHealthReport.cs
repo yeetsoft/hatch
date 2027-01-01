@@ -55,7 +55,7 @@ public static class BoardHealthReport
     }
 
     /// <summary>
-    /// The pauses of the issues in <paramref name="chains"/> (<see cref="PriorityTree.PriorityChain"/>, one per issue)
+    /// The pauses of the issues in <paramref name="chains"/> (one per issue, as <see cref="PauseTrail"/> builds them)
     /// as <see cref="PauseHistory"/> reads them from <paramref name="changes"/>, and <paramref name="spans"/> (the stretches
     /// each issue's own project was paused, by issue id; none for an issue not in it). An issue with no chain is never paused.
     /// </summary>

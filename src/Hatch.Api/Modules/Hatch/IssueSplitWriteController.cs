@@ -308,7 +308,7 @@ public class IssueSplitWriteController(
 
         // Before the pause is staged, so the mark to split ends for the reason it did: a split was made.
         SplitRequests.EndAndRecord(original, SplitRequests.Split, actor, now);
-        PriorityWrites.Stage(original, PriorityLevels.Paused, setBy, actor, now);
+        PriorityWrites.Stage(original, PriorityLevels.Paused, setBy, actor, now, bySplit: actorKind == ActorKind.Key);
         original.UpdatedAt = now;
         foreach (var id in read.Under.Where(moved.ContainsKey))
             ClearOwnPriority(moved[id], actor, now);
@@ -483,14 +483,10 @@ public class IssueSplitWriteController(
             ? await StageCopyAsync(original, cutWrite!.HalfTitle, cutWrite.StatusId)
             : await StageCopyAsync(original, title ?? plan.Title!);
         var epicKey = IssueKey.Format(original.Project!.Key, epic.Number);
-        PriorityWrites.Stage(epic, PriorityLevels.Paused, setBy, actor, now);
+        // A key's pause has no person behind it: it crosses project lines on the split's mark instead.
+        PriorityWrites.Stage(epic, PriorityLevels.Paused, setBy, actor, now, bySplit: actorKind == ActorKind.Key);
         // Nobody knows a session parked this until the Ballot says so.
-        // A key made this pause, so no person is behind it: it crosses project lines on this mark instead.
-        if (actorKind == ActorKind.Key)
-        {
-            epic.SplitUnseenAt = now;
-            epic.PrioritySetBySplit = true;
-        }
+        if (actorKind == ActorKind.Key) epic.SplitUnseenAt = now;
 
         var seconds = new Dictionary<long, EfHatchIssue>();
         foreach (var id in cutOrder)

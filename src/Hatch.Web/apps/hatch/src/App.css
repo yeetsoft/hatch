@@ -731,8 +731,12 @@
     overflow-x: visible;
   }
 
+  /* Never shrunk: pinned, the stack has a fixed height, and a column squeezed
+     below its cards would spill them over the next one. The stack scrolls. */
   .hatch-board--stacked .hatch-column {
     display: block;
+    flex: none;
+    min-height: auto;
   }
 
   /* A column is a <details> here, and its head a <summary> - press to

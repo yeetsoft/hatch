@@ -786,9 +786,8 @@ public sealed class SetPriority : TicketAction
             return Task.FromResult<string?>($"its priority is {PriorityLevels.OwnName(issue.Priority)} now, not what the part set");
         if (Read<PriorityBasis>(basis) is not { } before) return Task.FromResult<string?>("what it held before was not kept");
 
-        PriorityWrites.Stage(issue, before.Level, before.SetBy, actorName, now);
-        // Stage cleared the mark: a split's pause comes back as it was, across project lines too.
-        issue.PrioritySetBySplit = before.BySplit;
+        // A split's pause comes back as it was, across project lines too.
+        PriorityWrites.Stage(issue, before.Level, before.SetBy, actorName, now, before.BySplit);
         return Task.FromResult<string?>(null);
     }
 
