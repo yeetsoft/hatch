@@ -27,9 +27,16 @@ internal static partial class SplitPlans
     /// </summary>
     /// <param name="blocked">The tickets that cannot be finished, each under the split one and open.</param>
     /// <param name="stays">Tickets a person kept back, each under the split one.</param>
+    /// <param name="cut">
+    /// Plan a cut through <paramref name="key"/>, a ticket with nothing under it, in place of counting it as blocked.
+    /// </param>
+    /// <param name="needsOnlyWhatStays">
+    /// With <paramref name="cut"/>, tickets that wait on the cut one and need only the half that stays.
+    /// </param>
     public static async Task<SplitRead> ReadAsync(
         HatchContext db, IActorDirectory actors, IssueClaims claims, Dispatch dispatch, TimeProvider time,
-        string key, string[]? blocked, string[]? stays, CancellationToken ct)
+        string key, string[]? blocked, string[]? stays, CancellationToken ct,
+        bool cut = false, string[]? needsOnlyWhatStays = null)
     {
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return SplitRead.Missing;
 
@@ -58,6 +65,28 @@ internal static partial class SplitPlans
                     walk.Enqueue(child);
         var under = tree.OrderedIds.Where(below.Contains).ToList();
 
+        if (!cut && needsOnlyWhatStays is { Length: > 0 })
+            return SplitRead.Rejected("needsOnlyWhatStays is read only with cut=true", splitId, under);
+
+        var askedKey = rows[asked].Key;
+        var leaf = family.Children(asked).Count == 0;
+        var brief = "";
+        List<SplitCriterionDto>? criteria = null;
+        IReadOnlyList<string>? alsoSaid = null;
+        if (leaf)
+        {
+            brief = await db.Issues.AsNoTracking().Where(i => i.Id == asked).Select(IssueBrief.TextOf).SingleAsync(ct);
+            var read = AcceptanceCriteria.Read(brief);
+            criteria = read.Criteria.Select((text, i) => new SplitCriterionDto(i + 1, text)).ToList();
+            alsoSaid = read.AlsoSaid;
+        }
+
+        SplitRead Refused(string? shownKey, string why)
+        {
+            var refused = SplitRead.Refused(shownKey, why, splitId, under);
+            return refused with { Plan = refused.Plan! with { Criteria = criteria, AlsoSaid = alsoSaid } };
+        }
+
         var edges = await db.Dependencies.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
             .OrderBy(d => d.DependsOn!.Project!.Key).ThenBy(d => d.DependsOn!.Number)
             .Select(d => new { d.IssueId, d.DependsOnId })
@@ -71,6 +100,35 @@ internal static partial class SplitPlans
             .Where(e => !Finished(e.DependsOnId) && !DependencyGate.SharesBranch(tree, statuses, e.IssueId, e.DependsOnId))
             .Select(e => new SplitRule.Edge(e.IssueId, e.DependsOnId))
             .ToList();
+
+        // A ticket that needs only the half that stays waits on neither the cut ticket nor a story above it.
+        // Its edges go before anything is read off them; a name that holds none is refused further down.
+        string? noSuchWait = null;
+        if (needsOnlyWhatStays is { Length: > 0 })
+        {
+            var onto = new HashSet<long> { asked };
+            for (var at = asked; at != splitId && rows[at].ParentId is { } above && above != splitId && onto.Add(above);)
+                at = above;
+
+            var byKey = rows.ToDictionary(r => r.Value.Key, r => r.Key, StringComparer.Ordinal);
+            var texts = needsOnlyWhatStays
+                .Select(text => (Text: text, Id: IssueKey.TryParse(text, out var p, out var n)
+                    && byKey.TryGetValue(IssueKey.Format(p, n), out var id) ? id : (long?)null))
+                .ToList();
+            var ids = texts.Where(t => t.Id is not null).Select(t => t.Id!.Value).ToList();
+            var seen = (await db.Issues.AsNoTracking().Where(i => ids.Contains(i.Id)).Select(i => i.Id).ToListAsync(ct)).ToHashSet();
+
+            foreach (var (text, id) in texts)
+            {
+                if (id is { } waiter && seen.Contains(waiter) && unmet.Any(e => e.IssueId == waiter && onto.Contains(e.DependsOnId)))
+                    continue;
+
+                noSuchWait = $"{text} does not wait on {askedKey}";
+                break;
+            }
+
+            unmet.RemoveAll(e => seen.Contains(e.IssueId) && onto.Contains(e.DependsOnId));
+        }
 
         // Unfinished tickets outside the split one that wait on it or on something under it.
         var outside = unmet
@@ -88,15 +146,28 @@ internal static partial class SplitPlans
         string? KeyOf(long? id) => id is { } at && Visible(at) ? rows[at].Key : null;
 
         if (!Visible(splitId))
-            return SplitRead.Refused(null, "The ticket this would split is in a project you cannot see.", splitId, under);
+            return Refused(null, "The ticket this would split is in a project you cannot see.");
 
         var splitKey = rows[splitId].Key;
         var splitColumn = column[rows[splitId].StatusId];
-        if (splitColumn.IsDeferred) return SplitRead.Refused(splitKey, $"{splitKey} is set aside, so there is nothing to split.", splitId, under);
-        if (splitColumn.IsTerminal) return SplitRead.Refused(splitKey, $"{splitKey} is finished, so there is nothing to split.", splitId, under);
+        if (splitColumn.IsDeferred) return Refused(splitKey, $"{splitKey} is set aside, so there is nothing to split.");
+        if (splitColumn.IsTerminal) return Refused(splitKey, $"{splitKey} is finished, so there is nothing to split.");
         if (splitColumn.IsProtected)
-            return SplitRead.Refused(
-                splitKey, $"{splitKey} is in \"{splitColumn.Name}\", a protected column, so it cannot be split.", splitId, under);
+            return Refused(splitKey, $"{splitKey} is in \"{splitColumn.Name}\", a protected column, so it cannot be split.");
+
+        var askedColumn = column[rows[asked].StatusId];
+        if (cut)
+        {
+            if (!leaf) return Refused(splitKey, $"{askedKey} has tickets under it, so there is no one ticket to cut.");
+            if (askedColumn.IsDeferred) return Refused(splitKey, $"{askedKey} is set aside, so there is nothing to cut.");
+            if (askedColumn.IsTerminal || family.IsWaiting(asked))
+                return Refused(splitKey, $"{askedKey} is finished, so there is nothing to cut.");
+            if (tree.IsParked(asked)) return Refused(splitKey, $"{askedKey} is parked, so it cannot be cut.");
+            if (askedColumn.IsProtected)
+                return Refused(splitKey, $"{askedKey} is in \"{askedColumn.Name}\", a protected column, so it cannot be cut.");
+        }
+
+        if (noSuchWait is not null) return SplitRead.Rejected(noSuchWait, splitId, under);
 
         var sorted = under.Select(id =>
         {
@@ -110,14 +181,20 @@ internal static partial class SplitPlans
         long? Named(string text) =>
             IssueKey.TryParse(text, out var p, out var n) && idOf.TryGetValue(IssueKey.Format(p, n), out var id) ? id : null;
 
+        // A cut goes through the asked ticket, so it is not one of the blocked ones.
+        var cutsSplit = cut && asked == splitId;
+        long? through = cut && !cutsSplit ? asked : null;
+
         var stuckAt = new List<long>();
-        if (asked != splitId) stuckAt.Add(asked);
+        if (!cut && asked != splitId) stuckAt.Add(asked);
         var keptIds = new List<long>();
         foreach (var (texts, into) in new[] { (blocked ?? [], stuckAt), (stays ?? [], keptIds) })
         {
             foreach (var text in texts)
             {
                 if (Named(text) is not { } id) return SplitRead.Rejected($"{text} is not under {splitKey}", splitId, under);
+                if (into == stuckAt && id == through)
+                    return SplitRead.Rejected($"{askedKey} is the ticket being cut, so it cannot be named as blocked", splitId, under);
                 if (!into.Contains(id)) into.Add(id);
             }
         }
@@ -127,9 +204,9 @@ internal static partial class SplitPlans
         foreach (var id in keptIds)
             if (stuckAt.Contains(id)) return SplitRead.Rejected($"{rows[id].Key} is named as blocked and as staying", splitId, under);
 
-        var plan = SplitRule.Work(splitId, sorted, unmet, stuckAt, keptIds);
+        var plan = SplitRule.Work(splitId, sorted, unmet, stuckAt, keptIds, through);
         bool Moved(long id) => plan.Moved.ContainsKey(id);
-        bool Moving(long id) => Moved(id) || plan.Cut.Contains(id);
+        bool Moving(long id) => Moved(id) || plan.Cut.Contains(id) || id == through;
 
         SplitTicketDto Ticket(long id, long? waitsOn) => new(
             rows[id].Key, rows[id].Type, titles[id], KeyOf(rows[id].ParentId), column[rows[id].StatusId].Name, KeyOf(waitsOn));
@@ -170,10 +247,13 @@ internal static partial class SplitPlans
                 ? $"{rows[conflict.StaysId].Key} is part of {rows[conflict.MovingId].Key}, which moves whole."
                 : $"{rows[conflict.StaysId].Key} waits on {rows[conflict.MovingId].Key}, which moves.";
 
-        var open = under.Where(id => byId[id].Open && !Moved(id)).ToList();
-        var whole = doneCount == 0 && open.Count == 0;
+        if (cut && refusal is null && criteria!.Count < 2)
+            refusal = $"{askedKey} has fewer than two acceptance criteria, so write them into the Specification under `## Acceptance criteria` first.";
 
-        var closes = refusal is not null ? null
+        var open = under.Where(id => byId[id].Open && !Moved(id)).ToList();
+        var whole = !cut && doneCount == 0 && open.Count == 0;
+
+        var closes = refusal is not null || cutsSplit ? null
             : whole ? "Nothing would stay to close."
             : open.Count == 0 ? $"{splitKey} has nothing left to finish."
             : open is [var only] && Visible(only) ? $"{splitKey} can close once {rows[only].Key} is done."
@@ -181,7 +261,7 @@ internal static partial class SplitPlans
             : $"{splitKey} can close once the {open.Count} open tickets that stay are done.";
 
         var stuck = new List<SplitStuckDto>();
-        if (stuckAt.Count == 0)
+        if (!cut && stuckAt.Count == 0)
         {
             var parents = rows.ToDictionary(r => r.Key, r => r.Value.ParentId);
             var why = await SplitStuck.ReadAsync(
@@ -192,11 +272,32 @@ internal static partial class SplitPlans
 
         var shown = new SplitPlanDto(
             splitKey, moves, cuts, staying, doneCount,
-            Waiters(on => on != splitId && Moving(on)), Waiters(on => on == splitId),
+            Waiters(on => on == splitId ? cutsSplit : Moving(on)), cutsSplit ? [] : Waiters(on => on == splitId),
             stuck, hidden, whole,
             whole ? null : TitleFor(titles[splitId]), closes, refusal,
-            Stamp(under, rows, edges.Where(e => below.Contains(e.IssueId) && below.Contains(e.DependsOnId))
-                .Select(e => (e.IssueId, e.DependsOnId))));
+            Stamp(
+                cutsSplit ? under.Append(asked) : under, rows,
+                edges.Where(e => below.Contains(e.IssueId) && below.Contains(e.DependsOnId))
+                    .Select(e => (e.IssueId, e.DependsOnId)),
+                cut ? brief : null),
+            criteria, alsoSaid,
+            cut && refusal is null ? NewHalf() : null);
+
+        SplitNewHalfDto NewHalf()
+        {
+            var kind = cutsSplit ? "ticket" : rows[splitId].Type == "epic" ? "epic" : "parent";
+
+            // Its own column while the work is still being broken down, else the one that feeds
+            // implementation; then left past whatever only a person, or nobody, may put work in.
+            var target = Columns.LeftOfImplementation(statuses, askedColumn.Id)
+                ? askedColumn
+                : Columns.SendBack(statuses) ?? askedColumn;
+            var board = Columns.Board(statuses);
+            var at = board.FindIndex(s => s.Id == target.Id);
+            while (at >= 0 && (board[at].IsProtected || board[at].IsTerminal)) at--;
+
+            return new SplitNewHalfDto(kind, (at >= 0 ? board[at] : askedColumn).Name);
+        }
 
         return new SplitRead(
             false, null, shown, splitId, under, rows, column,
@@ -246,16 +347,18 @@ internal static partial class SplitPlans
     /// <summary>
     /// A digest of each ticket under the split one - its id, parent and column - and of each
     /// dependency between two of them, so it changes with those and with nothing else.
+    /// A cut's digest also takes in the cut ticket, and the text of its brief.
     /// </summary>
     internal static string Stamp(
         IEnumerable<long> under, IReadOnlyDictionary<long, (long? ParentId, string Type, string Key, int StatusId)> rows,
-        IEnumerable<(long IssueId, long DependsOnId)> edges)
+        IEnumerable<(long IssueId, long DependsOnId)> edges, string? brief = null)
     {
         var text = new StringBuilder();
         foreach (var id in under.Order())
             text.Append(id).Append(':').Append(rows[id].ParentId).Append(':').Append(rows[id].StatusId).Append('\n');
         foreach (var (issue, on) in edges.Order())
             text.Append(issue).Append('>').Append(on).Append('\n');
+        text.Append(brief);
 
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }

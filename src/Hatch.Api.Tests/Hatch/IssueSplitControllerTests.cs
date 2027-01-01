@@ -458,6 +458,289 @@ public class IssueSplitControllerTests
         Assert.Empty(await h.Db.Comments.ToListAsync());
     }
 
+    // ---- Criteria ----
+
+    private const string Five = "## Acceptance criteria\n\nOn a laptop.\n\n1. one\n2. two\n3. three\n4. four\n5. five\n";
+
+    private const string Two = "## Acceptance criteria\n\n- one\n- two\n";
+
+    [Fact]
+    public async Task ATicketWithNoChildren_AnswersItsCriteria_Numbered()
+    {
+        var h = await NewAsync();
+        var story = await h.SeedAsync("story", "a story", h.Open);
+        await h.MutateAsync(story, i => { i.Description = Two; i.Specification = Five; });
+
+        var plan = await h.PlanAsync(story);
+
+        Assert.Equal(
+            [new(1, "one"), new(2, "two"), new(3, "three"), new(4, "four"), new SplitCriterionDto(5, "five")],
+            plan.Criteria!);
+        Assert.Equal(["On a laptop."], plan.AlsoSaid!);
+        Assert.Null(plan.NewHalf);
+    }
+
+    [Fact]
+    public async Task WithNoSpecification_TheDescriptionIsRead()
+    {
+        var h = await NewAsync();
+        var story = await h.SeedAsync("story", "a story", h.Open);
+        await h.MutateAsync(story, i => i.Description = Two);
+
+        Assert.Equal(["one", "two"], (await h.PlanAsync(story)).Criteria!.Select(c => c.Text));
+    }
+
+    [Fact]
+    public async Task ARefusedSplit_StillAnswersTheCriteria_AndAParentHasNone()
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "an epic", h.Closed);
+        var story = await h.SeedAsync("story", "a story", h.Closed, epic);
+        await h.MutateAsync(story, i => i.Specification = Two);
+        await h.MutateAsync(epic, i => i.Specification = Two);
+
+        Assert.Equal(2, (await h.PlanAsync(story)).Criteria!.Count);
+        var parent = await h.PlanAsync(epic);
+        Assert.Null(parent.Criteria);
+        Assert.Null(parent.AlsoSaid);
+    }
+
+    // ---- A cut ----
+
+    [Fact]
+    public async Task ACut_MovesWhatWaitsOnTheTicket_AndKeepsBackWhatIsNamed()
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "Payments", h.Open);
+        var story = await h.SeedAsync("story", "the charge", h.Open, epic);
+        var waiting = await h.SeedAsync("story", "the receipt", h.Open, epic);
+        var kept = await h.SeedAsync("story", "the form", h.Open, epic);
+        var elsewhere = await h.SeedAsync("story", "elsewhere", h.Open);
+        var onEpic = await h.SeedAsync("story", "after the epic", h.Open);
+        await h.MutateAsync(story, i => i.Specification = Two);
+        await h.DependAsync(waiting, story);
+        await h.DependAsync(kept, story);
+        await h.DependAsync(elsewhere, story);
+        await h.DependAsync(onEpic, epic);
+
+        var all = await h.CutAsync(story);
+        var plan = await h.CutAsync(story, kept);
+
+        Assert.Equal([waiting.Key, kept.Key], all.Moves.Select(t => t.Key));
+        Assert.Equal([waiting.Key], plan.Moves.Select(t => t.Key));
+        Assert.Equal(story.Key, plan.Moves[0].WaitsOn);
+        Assert.Equal([kept.Key], plan.Stays.Select(t => t.Key));
+        Assert.Empty(plan.Cuts);
+        Assert.Empty(plan.Stuck);
+        Assert.Equal([new SplitWaiterDto(elsewhere.Key, "elsewhere", story.Key)], plan.Elsewhere);
+        Assert.Equal([new SplitWaiterDto(onEpic.Key, "after the epic", epic.Key)], plan.WaitOnEpic);
+        Assert.Equal($"{epic.Key} can close once the 2 open tickets that stay are done.", plan.Closes);
+        Assert.Equal("Payments, part 2", plan.Title);
+        Assert.False(plan.Whole);
+        Assert.Null(plan.Refusal);
+        Assert.Equal(new SplitNewHalfDto("epic", "working"), plan.NewHalf);
+    }
+
+    [Fact]
+    public async Task ACutTaskUnderAStory_CutsTheStory_AndItsWaitersCanBeKeptBack()
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "an epic", h.Open);
+        var story = await h.SeedAsync("story", "a story", h.Open, epic);
+        var task = await h.SeedAsync("task", "a task", h.Open, story);
+        var onStory = await h.SeedAsync("story", "after the story", h.Open, epic);
+        var elsewhere = await h.SeedAsync("story", "elsewhere", h.Open);
+        await h.MutateAsync(task, i => i.Specification = Two);
+        await h.DependAsync(onStory, story);
+        await h.DependAsync(elsewhere, story);
+
+        var plan = await h.CutAsync(task);
+        var kept = await h.CutAsync(task, onStory, elsewhere);
+
+        var cut = Assert.Single(plan.Cuts);
+        Assert.Equal(story.Key, cut.Key);
+        Assert.Equal([task.Key], cut.Goes);
+        Assert.Equal([task.Key], cut.Stays);
+        Assert.Equal([onStory.Key], plan.Moves.Select(t => t.Key));
+        Assert.Equal([new SplitWaiterDto(elsewhere.Key, "elsewhere", story.Key)], plan.Elsewhere);
+        Assert.Empty(kept.Moves);
+        Assert.Empty(kept.Elsewhere);
+        Assert.Equal([onStory.Key], kept.Stays.Select(t => t.Key));
+    }
+
+    [Fact]
+    public async Task ACutTicketWithNoParent_GetsAParkedTicketOfItsOwn()
+    {
+        var h = await NewAsync();
+        var story = await h.SeedAsync("story", "a story", h.Open);
+        var elsewhere = await h.SeedAsync("story", "elsewhere", h.Open);
+        await h.MutateAsync(story, i => i.Specification = Two);
+        await h.DependAsync(elsewhere, story);
+
+        var plan = await h.CutAsync(story);
+
+        Assert.Null(plan.Refusal);
+        Assert.Equal("ticket", plan.NewHalf!.Kind);
+        Assert.Equal([new SplitWaiterDto(elsewhere.Key, "elsewhere", story.Key)], plan.Elsewhere);
+        Assert.Empty(plan.WaitOnEpic);
+        Assert.Empty(plan.Moves);
+        Assert.Null(plan.Closes);
+        Assert.False(plan.Whole);
+        Assert.Empty((await h.CutAsync(story, elsewhere)).Elsewhere);
+    }
+
+    [Fact]
+    public async Task ACutUnderAStoryWithNoEpic_GetsAParkedParent()
+    {
+        var h = await NewAsync();
+        var story = await h.SeedAsync("story", "a story", h.Open);
+        var task = await h.SeedAsync("task", "a task", h.Open, story);
+        await h.MutateAsync(task, i => i.Specification = Two);
+
+        var plan = await h.CutAsync(task);
+
+        Assert.Equal("parent", plan.NewHalf!.Kind);
+        Assert.Equal($"{story.Key} can close once {task.Key} is done.", plan.Closes);
+    }
+
+    [Theory]
+    [InlineData("## Acceptance criteria\n- only one")]
+    [InlineData("Paragraphs with no heading.\n\nAnother.")]
+    public async Task FewerThanTwoCriteria_IsARefusal_OnAFullPlan(string brief)
+    {
+        var h = await NewAsync();
+        var story = await h.SeedAsync("story", "a story", h.Open);
+        var elsewhere = await h.SeedAsync("story", "elsewhere", h.Open);
+        await h.MutateAsync(story, i => i.Specification = brief);
+        await h.DependAsync(elsewhere, story);
+
+        var plan = await h.CutAsync(story);
+
+        Assert.Equal(
+            $"{story.Key} has fewer than two acceptance criteria, so write them into the Specification under `## Acceptance criteria` first.",
+            plan.Refusal);
+        Assert.Single(plan.Elsewhere);
+        Assert.Null(plan.NewHalf);
+        Assert.Null(plan.Closes);
+        Assert.Equal(64, plan.Stamp.Length);
+    }
+
+    [Theory]
+    [InlineData("children", "has tickets under it, so there is no one ticket to cut.")]
+    [InlineData("shelved", "is set aside, so there is nothing to cut.")]
+    [InlineData("finished", "is finished, so there is nothing to cut.")]
+    [InlineData("waiting", "is finished, so there is nothing to cut.")]
+    [InlineData("parked", "is parked, so it cannot be cut.")]
+    [InlineData("approved", "is in \"approved\", a protected column, so it cannot be cut.")]
+    public async Task ATicketThatCannotBeCut_AnswersTheSentenceAlone(string why, string sentence)
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "an epic", h.Open);
+        // Only the waiting case shares its story's pull request: elsewhere a task past review would read as waiting.
+        var story = await h.SeedAsync("story", "a story", h.Open, epic, onePr: why == "waiting");
+        var asked = await h.SeedAsync("task", "a task", why == "waiting" ? h.Review : h.Open, story);
+        if (why == "children") asked = story;
+        else if (why == "parked") await h.MutateAsync(asked, i => i.Priority = PriorityLevels.Paused);
+        else if (why != "waiting")
+        {
+            var held = await h.Db.Statuses.SingleAsync(s => s.Name == why);
+            await h.MutateAsync(asked, i => i.StatusId = held.Id);
+        }
+
+        var plan = await h.CutAsync(asked);
+
+        Assert.Equal($"{asked.Key} {sentence}", plan.Refusal);
+        Assert.Empty(plan.Moves);
+        Assert.Null(plan.NewHalf);
+    }
+
+    [Fact]
+    public async Task ASplitTicketWithChildren_CannotBeCut_AndAFinishedOneSaysSoFirst()
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "an epic", h.Open);
+        await h.SeedAsync("story", "a story", h.Open, epic);
+        Assert.Equal($"{epic.Key} has tickets under it, so there is no one ticket to cut.", (await h.CutAsync(epic)).Refusal);
+
+        await h.MutateAsync(epic, i => i.StatusId = h.Closed.Id);
+        Assert.Equal($"{epic.Key} is finished, so there is nothing to split.", (await h.CutAsync(epic)).Refusal);
+    }
+
+    [Fact]
+    public async Task ACutKeyThatCannotBeNamed_IsABadRequest()
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "an epic", h.Open);
+        var story = await h.SeedAsync("story", "a story", h.Open, epic);
+        var free = await h.SeedAsync("story", "free", h.Open, epic);
+        var hidden = await h.SeedAsync("story", "secret", h.Open, hidden: true);
+        await h.DependAsync(hidden, story);
+
+        async Task<object?> RefusedAsync(
+            IssueSplitController controller, string[]? blocked, bool cut, string[]? needsOnlyWhatStays) =>
+            Assert.IsType<BadRequestObjectResult>(
+                (await controller.GetSplit(story.Key, blocked, null, default, cut, needsOnlyWhatStays)).Result).Value;
+
+        Assert.Equal(
+            $"{story.Key} is the ticket being cut, so it cannot be named as blocked",
+            await RefusedAsync(h.Controller, [story.Key], true, null));
+        Assert.Equal($"{free.Key} does not wait on {story.Key}", await RefusedAsync(h.Controller, null, true, [free.Key]));
+        Assert.Equal("AER-99 does not wait on " + story.Key, await RefusedAsync(h.Controller, null, true, ["AER-99"]));
+        Assert.Equal($"{hidden.Key} does not wait on {story.Key}", await RefusedAsync(h.Scoped(), null, true, [hidden.Key]));
+        Assert.Equal(
+            "needsOnlyWhatStays is read only with cut=true", await RefusedAsync(h.Controller, null, false, [free.Key]));
+    }
+
+    [Theory]
+    [InlineData("breakdown", null, "breakdown")]
+    [InlineData("todo", null, "todo")]
+    [InlineData("working", null, "todo")]
+    [InlineData("in review", null, "todo")]
+    [InlineData("working", "todo", "breakdown")]
+    [InlineData("working", "todo,breakdown", "working")]
+    public async Task TheNewHalfsColumn_IsItsOwnBeforeImplementation_ElseTheOneThatFeedsIt_NeverAProtectedOne(
+        string own, string? shut, string expected)
+    {
+        var h = await NewAsync();
+        h.Db.AddRange(
+            new EfHatchStatus { Name = "breakdown", SortOrder = 2 }, new EfHatchStatus { Name = "todo", SortOrder = 5 });
+        await h.Db.SaveChangesAsync();
+        foreach (var name in shut?.Split(',') ?? [])
+            (await h.Db.Statuses.SingleAsync(s => s.Name == name)).IsProtected = true;
+        await h.Db.SaveChangesAsync();
+
+        var column = await h.Db.Statuses.SingleAsync(s => s.Name == own);
+        var story = await h.SeedAsync("story", "a story", column);
+        await h.MutateAsync(story, i => i.Specification = Two);
+
+        Assert.Equal(expected, (await h.CutAsync(story)).NewHalf!.Status);
+    }
+
+    [Fact]
+    public async Task ACutsStamp_ChangesWithTheBriefsText()
+    {
+        var h = await NewAsync();
+        var epic = await h.SeedAsync("epic", "an epic", h.Open);
+        var story = await h.SeedAsync("story", "a story", h.Open, epic);
+        var alone = await h.SeedAsync("story", "alone", h.Open);
+        await h.MutateAsync(story, i => i.Specification = Two);
+        await h.MutateAsync(alone, i => i.Specification = Two);
+
+        foreach (var ticket in new[] { story, alone })
+        {
+            var first = (await h.CutAsync(ticket)).Stamp;
+            await h.MutateAsync(ticket, i => i.Title = "renamed");
+            Assert.Equal(first, (await h.CutAsync(ticket)).Stamp);
+
+            await h.MutateAsync(ticket, i => i.Specification = Five);
+            var rewritten = (await h.CutAsync(ticket)).Stamp;
+            Assert.NotEqual(first, rewritten);
+
+            await h.MutateAsync(ticket, i => i.StatusId = h.Review.Id);
+            Assert.NotEqual(rewritten, (await h.CutAsync(ticket)).Stamp);
+        }
+    }
+
     // ---- Harness ----
 
     private sealed record Seeded(long Id, string Key);
@@ -525,6 +808,13 @@ public class IssueSplitControllerTests
 
         public Task<SplitPlanDto> PlanAsync(Seeded issue, Seeded[]? blocked = null, Seeded[]? stays = null) =>
             ReadAsync(Controller, issue, blocked, stays);
+
+        public async Task<SplitPlanDto> CutAsync(Seeded issue, params Seeded[] needsOnlyWhatStays)
+        {
+            var result = await Controller.GetSplit(
+                issue.Key, null, null, default, true, needsOnlyWhatStays.Select(s => s.Key).ToArray());
+            return result.Value ?? throw new InvalidOperationException($"expected a plan, got {result.Result}");
+        }
 
         /// <summary>The same board, read by somebody who sees AER and not BBB.</summary>
         public IssueSplitController Scoped() => On(new HatchContext(

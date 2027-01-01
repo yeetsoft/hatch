@@ -160,6 +160,44 @@ public class SplitRuleTests
         Assert.Null(plan.Conflict);
     }
 
+    [Fact]
+    public void ATicketCutThrough_CutsWhatIsAboveIt_AndNeverMoves()
+    {
+        var plan = SplitRule.Work(
+            Epic, [Open(2), Open(3, 2), Open(4, 3), Open(5), Open(6, 2), Open(7)],
+            [Waits(5, 4), Waits(6, 3), Waits(7, 2)], [], [], through: 4);
+
+        AssertMoved(plan, (5, 4), (6, 3), (7, 2));
+        Assert.Equal([2, 3], plan.Cut.Order());
+        Assert.Null(plan.Conflict);
+    }
+
+    [Fact]
+    public void ATicketCutThrough_IsNotMovedWhole_EvenAsTheOnlyOpenOne()
+    {
+        var plan = SplitRule.Work(Epic, [Open(2), Open(3, 2)], [], [], [], through: 3);
+
+        Assert.Empty(plan.Moved);
+        Assert.Equal([2], plan.Cut);
+    }
+
+    [Fact]
+    public void ATicketCutThrough_ThatMovesAsPartOfAnother_IsAConflict()
+    {
+        var plan = SplitRule.Work(Epic, [Open(2), Open(3), Open(4, 3)], [Waits(3, 2)], [2], [], through: 4);
+
+        Assert.Equal(new SplitRule.Conflict(4, 3, PartOf: true), plan.Conflict);
+    }
+
+    [Fact]
+    public void ATicketNotUnderTheSplitOne_CutsNothing()
+    {
+        var plan = SplitRule.Work(Epic, [Open(2)], [], [], [], through: Epic);
+
+        Assert.Empty(plan.Moved);
+        Assert.Empty(plan.Cut);
+    }
+
     // ---- Helpers ----
 
     private static SplitRule.Row Open(long id, long parent = Epic) => new(id, parent, Done: false, Deferred: false);
