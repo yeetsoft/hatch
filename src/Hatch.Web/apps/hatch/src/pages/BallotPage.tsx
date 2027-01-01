@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@hatch/ui';
-import { getBallot, getIssue, getStatuses, searchIssues } from '../api/client';
+import { getAssignees, getBallot, getIssue, getStatuses, searchIssues } from '../api/client';
 import { BallotCards } from '../components/BallotCards';
 import { BallotPeek } from '../components/BallotPeek';
 import type { BallotPeekTarget } from '../components/BallotPeek';
@@ -13,7 +13,7 @@ import { message } from '../lib/errors';
 import { cardFromIssue } from '../lib/peekCard';
 import { remandOffer, showCloud } from '../lib/remand';
 import { scopedPath } from '../lib/scope';
-import { deferredNames, notNowAsk, splitConfirmation } from '../lib/split';
+import { deferredNames, notNowAsk, splitAskedConfirmation, splitConfirmation } from '../lib/split';
 import { useAttentionContext } from '../lib/useAttentionContext';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
 import { useLoaded } from '../lib/useLoaded';
@@ -21,7 +21,7 @@ import { useRemand } from '../lib/useRemand';
 import { useScope } from '../lib/useScope';
 import { useSplit } from '../lib/useSplit';
 import { subtreeBoard } from '../lib/subtree';
-import type { Ballot, Question, Status } from '../types';
+import type { AssigneeDirectory, Ballot, Question, Status } from '../types';
 
 interface BallotView {
   ballot: Ballot;
@@ -118,8 +118,11 @@ function BallotContent() {
   const splitting = useSplit(
     reloadBoth,
     useCallback((result) => raiseSplit(splitConfirmation(result)), [raiseSplit]),
+    useCallback((issue) => raiseSplit(splitAskedConfirmation(issue)), [raiseSplit]),
   );
   const columns = useLoaded<Status[]>(getStatuses);
+  // Who the reader is: only a person is offered a session to split a ticket.
+  const people = useLoaded<AssigneeDirectory>(getAssignees);
   const notNow = (q: Question) => splitting.ask(notNowAsk(q.issueKey, q));
 
   /* **Give up** on a parked card: the dialog the board's dream cloud raises, over
@@ -198,7 +201,7 @@ function BallotContent() {
         onError={setPeekError}
       />
 
-      <SplitDialog split={splitting} deferred={deferredNames(columns.data ?? [])} />
+      <SplitDialog split={splitting} deferred={deferredNames(columns.data ?? [])} canAsk={people.data?.me?.kind === 'person'} />
 
       <RemandDialog
         offer={remanding.offer}

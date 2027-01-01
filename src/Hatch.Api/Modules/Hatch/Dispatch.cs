@@ -3799,8 +3799,7 @@ public sealed class Dispatch(
             return paused;
 
         if (row is null)
-            return new Blocking($"{key} is marked to be split, and no row splits here - add one on the Playbooks page, or take the request back",
-                BlockedKinds.Other) { Stuck = true };
+            return new Blocking(SplitRequests.NoRow(key), BlockedKinds.Other) { Stuck = true };
 
         if (from.IsProtected)
             return new Blocking(SplitRefusals.Protected(key, from.Name, "split"), BlockedKinds.Person) { Stuck = true };

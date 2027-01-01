@@ -8,6 +8,7 @@ import { FlowBand } from './FlowBand';
 import { MomentChip } from './MomentChip';
 import { ContributionBadge, ContributionMark } from './ContributionMark';
 import { ParkedMark } from './ParkedMark';
+import { SplitAskedMark } from './SplitAsked';
 import { TypeGlyph } from './TypeGlyph';
 import { TrunkFixMark } from './TrunkFixMark';
 import { statusVars } from '../lib/color';
@@ -152,6 +153,7 @@ const APPROVAL_SENTENCE: Partial<Record<IssueCard['preApproval'], string>> = {
 const hasMarks = (card: IssueCard, age?: CardAge | null) =>
   !!age ||
   !!card.parked ||
+  !!card.splitAskedAt ||
   card.priority === 'low' ||
   card.priority === 'paused' ||
   card.projectPriority === 'paused' ||
@@ -435,6 +437,7 @@ function CardFace({
         <div className="hatch-card-marks">
           {/* Why it is parked comes before everything: it is the reason the card is where it is. */}
           <ParkedMark card={card} />
+          <SplitAskedMark card={card} />
           {/* This one first - a fact about which card to read next. A card
               whose own priority is normal but whose project is paused wears
               the pause mark too, drawn as the project's own doing rather

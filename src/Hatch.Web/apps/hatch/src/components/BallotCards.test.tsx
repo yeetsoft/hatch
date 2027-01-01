@@ -420,3 +420,22 @@ describe('BallotCards, a split a session made', () => {
     expect(render([three[0], answered])).toContain('Then 1 more to answer<');
   });
 });
+
+describe('BallotCards, a split that cut one ticket', () => {
+  const cut = { key: 'PRJ-2', moved: 2, total: 5, standsAlone: 'The page works without the provider.', commentId: 91 };
+  const marked: BallotQuestion = {
+    ...ask({ id: 7, level: 'build', options, undo: 'easy', settle: null }, 2),
+    split: { key: 'PRJ-9', fromKey: 'PRJ-1', by: 'a-session', setAside: 1, cut },
+  };
+
+  it('says how many criteria were set aside, quotes why the rest is worth landing and links the comment', () => {
+    const html = render([marked]).replace(/<!-- -->/g, '');
+
+    expect(html).toContain('2 of 5 criteria set aside from');
+    expect(html).toContain('href="/issues/PRJ-2"');
+    expect(html).toContain('<blockquote class="hatch-ballot-split-why">The page works without the provider.</blockquote>');
+    expect(html).toContain('href="/issues/PRJ-2#comment-91"');
+    expect(html).toContain('>See the comment<');
+    expect(html).not.toContain('tickets aside.');
+  });
+});

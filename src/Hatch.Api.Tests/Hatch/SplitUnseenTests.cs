@@ -370,6 +370,55 @@ public class SplitUnseenTests
         Assert.Null((await db.Comments.AsNoTracking().SingleAsync(c => c.Id == s.Question.Id)).SettledAt);
     }
 
+    // ---- A cut ----
+
+    [Fact]
+    public async Task ACard_ForASplitThatCutATicket_SaysWhatWasCut()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var s = await SeedAsync(h, "which way?");
+        await SayCutAsync(h, s, s.From.Id);
+
+        var card = Assert.Single((await BallotAsync(h)).Questions);
+
+        Assert.Equal(new BallotCutDto(Key(s.From), 2, 5, "the page works without it", 91), card.Split!.Cut);
+    }
+
+    [Fact]
+    public async Task ACutTicketTheReaderCannotSee_IsNotSaid()
+    {
+        var h = await AttentionControllerTests.NewAsync();
+        var s = await SeedAsync(h, "which way?");
+        var hidden = await h.FileAsync("story", "somewhere else", h.Todo);
+        hidden.ProjectId = await h.AddProjectAsync("HID");
+        await h.Db.SaveChangesAsync();
+        await SayCutAsync(h, s, hidden.Id);
+
+        var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var card = Assert.Single((await Ballot.BuildAsync(scoped, h.Actors, h.Time, [], default)).Questions);
+
+        Assert.Null(card.Split!.Cut);
+        Assert.Equal(Key(s.From), card.Split.FromKey);
+    }
+
+    /// <summary>The newest <c>new</c> event of the parked ticket, saying a ticket was cut.</summary>
+    private static async Task SayCutAsync(AttentionControllerTests.Harness h, Seeded s, long cutId)
+    {
+        h.Db.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = s.Marked.Id,
+            Actor = "a-session",
+            Kind = EfHatchIssueEvent.SplitOff,
+            Payload = JsonSerializer.Serialize(new
+            {
+                role = "new", from = Key(s.From), to = Key(s.Marked), setAside = 1,
+                cutId, criteriaMoved = 2, criteriaTotal = 5, standsAlone = "the page works without it", commentId = 91,
+            }),
+            At = Now,
+        });
+        await h.Db.SaveChangesAsync();
+    }
+
     // ---- Seeding ----
 
     private sealed record Seeded(EfHatchIssue From, EfHatchIssue Marked, EfHatchComment Question);

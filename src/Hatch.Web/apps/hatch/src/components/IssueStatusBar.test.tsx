@@ -28,6 +28,7 @@ const issue = (over: Partial<Issue> = {}): Issue =>
     humanWorkFrom: null,
     titleLevel: 'tidy',
     titleStandIn: false,
+    childKeys: [],
     ...over,
   }) as Issue;
 
@@ -218,10 +219,12 @@ describe('IssueStatusBar, category', () => {
       expect(html.indexOf('>Split<')).toBeLessThan(html.indexOf('>Priority<'));
     });
 
-    it('is on an open ticket the board calls stuck, and not on one that is not', () => {
-      expect(pressed(render(issue({ type: 'story', stuck: 'A person has to answer.' }), directory(), () => {}))).toBe(true);
-      expect(pressed(render(issue({ type: 'story', stuck: null }), directory(), () => {}))).toBe(false);
-      expect(pressed(render(issue({ type: 'story' }), directory(), () => {}))).toBe(false);
+    it('is on an open ticket with nothing under it, or that the board calls stuck, and on no other', () => {
+      const parent = { type: 'story' as const, childKeys: ['HA-15'] };
+      expect(pressed(render(issue({ type: 'story' }), directory(), () => {}))).toBe(true);
+      expect(pressed(render(issue({ ...parent, stuck: 'A person has to answer.' }), directory(), () => {}))).toBe(true);
+      expect(pressed(render(issue({ ...parent, stuck: null }), directory(), () => {}))).toBe(false);
+      expect(pressed(render(issue({ type: 'story', childBeyondScope: true }), directory(), () => {}))).toBe(false);
     });
 
     it('is not on an epic that has stopped, or where the page gave no way to split', () => {

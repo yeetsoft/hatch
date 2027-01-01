@@ -468,3 +468,24 @@ describe('IssuePeek, parked', () => {
     expect(render()).not.toContain('hatch-parked-line');
   });
 });
+
+describe('IssuePeek, Split', () => {
+  const peek = (over: Partial<IssueCard>) => {
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
+      navigator: {},
+      location: { pathname: '/' },
+    });
+    return renderToStaticMarkup(
+      <MemoryRouter>
+        <IssuePeek card={card(over)} status={status()} statuses={[status()]} directory={null} onExpedited={noop} onSplit={noop} onClose={noop} />
+      </MemoryRouter>,
+    );
+  };
+
+  it('is on a card with nothing under it, and not on one with a child', () => {
+    expect(peek({})).toContain('>Split</button>');
+    expect(peek({ hasChildren: true })).not.toContain('>Split</button>');
+    expect(peek({ hasChildren: true, type: 'epic' })).toContain('>Split</button>');
+  });
+});

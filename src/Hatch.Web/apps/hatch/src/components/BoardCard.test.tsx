@@ -1271,3 +1271,16 @@ describe('BoardCard, parked', () => {
     expect(html).toContain('paused');
   });
 });
+
+describe('BoardCard, marked to be split', () => {
+  const marked = { splitAskedAt: new Date().toISOString(), splitAskedQuestion: 'Which terms?' };
+  const board = (over: Partial<IssueCard>) => renderSortable(<BoardCard card={card(over)} />, ['AER-1']);
+
+  it('has a short mark with the first sentence on hover and focus', () => {
+    expect(board(marked)).toMatch(/<span class="hatch-card-split-asked" title="Waiting to be split at: Which terms\?" tabindex="0">/);
+  });
+
+  it('has none where it is not marked', () => {
+    expect(board({})).not.toContain('hatch-card-split-asked');
+  });
+});

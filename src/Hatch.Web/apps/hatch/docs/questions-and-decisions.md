@@ -185,7 +185,11 @@ answer takes it off, and so does **Leave it parked**, which leaves the question
 open. Neither lifts the pause. A person who lifts the pause, or changes the
 ticket's priority any other way, takes it off too, and the question is then
 waiting in the ordinary way. A session's answer does not take it off, and a
-session cannot press **Leave it parked**. Only the Ballot and the count on the
+session cannot press **Leave it parked**. Where the split cut one ticket in two,
+the card says how many of its criteria were set aside, as in *2 of 5 criteria set
+aside from AER-20*, quotes why the rest is worth landing and links to the comment
+that records the cut. A reader who cannot see the cut ticket is told nothing of
+it, and a split made before this was recorded keeps its count of tickets. Only the Ballot and the count on the
 attention panel's **Answer on the Ballot** row include these: not the panel's
 own list or the pill, the waiting list, the health strip, the decisions limit,
 the decisions reports or the goose.
@@ -564,8 +568,10 @@ or above the answer box where there are none, on the issue page's **Waiting on
 you** card and on both views of the Ballot. It is not an answer. It opens the
 [split dialog](issues#splitting-an-epic-at-its-blocker), with the question in
 the first field and its ticket ticked as the blocked one. On an epic's own
-question, the tickets the board calls stuck are ticked. A ticket with no epic
-and no children is offered **Park it whole**. Pressing **Not now** writes
+question, the tickets the board calls stuck are ticked. A ticket under no other
+and with nothing under it is offered **Park it whole** and **Have a session split
+it**; one with nothing under it but under another ticket has the second press
+under the lists. Pressing **Not now** writes
 nothing, and leaving the dialog leaves the question open. Once a split is made
 from the Ballot, the question's card goes and the next takes its place.
 

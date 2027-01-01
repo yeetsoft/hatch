@@ -80,7 +80,28 @@ public class IssuesController(
         if (issue is null) return NotFound();
 
         var shown = await ToDtoAsync(issue, ct, offsetMinutes);
+        if (shown.SplitAskedAt is not null) shown = await SplitAskedAsync(issue, shown, ct);
         return await StuckAsync(issue, ct) is { } why ? shown with { Stuck = why } : shown;
+    }
+
+    /// <summary>
+    /// What the page says of a marked ticket beside the mark itself: who set it, and why no runner will take it.
+    /// Read only for a marked ticket, so every other read costs nothing for it.
+    /// </summary>
+    private async Task<IssueDto> SplitAskedAsync(EfHatchIssue issue, IssueDto shown, CancellationToken ct)
+    {
+        var by = await db.IssueEvents.AsNoTracking()
+            .Where(e => e.IssueId == issue.Id && e.Kind == EfHatchIssueEvent.SplitAsked)
+            .OrderByDescending(e => e.Id)
+            .Select(e => e.Actor)
+            .FirstOrDefaultAsync(ct);
+
+        var held = dispatch is not null
+            && (await dispatch.MatchSplittingAsync(issue.Project!, issue.Type, ct)).Playbook is null
+                ? SplitRequests.NoRow(shown.Key)
+                : null;
+
+        return shown with { SplitAskedBy = by, SplitHeld = held };
     }
 
     /// <summary>

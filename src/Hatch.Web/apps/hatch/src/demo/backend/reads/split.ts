@@ -125,6 +125,8 @@ export function splitPlanOf(state: DemoState, asked: Issue, query: URLSearchPara
         : `${epic.key} can close once ${stays.map((issue) => issue.key).join(', ')} ${stays.length === 1 ? 'is' : 'are'} done.`,
     refusal: null,
     stamp: STAMP,
+    // Present where the opened ticket has nothing under it. The demo reads no criteria.
+    criteria: under(state, asked.key).length === 0 ? [] : undefined,
   };
 }
 

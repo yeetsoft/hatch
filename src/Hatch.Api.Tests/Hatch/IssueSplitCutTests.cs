@@ -69,6 +69,26 @@ public class IssueSplitCutTests
     // ---- What a cut writes ----
 
     [Fact]
+    public async Task TheNewTicketsEvent_SaysWhatWasCut_AndNamesTheComment()
+    {
+        var h = await IssueSplitWriteControllerTests.NewAsync();
+        var (_, story) = await StoryUnderAnEpicAsync(h);
+
+        var result = Made(await CutAsync(h, story, Cut([1, 2, 3], [3, 4, 5])));
+
+        using var db = h.Fresh();
+        var container = await h.ByKeyAsync(db, result.NewKey);
+        var made = Assert.Single(await SplitEventsAsync(h, container.Id), e => e.GetProperty("role").GetString() == "new");
+        var comment = await db.Comments.AsNoTracking().SingleAsync(c => c.IssueId == story.Id);
+
+        Assert.Equal(story.Id, made.GetProperty("cutId").GetInt64());
+        Assert.Equal(3, made.GetProperty("criteriaMoved").GetInt32());
+        Assert.Equal(5, made.GetProperty("criteriaTotal").GetInt32());
+        Assert.Equal("the page works with sample quotes", made.GetProperty("standsAlone").GetString());
+        Assert.Equal(comment.Id, made.GetProperty("commentId").GetInt64());
+    }
+
+    [Fact]
     public async Task AStoryUnderAnEpic_IsCutInTwo_AndEachCriterionIsPlaced()
     {
         var h = await IssueSplitWriteControllerTests.NewAsync();

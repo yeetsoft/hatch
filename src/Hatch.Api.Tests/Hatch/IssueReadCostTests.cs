@@ -43,11 +43,12 @@ public class IssueReadCostTests
     }
 
     /// <summary>
-    /// A ticket marked to be split (HA-4160) costs one statement more than the pinned read: the words of the
-    /// question the mark names. An unmarked one costs what it did, which the test above pins.
+    /// A ticket marked to be split costs two statements more than the pinned read: the words of the question the
+    /// mark names (HA-4160) and who set the mark (HA-4161). An unmarked one costs what it did, which the test
+    /// above pins. The controller here has no dispatch, so the look for a row that splits is not counted.
     /// </summary>
     [SkippableFact]
-    public async Task AMarkedIssueRead_CostsOneStatementMore()
+    public async Task AMarkedIssueRead_CostsTwoStatementsMore()
     {
         Skip.IfNot(
             HatchDatabase.Available,
@@ -56,7 +57,7 @@ public class IssueReadCostTests
 
         var marked = await MeasureAsync(ReadCostSeed.Issues, markedToBeSplit: true);
 
-        Assert.Equal(PinnedStatements + 1, marked.Cost.Statements);
+        Assert.Equal(PinnedStatements + 2, marked.Cost.Statements);
     }
 
     /// <summary>

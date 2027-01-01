@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ticketPictures } from '../lib/ticketPictures';
 import { Button, Modal, ProjectMark } from '@hatch/ui';
-import { getIssue, getIssueQuestions, patchIssue, setLookAgain, setPriority, setPreApproval } from '../api/client';
+import { deleteSplitRequest, getIssue, getIssueQuestions, patchIssue, setLookAgain, setPriority, setPreApproval } from '../api/client';
+import { SplitAskedLine } from './SplitAsked';
+import type { SplitAskedFields } from '../lib/splitAsked';
 import { AddDescription } from './AddDescription';
 import { DescriptionEditor } from './DescriptionEditor';
 import { PriorityControl, type PriorityOwn } from './PriorityControl';
@@ -55,6 +57,14 @@ const textsOf = (issue: Issue): PeekTextsValue => ({
   leftWholeName: issue.leftWholeName ?? null,
 });
 
+/** The fields of an issue the waiting-to-be-split line reads. */
+const splitAskedOf = ({ splitAskedAt, splitAskedQuestion, splitAskedBy, splitHeld }: Issue): SplitAskedFields => ({
+  splitAskedAt,
+  splitAskedQuestion,
+  splitAskedBy,
+  splitHeld,
+});
+
 /** What the peek had to ask for, and the card it asked about. `texts`
     undefined is "not here yet", which is what the Loading line reads off; so is
     `pullRequestUrl`, where null is the server saying there is none. */
@@ -66,6 +76,10 @@ interface Asked {
   pullRequestUrl?: string | null;
   /** Why the board calls this open ticket under an epic stuck, or null. Only the single issue read says. */
   stuck?: string | null;
+  /** The mark a person set for a session to split the ticket, and who set it. Only the single issue read says who. */
+  split?: SplitAskedFields;
+  takingBack?: boolean;
+  takeBackError?: string;
   loadError?: string;
   /** What the last save of each text was refused with. */
   saveError?: Partial<Record<IssueText, string>>;
@@ -277,6 +291,7 @@ export function IssuePeek({
           dependsOnKeys: issue.dependsOnKeys,
           pullRequestUrl: issue.pullRequestUrl,
           stuck: issue.stuck ?? null,
+          split: splitAskedOf(issue),
           loadError: undefined,
         }),
       )
@@ -289,7 +304,7 @@ export function IssuePeek({
     }
     // `asked` is not reset here: the old text stays on screen until the new
     // text arrives, the same as the first read.
-  }, [key, apply, reread]);
+  }, [key, apply, reread, card?.splitAskedAt]);
 
   /* Re-reads this card's own questions and reloads the board behind the
      dialog; the dialog itself never closes - a card can carry more than one
@@ -301,6 +316,19 @@ export function IssuePeek({
       .then((questions) => apply(key, { questions }))
       .catch((err: unknown) => apply(key, { questionsError: message(err) }));
     onExpedited();
+  }, [key, apply, onExpedited]);
+
+  /* Takes the mark back. The board reloads, since the card carries the mark too. */
+  const takeBackSplit = useCallback(async () => {
+    if (!key) return;
+    apply(key, { takingBack: true, takeBackError: undefined });
+    try {
+      const issue = await deleteSplitRequest(key);
+      apply(key, { split: splitAskedOf(issue), takingBack: false });
+      onExpedited();
+    } catch (err) {
+      apply(key, { takingBack: false, takeBackError: message(err) });
+    }
   }, [key, apply, onExpedited]);
 
   /* Never throws: DescriptionEditor awaits this and reads the answer, and a
@@ -512,7 +540,7 @@ export function IssuePeek({
               blocked={(target) => moveBlocked(target, moveProject, card)}
             />
           )}
-          {onSplit && canSplit(card.type, status, asked.stuck) && (
+          {onSplit && canSplit(card.type, status, asked.stuck, !!card.hasChildren) && (
             <Button onClick={() => onSplit(card.key)}>Split</Button>
           )}
           {card.parentKey && (
@@ -537,6 +565,13 @@ export function IssuePeek({
           busy={asked.lookAgainBusy ?? false}
         />
         {asked.lookAgainError && <p className="text-danger">{asked.lookAgainError}</p>}
+        <SplitAskedLine
+          issue={asked.split ?? {}}
+          clamp
+          busy={asked.takingBack ?? false}
+          onTakeBack={directory?.me?.kind === 'person' ? () => void takeBackSplit() : undefined}
+        />
+        {asked.takeBackError && <p className="text-danger">{asked.takeBackError}</p>}
 
         {/* The same control the issue page draws, so a card's level changes
             without leaving the board. The card's own value until the server has

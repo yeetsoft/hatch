@@ -509,6 +509,49 @@ public class IssueSplitRequestTests
         Assert.Null(read.SplitAskedQuestion);
     }
 
+    // ---- What the single read adds ----
+
+    [Fact]
+    public async Task TheSingleRead_SaysWhoAsked_AndThatNoRowSplits_UntilOneDoes()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, new SplitRequestBody(Words: "where?"));
+        var claims = TestClaims.With();
+        var actors = new StubActorDirectory();
+        var issues = new IssuesController(
+            h.Db, new RankService(h.Db), actors, claims, h.Caller, h.Time, new ProjectAccess(h.Db, actors),
+            dispatch: new Dispatch(h.Db, actors, claims, h.Time));
+
+        var held = Value(await issues.GetIssue(issue.Key, default));
+
+        Assert.Equal("Nathan", held.SplitAskedBy);
+        Assert.Equal($"{issue.Key} is marked to be split, and no row splits here - add one on the Playbooks page, or take the request back", held.SplitHeld);
+
+        h.Db.Playbooks.Add(new EfHatchPlaybook
+        {
+            FromStatusId = h.Doing, ToStatusId = h.Done, Types = "task", Shape = "leaf", Splits = true,
+            Prompt = "split it", Model = "sonnet", Effort = "high", CreatedAt = Now, UpdatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var taken = Value(await issues.GetIssue(issue.Key, default));
+        Assert.Equal("Nathan", taken.SplitAskedBy);
+        Assert.Null(taken.SplitHeld);
+    }
+
+    [Fact]
+    public async Task TheSingleRead_OfATicketThatIsNotMarked_SaysNeither()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        var read = Value(await h.Issues.GetIssue(issue.Key, default));
+
+        Assert.Null(read.SplitAskedBy);
+        Assert.Null(read.SplitHeld);
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 9, 2, 12, 0, 0, TimeSpan.Zero);

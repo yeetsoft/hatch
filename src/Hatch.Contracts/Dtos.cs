@@ -1530,6 +1530,8 @@ public record IssueClaimDto(
 /// <param name="SplitAskedQuestionId">The open question on this ticket that the mark names; null when not marked. Trailing and defaulted.</param>
 /// <param name="SplitAskedQuestion">The words of that question; null when not marked. Trailing and defaulted.</param>
 /// <param name="SplitWaiting">What a marked ticket is waiting to be split at, as one sentence - the queue's and the train reads' own; null when not marked. Trailing and defaulted.</param>
+/// <param name="SplitAskedBy">Who marked the ticket to be split, by name; null when not marked. Only the single issue read carries it. Trailing and defaulted.</param>
+/// <param name="SplitHeld">Why no runner will take the mark - no row on the board splits here - as a sentence; null when not marked, or where a row does. Only the single issue read carries it. Trailing and defaulted.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1656,7 +1658,9 @@ public record IssueDto(
     DateTimeOffset? SplitAskedAt = null,
     long? SplitAskedQuestionId = null,
     string? SplitAskedQuestion = null,
-    string? SplitWaiting = null)
+    string? SplitWaiting = null,
+    string? SplitAskedBy = null,
+    string? SplitHeld = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -3747,7 +3751,16 @@ public record BallotQuestionDto(
 /// <param name="FromKey">The ticket it was split from, or null where the reader cannot see it.</param>
 /// <param name="By">Who split it.</param>
 /// <param name="SetAside">How many tickets the split moved under <paramref name="Key"/>.</param>
-public record BallotSplitDto(string Key, string? FromKey, string By, int SetAside);
+/// <param name="Cut">What the split took out of one ticket, or null where it cut none, the reader cannot see the ticket cut, or the split was made before this was recorded.</param>
+public record BallotSplitDto(string Key, string? FromKey, string By, int SetAside, BallotCutDto? Cut = null);
+
+/// <summary>The one ticket a split cut in two, as the card on the Ballot says it.</summary>
+/// <param name="Key">The ticket that was cut.</param>
+/// <param name="Moved">How many of its acceptance criteria were set aside.</param>
+/// <param name="Total">How many criteria it had when it was cut.</param>
+/// <param name="StandsAlone">Why what is left is worth landing, as the session said it.</param>
+/// <param name="CommentId">The comment on <paramref name="Key"/> that records the cut.</param>
+public record BallotCutDto(string Key, int Moved, int Total, string StandsAlone, long CommentId);
 
 /// <summary>A parked ticket whose day to look again has come, as the card on the Ballot says it.</summary>
 /// <param name="Key">The ticket with the day, which is parked.</param>

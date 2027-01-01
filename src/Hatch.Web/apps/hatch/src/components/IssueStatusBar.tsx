@@ -109,7 +109,7 @@ export function IssueStatusBar({
       ) : (
         <span className="text-muted">unknown</span>
       )}
-      {onSplit && canSplit(issue.type, current, issue.stuck) && (
+      {onSplit && canSplit(issue.type, current, issue.stuck, issue.childKeys.length > 0 || !!issue.childBeyondScope) && (
         <Button onClick={onSplit}>Split</Button>
       )}
 

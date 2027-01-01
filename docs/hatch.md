@@ -5980,7 +5980,7 @@ none for a set already there), `remanded` (`POST /issues/{key}/remand` shelved
 this issue into a [dream](#dream) - payload `{ dreamId, to, toId, root }`, the
 column named and numbered as `status_changed` does, `root` true on the issue
 the remand was made from; written on the root and on every descendant that
-moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut`, `second` and `made` (a key's own claim held the ticket this role lands on), `from` and `to` the keys the work left and reached, and on `original` and `cut` also `question`, `epic`, `moved` and `shared`, and on a cut ticket `kept`, `criteria`, `also`, `standsAlone` and `leftOnBranch`, and on `new` also `setAside`, how many tickets moved; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
+moved, beside its `status_changed`), `split_off` (`POST /issues/{key}/split` made, moved or cut this ticket - payload `{ role, from, to }`, `role` one of `original`, `new`, `moved`, `cut`, `second` and `made` (a key's own claim held the ticket this role lands on), `from` and `to` the keys the work left and reached, and on `original` and `cut` also `question`, `epic`, `moved` and `shared`, and on a cut ticket `kept`, `criteria`, `also`, `standsAlone` and `leftOnBranch`, and on `new` also `setAside`, how many tickets moved, and where the split cut a ticket `cutId` (its id, never its key), `criteriaMoved`, `criteriaTotal`, `standsAlone` and `commentId`; see [What a split writes](#what-a-split-writes); `split` is a to-do cut in two), `claim_taken`, `claim_lapsed` (a take found a lease that
 had already gone quiet past its terms and is taking it over — payload
 `{ from, heardAt }`, the previous holder and when it was last heard from,
 written immediately before the `claim_taken` for the runner taking over),
@@ -7062,7 +7062,9 @@ reads fewer criteria than were placed on it or is too long, and a comment too lo
 - **History.** The original's `split_off` is `original` (cut alone) or `cut`, with `to` the half,
   `epic` the half and `moved` `[half]`, and `kept`, `criteria` (the moved ones, `{ number, text }`),
   `also`, `standsAlone` and `leftOnBranch`. The half is `second`, or `new` where cut alone, and
-  `setAside` counts it. The split ticket and each story above list the half as moved. The
+  `setAside` counts it. The `new` event also holds what the Ballot card says of the cut: `cutId`,
+  `criteriaMoved`, `criteriaTotal` (a criterion may be on both sides), `standsAlone` and
+  `commentId`. The split ticket and each story above list the half as moved. The
   answer's `half` is its key; `moved` stays the tickets that moved whole.
 
 Before it commits, every ticket that moved, and each new one, is read again as the

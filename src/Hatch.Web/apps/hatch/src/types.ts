@@ -1264,6 +1264,10 @@ export interface Issue {
   splitAskedQuestion?: string | null;
   /** What a marked ticket is waiting to be split at, as one sentence. See IssueDto.SplitWaiting. */
   splitWaiting?: string | null;
+  /** Who marked it. Only the single issue read carries it. See IssueDto.SplitAskedBy. */
+  splitAskedBy?: string | null;
+  /** Why no runner will take the mark, or absent. Only the single issue read carries it. See IssueDto.SplitHeld. */
+  splitHeld?: string | null;
   /** A pull request written and waiting to be opened, or absent. See IssueDto.WaitingPullRequest. */
   waitingPullRequest?: WaitingPullRequest | null;
   /** See IssueCard.onePr and IssueDto.OnePr. */
@@ -1886,6 +1890,17 @@ export interface BallotSplit {
   by: string;
   /** How many tickets the split moved under `key`. */
   setAside: number;
+  /** The one ticket the split cut in two, or absent. See BallotSplitDto.Cut. */
+  cut?: BallotCut | null;
+}
+
+/** See BallotCutDto. */
+export interface BallotCut {
+  key: string;
+  moved: number;
+  total: number;
+  standsAlone: string;
+  commentId: number;
 }
 
 /** A parked ticket whose day to look again has come: the card on the Ballot says it. */
@@ -3059,6 +3074,8 @@ export interface SplitPlan {
   closes: string | null;
   refusal: string | null;
   stamp: string;
+  /** The opened ticket's acceptance criteria. Present where it has nothing under it, absent or null where it does. */
+  criteria?: { number: number; text: string }[] | null;
 }
 
 /** What the plan is read for: the tickets that cannot be finished, and the ones kept back. */

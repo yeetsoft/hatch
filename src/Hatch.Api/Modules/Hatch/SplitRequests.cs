@@ -31,6 +31,10 @@ internal static class SplitRequests
         return line.Length == 0 ? "waiting to be split" : $"waiting to be split at: {line}";
     }
 
+    /// <summary>What a marked ticket answers where no board row splits it.</summary>
+    public static string NoRow(string key) =>
+        $"{key} is marked to be split, and no row splits here - add one on the Playbooks page, or take the request back";
+
     /// <summary>What a route that would move a marked ticket answers instead.</summary>
     public static string NothingElseMoves(string key) => $"{key} is marked to be split, so nothing else moves it";
 

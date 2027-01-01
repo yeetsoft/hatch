@@ -1267,8 +1267,24 @@ Ballot, until you keep it or overturn it.
 A person can mark a ticket to be split, take the mark back, and have it end by
 itself. A marked ticket is offered to the next free runner on the row that
 [splits](playbooks#rows-that-split), in whatever column it stands, and nothing
-else happens to it meanwhile. No release of `hatch` says yet that it can split,
-so for now no runner is sent.
+else happens to it meanwhile. Only a runner whose `hatch` says it can split is
+sent.
+
+On the screen the press is **Have a session split it**, in the
+[split dialog](#splitting-an-epic-at-its-blocker) of a ticket with nothing under
+it. The press takes the question in the first field, or the words typed over it,
+and is off while the field is empty. The dialog closes and a note in the corner
+reads `AER-20 will be split by the next free runner`.
+
+While the ticket is marked, its page and its peek say
+*Waiting to be split at: <question>*, who asked and how long ago, with
+**Take it back**. Where no playbook row splits, the page says so in the server's
+sentence. The card wears a short mark, `✂ to be split`, whose hover and focus
+say the first sentence, and a runner's claim shows as it does for any session.
+The page reads itself again while the ticket is marked. When the split is made,
+the comment is in the thread and both halves are linked. Where the session
+declines, its reason is in the thread, the question is open again and **Park it
+whole** is the first press. A key reads the words and is offered no press.
 
 Set it with `PUT /issues/{key}/split-request`, naming the question a split is
 meant to answer. Send `{ "questionId": 12 }` for an open question already on the
@@ -1402,12 +1418,21 @@ would stay, the epic itself is paused instead and nothing new is made.
 
 ### Splitting an epic at its blocker
 
-A person splits an epic from four places. **Split** is beside the status on
-the epic's own page, and on an open ticket under it that the board calls
-stuck. It is in the peek on the board too. It is not offered on a ticket that
-is done or parked. The fourth is [**Not
+A person splits from four places. **Split** is beside the status on an epic's
+own page, on an open ticket under it that the board calls stuck, and on any open
+ticket with nothing under it. It is in the peek on the board too. It is not
+offered on a ticket that is done or parked. The fourth is [**Not
 now**](questions-and-decisions#how-the-operator-answers), beside an open
 question on the issue page or the Ballot.
+
+A ticket with nothing under it may also be given to a session to split, which is
+[marking it](#marking-a-ticket-to-be-split):
+
+- **Under no other ticket**, the dialog asks what it waits for, then *Is all of
+  it blocked, or only a part?* It offers **Park it whole**, and under it **Have a
+  session split it**. The **Look again on** day goes with Park it whole alone.
+- **Under another ticket**, it is the dialog below, with *Only part of AER-20 is
+  blocked?* and **Have a session split it** under the lists.
 
 The dialog is about the epic, wherever it was opened. Its heading reads
 `Split AER-12 at its blocker`. Nothing is written until its one press, so
@@ -1453,9 +1478,9 @@ corner still says what was made.
 
 If the board changed since the plan was read, the server refuses the press.
 The dialog says so, reads the plan again in place and keeps what you typed.
-Where nothing is done and nothing would stay, which is also a ticket with no
-children, the dialog says so instead of listing, the question is optional, and
-the press is **Park it whole**. On a phone the two lists stack, what moves
+Where nothing is done and nothing would stay, the dialog says so instead of
+listing, the question is optional, and the press is **Park it whole**. A ticket
+with nothing under it and under no other gets the two presses above instead. On a phone the two lists stack, what moves
 first, and the presses stay in view.
 
 The public demo answers the read from its sample and refuses the press, as it

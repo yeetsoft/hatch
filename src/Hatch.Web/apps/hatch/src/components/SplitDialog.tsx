@@ -19,10 +19,24 @@ import type { SplitPlan, SplitTicket } from '../types';
  * session's. The presses are in the modal's footer, which keeps them in view
  * on a phone however long the lists are.
  *
+ * A ticket with nothing under it may also be given to a session to split. Under
+ * no ticket the dialog asks which: park it whole, or have a session split it.
+ * Under one, that second press sits below the lists.
+ *
  * @param deferred The names of the columns that shelve work. A ticket in one
  * has no tick: a split does not move a ticket out of a column.
+ * @param canAsk Whether the reader is a person. Marking a ticket is closed to a
+ * key, which is shown the words and no press.
  */
-export function SplitDialog({ split, deferred }: { split: Split; deferred: ReadonlySet<string> }) {
+export function SplitDialog({
+  split,
+  deferred,
+  canAsk = false,
+}: {
+  split: Split;
+  deferred: ReadonlySet<string>;
+  canAsk?: boolean;
+}) {
   const ids = useId();
   const { state } = split;
 
@@ -34,6 +48,17 @@ export function SplitDialog({ split, deferred }: { split: Split; deferred: Reado
   const heading = splitHeading(state.epic);
   const why = pressOffSentence(state.off);
   const title = state.title ?? plan?.title ?? '';
+  const choice = state.choice && plan !== null && plan.key !== null;
+  const session = state.leaf && canAsk && !state.marked;
+  const sessionOff = state.busy || state.reading || state.words.trim() === '';
+  const sessionPress = (
+    <div className="hatch-split-choice">
+      <Button disabled={sessionOff} onClick={split.askSession}>
+        Have a session split it
+      </Button>
+      <span className="text-muted">What can be built goes on. The next free runner decides the cut and says what it did.</span>
+    </div>
+  );
 
   return (
     <Modal
@@ -44,9 +69,12 @@ export function SplitDialog({ split, deferred }: { split: Split; deferred: Reado
       footer={
         <div className="hatch-form-actions">
           <Button onClick={split.close}>Leave it as it is</Button>
-          <Button variant="primary" loading={state.busy} disabled={state.off !== null} onClick={split.confirm}>
-            {splitPressWord(plan)}
-          </Button>
+          {/* Where there are two presses, both are in the body, beside what each does. */}
+          {!choice && (
+            <Button variant="primary" loading={state.busy} disabled={state.off !== null} onClick={split.confirm}>
+              {splitPressWord(plan)}
+            </Button>
+          )}
         </div>
       }
     >
@@ -72,7 +100,7 @@ export function SplitDialog({ split, deferred }: { split: Split; deferred: Reado
         {plan && !state.opening && plan.key !== null && (
           <>
             <label className="hatch-remand-column" htmlFor={`${ids}-question`}>
-              <span>{plan.whole ? 'What is it waiting for? (optional)' : 'What is it waiting for?'}</span>
+              <span>{plan.whole && !choice ? 'What is it waiting for? (optional)' : 'What is it waiting for?'}</span>
               <textarea
                 id={`${ids}-question`}
                 rows={2}
@@ -94,13 +122,33 @@ export function SplitDialog({ split, deferred }: { split: Split; deferred: Reado
               />
             </label>
 
-            {plan.whole ? (
+            {choice ? (
+              <>
+                <p>Is all of it blocked, or only a part?</p>
+                <div className="hatch-split-choice">
+                  <Button variant="primary" loading={state.busy} disabled={state.off !== null} onClick={split.confirm}>
+                    Park it whole
+                  </Button>
+                  <span className="text-muted">Nothing in it goes on until you lift the pause.</span>
+                </div>
+                {session && sessionPress}
+              </>
+            ) : plan.whole ? (
               <p>{wholeSentence(plan.key)}</p>
             ) : (
               <Lists plan={plan} split={split} deferred={deferred} />
             )}
 
-            {!plan.whole && (
+            {!choice && session && (
+              <>
+                <p>
+                  Only part of <code>{state.opened}</code> is blocked?
+                </p>
+                {sessionPress}
+              </>
+            )}
+
+            {!plan.whole && !choice && (
               <label className="hatch-remand-column" htmlFor={`${ids}-title`}>
                 <span>New epic</span>
                 <input
@@ -113,7 +161,7 @@ export function SplitDialog({ split, deferred }: { split: Split; deferred: Reado
               </label>
             )}
 
-            {plan.closes && <p>{plan.closes}</p>}
+            {plan.closes && !choice && <p>{plan.closes}</p>}
 
             {plan.elsewhere.length > 0 && (
               <ul className="hatch-cascade-list">
@@ -125,7 +173,8 @@ export function SplitDialog({ split, deferred }: { split: Split; deferred: Reado
               </ul>
             )}
 
-            {plan.waitOnEpic.length > 0 && (
+            {/* Nothing is cut in two from here, so nothing waits for both halves. */}
+            {plan.waitOnEpic.length > 0 && !choice && (
               <ul className="hatch-cascade-list" aria-label={`Waiting on ${plan.key}`}>
                 {plan.waitOnEpic.map((w) => (
                   <li key={w.key}>
