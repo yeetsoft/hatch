@@ -271,6 +271,120 @@ public class LongRequestTests
             $"{m.DeclaringType!.Name}.{m.Name} takes a wait and has no HeldOpen"));
     }
 
+    /// <summary>
+    /// Every action that holds its request open waits through <see cref="HeldOpenWait"/>, which holds the
+    /// only catch for a caller that goes away (HA-4278). An action with a loop and a catch of its own answers
+    /// quietly only where its catch happens to be, and throws wherever else the cancellation lands.
+    /// </summary>
+    [Fact]
+    public void EveryHeldOpenAction_WaitsThroughTheOneHelper_AndCatchesNoCancellationOfItsOwn()
+    {
+        var project = Path.Combine(MinimalDatabases.RepositoryRoot(), "src", "Hatch.Api");
+        var held = Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
+            .Select(path => (Name: Path.GetRelativePath(project, path).Replace(Path.DirectorySeparatorChar, '/'), Path: path))
+            .Where(f => f.Name.Split('/')[0] is not ("bin" or "obj"))
+            .Where(f => Path.GetFileName(f.Path) != $"{nameof(HeldOpenWait)}.cs")
+            .Select(f => (f.Name, Text: File.ReadAllText(f.Path)))
+            .Where(f => Marks(f.Text) > 0)
+            .OrderBy(f => f.Name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(held.Count >= 3, $"only {held.Count} files with a held-open action were read, so the check read the wrong place");
+
+        var problems = held.SelectMany(f => HeldOpenProblems(f.Name, f.Text)).ToList();
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+
+        // The text is what is read, so an action marked in words the reading does not know would go unread.
+        var marked = typeof(HatchModule).Assembly.GetTypes()
+            .SelectMany(t => t.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Count(m => m.GetCustomAttribute<HeldOpenAttribute>() is not null);
+        var read = held.Sum(f => Marks(f.Text));
+        Assert.True(marked == read,
+            $"{marked} actions carry HeldOpen and the source files show {read} `{HeldOpenMark}`: write it as `{HeldOpenMark}seconds)]`, " +
+            "alone in its brackets, and nowhere but on an action");
+    }
+
+    [Fact]
+    public void TheHeldOpenCheck_SeesAnActionThatWaitsOnItsOwn_AndLeavesOneThatWaitsThroughTheHelper()
+    {
+        // The mistake as it was made: the catch is round the sleep alone, so a look's statement throws.
+        const string own = """
+            [HttpGet("next")]
+            [HeldOpen(ConversationsController.MaxWaitSeconds)]
+            public async Task<IActionResult> Next([FromQuery] int wait = 0, CancellationToken ct = default)
+            {
+                while (true)
+                {
+                    if (await TakeAsync(ct) is { } turn) return Ok(turn);
+
+                    try { await Task.Delay(Poll, ct); }
+                    catch (OperationCanceledException) { return NoContent(); }
+                }
+            }
+            """;
+        const string through = """
+            [HttpGet("next")]
+            [HeldOpen(ConversationsController.MaxWaitSeconds)]
+            public async Task<IActionResult> Next([FromQuery] int wait = 0, CancellationToken ct = default) =>
+                await HeldOpenWait.UntilAsync(wait, Poll, NoContent(), null, () => LookAsync(ct), ct);
+            """;
+        const string filtered = """
+            [HeldOpen(25)]
+            public async Task<IActionResult> Next(CancellationToken ct)
+            {
+                try { return await HeldOpenWait.UntilAsync(0, Poll, NoContent(), null, () => LookAsync(ct), ct); }
+                catch ( System.OperationCanceledException ) when (ct.IsCancellationRequested) { return NoContent(); }
+            }
+            """;
+
+        Assert.Equal(
+            [
+                "Own.cs: 1 held-open action and 0 calls of HeldOpenWait.UntilAsync: each waits through it",
+                "Own.cs: 1 catch of a cancellation: HeldOpenWait holds the only one, round its looks and its sleeps alike",
+            ],
+            HeldOpenProblems("Own.cs", own));
+        Assert.Empty(HeldOpenProblems("Through.cs", through));
+        Assert.Single(HeldOpenProblems("Filtered.cs", filtered));
+        Assert.Empty(HeldOpenProblems("Plain.cs", "catch (OperationCanceledException) { }"));
+    }
+
+    private const string HeldOpenMark = "[HeldOpen(";
+
+    private static int Marks(string text) => Occurrences(text, HeldOpenMark);
+
+    /// <summary>What is wrong with one source file's held-open actions; nothing for a file with none.</summary>
+    private static List<string> HeldOpenProblems(string name, string text)
+    {
+        var problems = new List<string>();
+        var marks = Marks(text);
+        if (marks == 0) return problems;
+
+        var waits = Occurrences(text, $"{nameof(HeldOpenWait)}.{nameof(HeldOpenWait.UntilAsync)}");
+        if (waits < marks)
+            problems.Add(
+                $"{name}: {marks} held-open action{(marks == 1 ? "" : "s")} and {waits} calls of " +
+                $"{nameof(HeldOpenWait)}.{nameof(HeldOpenWait.UntilAsync)}: each waits through it");
+
+        var catches = System.Text.RegularExpressions.Regex
+            .Matches(text, @"catch\s*\(\s*[\w.]*\b(OperationCanceledException|TaskCanceledException)\b").Count;
+        if (catches > 0)
+            problems.Add(
+                $"{name}: {catches} catch{(catches == 1 ? "" : "es")} of a cancellation: " +
+                $"{nameof(HeldOpenWait)} holds the only one, round its looks and its sleeps alike");
+
+        return problems;
+    }
+
+    private static int Occurrences(string text, string word)
+    {
+        var count = 0;
+        for (var at = text.IndexOf(word, StringComparison.Ordinal); at >= 0; at = text.IndexOf(word, at + word.Length, StringComparison.Ordinal))
+            count++;
+
+        return count;
+    }
+
     private sealed class CountingCheck(bool throws) : IRequestWatchCheck
     {
         private readonly object gate = new();

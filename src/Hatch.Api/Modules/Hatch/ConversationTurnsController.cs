@@ -60,21 +60,18 @@ public class ConversationTurnsController(
         // Once, so an older runner that never asks for its takeover still sees one moved on.
         await takeovers.SettleAsync(key.Id, ct);
 
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, ConversationsController.MaxWaitSeconds));
+        // A caller that goes away is answered as one with no turn is, wherever in the wait it went.
+        var turn = await HeldOpenWait.UntilAsync<ConversationTurnDto?>(
+            wait, ConversationsController.RunnerPoll, gone: null,
+            watch: () => wake?.Watch(key.Id, RunnerWaitKind.Turns),
+            look: async () =>
+            {
+                var taken = await TakeAsync(key.Id, machine!, ct);
+                return (taken is not null, taken);
+            },
+            ct);
 
-        while (true)
-        {
-            // Taken before the look, so a turn queued during it is not missed.
-            var watched = wake?.Watch(key.Id, RunnerWaitKind.Turns);
-            if (await TakeAsync(key.Id, machine!, ct) is { } turn) return turn;
-
-            var left = limit - waited.Elapsed;
-            if (left <= TimeSpan.Zero) return NoContent();
-
-            try { await RunnerWake.PauseAsync(watched, left, ct); }
-            catch (OperationCanceledException) { return NoContent(); }
-        }
+        return turn is null ? NoContent() : turn;
     }
 
     /// <summary>
@@ -92,25 +89,25 @@ public class ConversationTurnsController(
         var machine = where?.Trim();
         if (WhereRefusal(machine) is { } refusal) return BadRequest(refusal);
 
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, ConversationsController.MaxWaitSeconds));
+        // A wait that runs out answers the takeover as it stands. A caller that goes away is answered
+        // as one under no takeover is, wherever in the wait it went.
+        var takeover = await HeldOpenWait.UntilAsync<RunnerTakeoverDto?>(
+            wait, ConversationsController.RunnerPoll, gone: null,
+            watch: () => wake?.Watch(key.Id, RunnerWaitKind.Takeover),
+            look: async () =>
+            {
+                var open = await takeovers.SettleAsync(key.Id, ct);
+                var at = open is null ? null : (await takeovers.LiveLoopsAsync(key.Id, ct)).LastOrDefault(s => s.Where == machine);
+                var dto = open is not null && at is not null && RunnerTakeovers.HostOf(at) == open.Host
+                    ? RunnerTakeovers.ToLoopDto(open)
+                    : null;
 
-        while (true)
-        {
-            var watched = wake?.Watch(key.Id, RunnerWaitKind.Takeover);
-            var open = await takeovers.SettleAsync(key.Id, ct);
-            var at = open is null ? null : (await takeovers.LiveLoopsAsync(key.Id, ct)).LastOrDefault(s => s.Where == machine);
-            var dto = open is not null && at is not null && RunnerTakeovers.HostOf(at) == open.Host
-                ? RunnerTakeovers.ToLoopDto(open)
-                : null;
+                var now = dto is null ? "" : $"{dto.Id}:{dto.State}:{dto.When}";
+                return (now != (seen ?? ""), dto);
+            },
+            ct);
 
-            var now = dto is null ? "" : $"{dto.Id}:{dto.State}:{dto.When}";
-            var left = limit - waited.Elapsed;
-            if (now != (seen ?? "") || left <= TimeSpan.Zero) return dto is null ? NoContent() : dto;
-
-            try { await RunnerWake.PauseAsync(watched, left, ct); }
-            catch (OperationCanceledException) { return NoContent(); }
-        }
+        return takeover is null ? NoContent() : takeover;
     }
 
     /// <summary>A loop saying it has stood down. The takeover is held once every live loop on the machine has.</summary>

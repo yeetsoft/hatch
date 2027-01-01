@@ -205,26 +205,22 @@ public class ConversationsController(
     {
         if (await OwnAsync(id, ct) is not { } conversation) return NotFound();
 
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, MaxWaitSeconds));
+        // A caller that goes away is answered the empty list, wherever in the wait it went.
+        return await HeldOpenWait.UntilAsync<List<ConversationEventDto>>(
+            wait, Poll, gone: [], watch: null,
+            look: async () =>
+            {
+                await takeovers.SettleAsync(conversation.ApiKeyId, ct);
 
-        while (true)
-        {
-            await takeovers.SettleAsync(conversation.ApiKeyId, ct);
+                var rows = await db.ConversationEvents.AsNoTracking()
+                    .Where(e => e.ConversationId == id && e.Id > after)
+                    .OrderBy(e => e.Id)
+                    .Take(EventPage)
+                    .ToListAsync(ct);
 
-            var rows = await db.ConversationEvents.AsNoTracking()
-                .Where(e => e.ConversationId == id && e.Id > after)
-                .OrderBy(e => e.Id)
-                .Take(EventPage)
-                .ToListAsync(ct);
-            if (rows.Count > 0) return rows.Select(ToEventDto).ToList();
-
-            var left = limit - waited.Elapsed;
-            if (left <= TimeSpan.Zero) return new List<ConversationEventDto>();
-
-            try { await Task.Delay(left < Poll ? left : Poll, ct); }
-            catch (OperationCanceledException) { return new List<ConversationEventDto>(); }
-        }
+                return (rows.Count > 0, rows.Select(ToEventDto).ToList());
+            },
+            ct);
     }
 
     /// <summary>

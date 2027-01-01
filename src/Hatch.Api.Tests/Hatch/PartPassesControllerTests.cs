@@ -6,6 +6,7 @@ using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Hatch;
@@ -92,6 +93,47 @@ public class PartPassesControllerTests
         await h.PassAsync(p => (p.EndedAt, p.Outcome) = (Now, EfHatchPartPass.Done));
 
         Assert.Equal(204, Code((await h.Runner().Next(0, default)).Result));
+    }
+
+    // ---- a caller that goes away ----
+
+    /// <summary>
+    /// A runner that goes away while it waits for a pass is answered 204 wherever its cancellation lands
+    /// (HA-4278): on the first look's last statement (<paramref name="afterMs"/> 0), or in the sleep after it.
+    /// The statement is counted, as <see cref="RunnerWaitTests"/> counts it for the other waits.
+    /// </summary>
+    [SkippableTheory(Timeout = 120_000)]
+    [InlineData(0)]
+    [InlineData(200)]
+    public async Task ACallerThatGoesAwayMidWait_IsAnswered204_OnAStatementOrInTheSleep(int afterMs)
+    {
+        await using var h = await NewAsync();
+
+        async Task<IActionResult?> NextAsync(IInterceptor statements, int wait, CancellationToken ct)
+        {
+            await using var db = new HatchContext(
+                new DbContextOptionsBuilder<HatchContext>(h.Options).AddInterceptors(statements).Options);
+            var controller = new PartPassesController(
+                db, h.RunnerCaller, h.Time, new PartNotebook(db), PartTestWorld.Proposals(db, h.Time), h.Wake);
+
+            return (await controller.Next(wait, ct)).Result;
+        }
+
+        var first = new RunnerWaitTests.Statements();
+        Assert.IsType<NoContentResult>(await NextAsync(first, 0, default));
+        Assert.True(first.Sent > 0, "the call with no wait sent no statement to count");
+
+        using var caller = new CancellationTokenSource();
+        var goes = new RunnerWaitTests.GoesAway(first.Sent, caller, TimeSpan.FromMilliseconds(afterMs));
+
+        // Bounded, or a wait that never heard its caller go would run out on its own into the same 204.
+        var answer = await NextAsync(goes, 20, caller.Token).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.IsType<NoContentResult>(answer);
+        Assert.True(caller.IsCancellationRequested, "the caller never went away");
+
+        // Cancelled on a statement, the wait sends nothing after it.
+        if (afterMs == 0) Assert.Equal(first.Sent, goes.Sent);
     }
 
     // ---- a good answer ----

@@ -13,7 +13,8 @@ namespace Hatch.Api.Tests.Hatch;
 /// <summary>
 /// A runner's two waits, <c>conversation-turns/next</c> and <c>takeover</c> (HA-3885): each looks every
 /// two seconds, a change made through the same copy of the API wakes it at once, and an idle wait is
-/// cheap in statements. The person's own wait on <c>events</c> keeps its half second.
+/// cheap in statements. The person's own wait on <c>events</c> keeps its half second. A caller that goes
+/// away from any of the three mid-wait is answered quietly, wherever its cancellation lands (HA-4278).
 /// </summary>
 public class RunnerWaitTests
 {
@@ -24,6 +25,12 @@ public class RunnerWaitTests
 
     /// <summary>A look, and the answer that follows it.</summary>
     private static readonly TimeSpan NextLook = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// How long a wait whose caller has gone may take to answer: far under any wait, so one that did not hear
+    /// its caller go fails here, and far over a slow machine's stall.
+    /// </summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
     private static Task<Harness> NewAsync([System.Runtime.CompilerServices.CallerFilePath] string owner = "") =>
         ConversationTakeoverTests.NewAsync(owner);
@@ -201,6 +208,129 @@ public class RunnerWaitTests
         Assert.True(took < TimeSpan.FromSeconds(1.2), $"took {took}");
     }
 
+    // ---- a caller that goes away ----
+
+    /// <summary>
+    /// A caller that goes away mid-wait gets the route's quiet answer wherever its cancellation lands
+    /// (HA-4278): on the first look's last statement (<paramref name="afterMs"/> 0), or in the sleep after it.
+    /// The statement is counted, not timed. A call with no wait says how many statements the checks and one
+    /// look send, and the waiting call's caller is cancelled as the last of them is sent.
+    /// </summary>
+    [SkippableTheory(Timeout = 60_000)]
+    [InlineData("events", 0)]
+    [InlineData("events", 200)]
+    [InlineData("next", 0)]
+    [InlineData("next", 200)]
+    [InlineData("takeover", 0)]
+    [InlineData("takeover", 200)]
+    public async Task ACallerThatGoesAwayMidWait_IsAnsweredQuietly_OnAStatementOrInTheSleep(string route, int afterMs)
+    {
+        await using var h = await NewAsync();
+        h.Wake = new RunnerWake();
+        var (key, id) = await h.StartedAsync();
+
+        async Task<string> AskAsync(IInterceptor statements, int wait, CancellationToken ct) => route switch
+        {
+            "events" => Said(await h.People(statements).Events(id, 0, wait, ct)),
+            "next" => Said(await h.Loop(key, statements).Next(One, wait, ct)),
+            _ => Said(await h.Loop(key, statements).Takeover(One, null, wait, ct)),
+        };
+
+        var quiet = route == "events" ? "[]" : "204";
+        var first = new Statements();
+        Assert.Equal(quiet, await AskAsync(first, 0, default));
+        Assert.True(first.Sent > 0, "the call with no wait sent no statement to count");
+
+        using var caller = new CancellationTokenSource();
+        var goes = new GoesAway(first.Sent, caller, TimeSpan.FromMilliseconds(afterMs));
+
+        // More than the cap for events, since a caller may ask for any wait. The answer is bounded, or a wait
+        // that never heard its caller go would run out on its own into the same quiet answer.
+        var answer = await AskAsync(goes, route == "events" ? 9999 : 20, caller.Token).WaitAsync(Patience);
+
+        Assert.Equal(quiet, answer);
+        Assert.True(caller.IsCancellationRequested, "the caller never went away");
+
+        // Cancelled on a statement, the wait sends nothing after it.
+        if (afterMs == 0) Assert.Equal(first.Sent, goes.Sent);
+    }
+
+    /// <summary>
+    /// The failure the build met (HA-4278), with the statement counted and no timer: the caller goes away as
+    /// the second look sends its first statement, after one sleep.
+    /// </summary>
+    [SkippableFact(Timeout = 60_000)]
+    public async Task AnEventsRead_WhoseCallerGoesAwayOnItsSecondLook_AnswersEmpty()
+    {
+        await using var h = await NewAsync();
+        var (_, id) = await h.StartedAsync();
+
+        var first = new Statements();
+        Assert.Empty((await h.People(first).Events(id, 0, 0, default)).Value!);
+
+        using var caller = new CancellationTokenSource();
+        var goes = new GoesAway(first.Sent + 1, caller, TimeSpan.Zero);
+
+        var lines = await h.People(goes).Events(id, 0, 20, caller.Token).WaitAsync(Patience);
+
+        Assert.Empty(lines.Value!);
+        Assert.True(caller.IsCancellationRequested, "the caller never went away");
+        Assert.Equal(first.Sent + 1, goes.Sent);
+    }
+
+    /// <summary>
+    /// The other way a cancellation comes back from a statement: the server is already running it. A lock
+    /// holds the look's read there until the caller goes, so no clock decides where the cancellation lands.
+    /// </summary>
+    [SkippableFact(Timeout = 60_000)]
+    public async Task AnEventsRead_WhoseCallerGoesAwayWhileTheServerRunsALook_AnswersEmpty()
+    {
+        await using var h = await NewAsync();
+        var (_, id) = await h.StartedAsync();
+
+        await using var holder = h.Connect();
+        var events = holder.Model.FindEntityType(typeof(EfHatchConversationEvent))!;
+
+        // Composed here and not at the calls: both names come from the model, and neither statement takes a parameter.
+        var table = $"\"{events.GetSchema() ?? HatchContext.Schema}\".\"{events.GetTableName()}\"";
+        var lockIt = $"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE";
+        var blocked =
+            $"""
+            SELECT count(*)::int AS "Value" FROM pg_locks
+            WHERE NOT granted AND locktype = 'relation' AND mode = 'AccessShareLock' AND relation = '{table}'::regclass
+              AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+            """;
+
+        await using var held = await holder.Database.BeginTransactionAsync();
+        await holder.Database.ExecuteSqlRawAsync(lockIt);
+
+        using var caller = new CancellationTokenSource();
+        var read = h.People().Events(id, 0, 20, caller.Token);
+
+        // Only the look's read asks to read that table, so a reader waiting on it is the look, on the server.
+        await using var watcher = h.Connect();
+        for (var waiting = Stopwatch.StartNew(); await watcher.Database.SqlQueryRaw<int>(blocked).SingleAsync() == 0;)
+        {
+            Assert.False(read.IsCompleted, "the read answered before it reached the lock");
+            Assert.True(waiting.Elapsed < Patience, "the read never reached the lock");
+            await Task.Delay(20);
+        }
+
+        await caller.CancelAsync();
+
+        Assert.Empty((await read.WaitAsync(Patience)).Value!);
+        await held.RollbackAsync();
+    }
+
+    /// <summary>What a route answered, in a word: <c>[]</c> for an empty list, <c>204</c> for no content.</summary>
+    private static string Said<T>(ActionResult<T> answer) => answer switch
+    {
+        { Result: NoContentResult } => "204",
+        { Result: { } other } => other.GetType().Name,
+        { Value: System.Collections.ICollection { Count: 0 } } => "[]",
+        _ => "a value",
+    };
+
     private static int Code(IActionResult? result) => result switch
     {
         StatusCodeResult s => s.StatusCode,
@@ -210,31 +340,52 @@ public class RunnerWaitTests
     };
 
     /// <summary>Counts the commands a context sends.</summary>
-    private sealed class Statements : DbCommandInterceptor
+    internal class Statements : DbCommandInterceptor
     {
         private int sent;
 
         public int Sent => Volatile.Read(ref sent);
 
+        /// <summary>Called as each command is about to be sent, with how many that makes.</summary>
+        protected virtual void Sending(int count)
+        {
+        }
+
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken ct = default)
         {
-            Interlocked.Increment(ref sent);
+            Sending(Interlocked.Increment(ref sent));
             return ValueTask.FromResult(result);
         }
 
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
         {
-            Interlocked.Increment(ref sent);
+            Sending(Interlocked.Increment(ref sent));
             return ValueTask.FromResult(result);
         }
 
         public override ValueTask<InterceptionResult<object>> ScalarExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<object> result, CancellationToken ct = default)
         {
-            Interlocked.Increment(ref sent);
+            Sending(Interlocked.Increment(ref sent));
             return ValueTask.FromResult(result);
+        }
+    }
+
+    /// <summary>
+    /// Counts as <see cref="Statements"/> does, and makes the caller go away as statement <paramref name="at"/>
+    /// is sent, or <paramref name="after"/> later. The token is cancelled before the driver has the
+    /// statement, so with no delay the cancellation lands on that statement and nowhere else.
+    /// </summary>
+    internal sealed class GoesAway(int at, CancellationTokenSource caller, TimeSpan after) : Statements
+    {
+        protected override void Sending(int count)
+        {
+            if (count != at) return;
+
+            if (after > TimeSpan.Zero) caller.CancelAfter(after);
+            else caller.Cancel();
         }
     }
 }

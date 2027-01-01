@@ -21,9 +21,10 @@ public enum RunnerWaitKind
 /// that forgot to signal, is seen at the next look and never lost.
 /// </summary>
 /// <remarks>
-/// <para>A wait calls <see cref="Watch"/> <em>before</em> each look. A signal that lands during the
-/// look has already completed the task it holds, so it is not missed. <see cref="Raise"/> is called
-/// only after the write it announces has committed.</para>
+/// <para>A wait calls <see cref="Watch"/> <em>before</em> each look, and sleeps on the task it was
+/// given (<see cref="HeldOpenWait"/>). A signal that lands during the look has already completed that
+/// task, so it is not missed. <see cref="Raise"/> is called only after the write it announces has
+/// committed.</para>
 ///
 /// <para>One small object per key and kind, kept for the life of the process.</para>
 /// </remarks>
@@ -47,20 +48,6 @@ public sealed class RunnerWake
             old.TrySetResult();
             return;
         }
-    }
-
-    /// <summary>
-    /// Waits for <paramref name="watched"/> (none where null), or <paramref name="left"/> capped at
-    /// <see cref="ConversationsController.RunnerPoll"/>, whichever is first. Throws <see cref="OperationCanceledException"/> once
-    /// <paramref name="ct"/> is cancelled.
-    /// </summary>
-    internal static async Task PauseAsync(Task? watched, TimeSpan left, CancellationToken ct)
-    {
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var timer = Task.Delay(left < ConversationsController.RunnerPoll ? left : ConversationsController.RunnerPoll, stop.Token);
-        await Task.WhenAny(watched ?? timer, timer);
-        stop.Cancel();
-        ct.ThrowIfCancellationRequested();
     }
 
     private static TaskCompletionSource Fresh() => new(TaskCreationOptions.RunContinuationsAsynchronously);
