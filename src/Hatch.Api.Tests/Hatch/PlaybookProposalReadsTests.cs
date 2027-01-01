@@ -141,6 +141,21 @@ public class PlaybookProposalReadsTests
     }
 
     [Fact]
+    public async Task ASplitsChange_IsTheOnlyChangedField_AndAnOldBeforeReadsAsFalse()
+    {
+        var h = await NewAsync();
+        var proposal = await h.ProposeAsync(
+            patch: new PlaybookPatchRequest(null, null, null, null, null, null, Splits: true));
+
+        var change = Assert.Single((await h.ReadAsync(proposal.Id)).Changes);
+
+        Assert.Equal(new[] { "splits" }, change.ChangedFields);
+        Assert.False(change.Before.Splits);
+        Assert.True(change.After.Splits);
+        Assert.Null(change.After.UnreachableReason);
+    }
+
+    [Fact]
     public async Task ALocalModelChange_IsTheOnlyChangedField_BeforeNoneAndAfterTheId()
     {
         var h = await NewAsync();

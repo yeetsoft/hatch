@@ -3172,6 +3172,83 @@ public class DispatchTests
         Assert.Equal(2, Dispatch.MatchWeave([flagged, DesignsRow(2, "epic", designs: false, fromSort: 20)], 1)!.Id);
     }
 
+    // ---- A row that splits is never matched by the ordinary matches ----
+
+    private static EfHatchPlaybook SplitsRow(int id, string types, bool splits, int fromSort = 30, int? toSort = null, int? projectId = null, string shape = EfHatchPlaybook.AnyShape)
+    {
+        var row = DesignsRow(id, types, designs: false, fromSort, toSort, projectId, shape);
+        row.Splits = splits;
+        return row;
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("story")]
+    public void Match_SkipsASplittingRow_WhateverItsTypesSay(string types)
+    {
+        var rows = new List<EfHatchPlaybook> { SplitsRow(1, types, splits: true, fromSort: 30, toSort: 40, shape: EfHatchPlaybook.LeafShape) };
+
+        Assert.Null(Dispatch.Match(rows, 30, 40, "story", isParent: false, projectId: 1));
+        rows.Add(SplitsRow(2, "story", splits: false, fromSort: 30, toSort: 40));
+        Assert.Equal(2, Dispatch.Match(rows, 30, 40, "story", isParent: false, projectId: 1)!.Id);
+    }
+
+    [Theory]
+    [InlineData("reflection")]
+    [InlineData("")]
+    public void MatchReflection_SkipsASplittingRow(string types)
+    {
+        var flagged = SplitsRow(1, types, splits: true);
+
+        Assert.Null(Dispatch.MatchReflection([flagged], 1));
+        Assert.Equal(2, Dispatch.MatchReflection([flagged, SplitsRow(2, "reflection", splits: false)], 1)!.Id);
+    }
+
+    [Theory]
+    [InlineData("brainstorm")]
+    [InlineData("")]
+    public void MatchBrainstorm_SkipsASplittingRow(string types)
+    {
+        var flagged = SplitsRow(1, types, splits: true);
+
+        Assert.Null(Dispatch.MatchBrainstorm([flagged], 1));
+        Assert.Equal(2, Dispatch.MatchBrainstorm([flagged, SplitsRow(2, "brainstorm", splits: false)], 1)!.Id);
+    }
+
+    [Theory]
+    [InlineData("screening")]
+    [InlineData("")]
+    public void MatchScreening_SkipsASplittingRow(string types)
+    {
+        var flagged = SplitsRow(1, types, splits: true);
+
+        Assert.Null(Dispatch.MatchScreening([flagged], 1));
+        Assert.Equal(2, Dispatch.MatchScreening([flagged, SplitsRow(2, "screening", splits: false)], 1)!.Id);
+    }
+
+    [Theory]
+    [InlineData("shaping")]
+    [InlineData("")]
+    public void MatchAreaShaping_SkipsASplittingRow(string types)
+    {
+        var flagged = SplitsRow(1, types, splits: true);
+
+        Assert.Null(Dispatch.MatchAreaShaping([flagged], 1));
+        Assert.Equal(2, Dispatch.MatchAreaShaping([flagged, SplitsRow(2, "shaping", splits: false)], 1)!.Id);
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("")]
+    public void MatchWeave_SkipsASplittingRow(string types)
+    {
+        // Leftmost column, so only the flag keeps it from being picked.
+        var flagged = SplitsRow(1, types, splits: true, fromSort: 10);
+
+        Assert.Null(Dispatch.MatchWeave([flagged], 1));
+        Assert.Equal(2, Dispatch.MatchWeave([flagged, SplitsRow(2, "epic", splits: false, fromSort: 20)], 1)!.Id);
+    }
+
     // ---- A ticket marked for design is matched to the row that designs it ----
 
     [Theory]

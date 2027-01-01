@@ -6449,6 +6449,15 @@ public class EfHatchPlaybook
     /// </summary>
     public bool Designs { get; set; }
 
+    /// <summary>
+    /// Whether this row says how a session splits a ticket in two: what stays,
+    /// and what is parked until an answer comes. It is never a check, only a
+    /// person sets it (a file on a project's trunk cannot), and the ordinary
+    /// match never returns it: only a dispatch aimed at it by name reaches it.
+    /// Its two columns are never read by the board.
+    /// </summary>
+    public bool Splits { get; set; }
+
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }
 

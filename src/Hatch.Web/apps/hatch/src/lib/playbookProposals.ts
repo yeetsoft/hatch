@@ -43,6 +43,7 @@ const PROPOSAL_FIELDS: { field: string; label: string }[] = [
   { field: 'worksOutChanges', label: 'Works out changes' },
   { field: 'shapesAmbition', label: 'Shapes an ambition' },
   { field: 'designs', label: 'Designs' },
+  { field: 'splits', label: 'Splits' },
   { field: 'projectId', label: 'Project' },
 ];
 
