@@ -149,7 +149,9 @@ public class StatusesController(HatchContext db, IActorDirectory actors, ICaller
         }
 
         // Ticking either flag lands every ticket standing in the column, whichever route the move took.
-        await TodoReturns.StageForColumnAsync(db, status, wasLanded, await caller.ActorNameAsync(ct), landedAt, ct);
+        var actor = await caller.ActorNameAsync(ct);
+        await TodoReturns.StageForColumnAsync(db, status, wasLanded, actor, landedAt, ct);
+        await SplitRequests.EndInColumnAsync(db, status, wasLanded, actor, landedAt, ct);
 
         if (chat is not null) await chat.QueueClosedAsync(closedByTick, ct);
         await db.SaveChangesAsync(ct);

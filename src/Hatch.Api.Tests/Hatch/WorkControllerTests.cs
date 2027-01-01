@@ -4878,6 +4878,28 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task MergedWork_EndsTheMarkToSplitOfATaskItCarries()
+    {
+        var h = await NewAsync();
+        var (story, task) = await OnePrParentAsync(h, "story");
+        story.StatusId = h.Review;
+        await h.SetPullRequestAsync(story, "https://example.com/o/r/pull/1");
+        var row = await h.Db.Issues.SingleAsync(i => i.Id == task.Id);
+        row.SplitAskedAt = Now;
+        await h.Db.SaveChangesAsync();
+
+        Value(await h.Work.MergedWork(
+            Key(story), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default));
+
+        h.Db.ChangeTracker.Clear();
+        var carried = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == task.Id);
+        Assert.Equal(h.Done, carried.StatusId);
+        Assert.Null(carried.SplitAskedAt);
+        var ended = await h.Db.IssueEvents.AsNoTracking().SingleAsync(e => e.IssueId == task.Id && e.Kind == EfHatchIssueEvent.SplitUnasked);
+        Assert.Equal("{\"reason\":\"finished\"}", ended.Payload);
+    }
+
+    [Fact]
     public async Task PushbackWork_EndsARecusal_AndKeepsAnotherKeysOmission()
     {
         var h = await NewAsync();
@@ -23316,6 +23338,9 @@ public class WorkControllerTests
     [InlineData("ancestor-paused", "paused from AER-")]
     [InlineData("tags", "only by a runner advertising gpu")]
     [InlineData("project", "this runner is bound to OPS")]
+    [InlineData("omission", "is not worked by box")]
+    [InlineData("models", "fable")]
+    [InlineData("usage", "saving usage: 84% of the session window used")]
     public async Task Split_IsHeldBy(string hold, string says)
     {
         var (h, _) = await SplittingAsync();
@@ -23330,10 +23355,26 @@ public class WorkControllerTests
             case "ancestor-paused": await ParkAsync(h, parent); break;
             case "tags": await h.TagAsync(marked, "gpu"); break;
             case "project": await h.AddProjectAsync("OPS"); break;
+            case "omission":
+                await OmitAsync(h, marked, "box", by: "operator");
+                says = OmissionSentence(marked, "box");
+                break;
+            case "models":
+                await h.OverrideAsync(marked, model: "fable");
+                says = NotOffered(marked, "todo", "fable", "claude");
+                break;
+            case "usage":
+                var nathan = h.Actors.AddPerson("Nathan");
+                h.Actors.Principal = nathan;
+                // Only a heavy row waits for usage.
+                await h.OverrideAsync(marked, model: "fable", effort: "max");
+                await h.SeedUsageAsync(nathan.Id, Now, ("session", 84, Now + TimeSpan.FromHours(2)));
+                break;
         }
 
         var row = Value(await h.Work.GetQueue(
-                0, null, default, tag: ["cpu"], project: hold == "project" ? ["OPS"] : null, runner: "box", splits: true))
+                0, null, default, tag: ["cpu"], project: hold == "project" ? ["OPS"] : null, runner: "box",
+                model: hold == "models" ? ["haiku"] : null, agent: hold == "models" ? "claude" : null, splits: true))
             .Single(e => e.Issue.Key == Key(marked));
 
         Assert.Contains(says, row.Blocked);
@@ -23347,12 +23388,15 @@ public class WorkControllerTests
     [InlineData("human-work")]
     [InlineData("assignee")]
     [InlineData("stopgap")]
+    [InlineData("full-column")]
+    [InlineData("idle-pull-request")]
     public async Task Split_IsNotHeldBy_WhatWouldHoldTheSameTicketUnmarked(string hold)
     {
         var (h, _) = await SplittingAsync();
         var readyAt = hold == "ready-date" ? h.Time.GetUtcNow().AddDays(30) : (DateTimeOffset?)null;
-        var unmarked = await h.FileAsync("story", "unmarked", h.Todo, readyAt: readyAt, rank: 2048);
-        var marked = await h.FileAsync("story", "marked", h.Todo, readyAt: readyAt);
+        var column = hold == "idle-pull-request" ? h.Review : h.Todo;
+        var unmarked = await h.FileAsync("story", "unmarked", column, readyAt: readyAt, rank: 2048);
+        var marked = await h.FileAsync("story", "marked", column, readyAt: readyAt);
         var blocker = await h.FileAsync("story", "in the way", h.Inbox, rank: 4096);
         foreach (var issue in new[] { unmarked, marked })
         {
@@ -23367,7 +23411,19 @@ public class WorkControllerTests
                     await h.TickExpressSkipsAsync(h.Todo);
                     await h.ExpressAsync(issue);
                     break;
+                case "idle-pull-request":
+                    // A clean branch with a passing build: nothing for a session to do until a person reads it.
+                    await h.SetPullRequestAsync(issue, $"https://example.com/o/r/pull/{issue.Number}");
+                    await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+                    await h.BuildAsync(issue, BuildVerdicts.Passed);
+                    break;
             }
+        }
+
+        if (hold == "full-column")
+        {
+            blocker.StatusId = h.InProgress;
+            await h.WipAsync(1, h.InProgress);
         }
 
         await MarkAsync(h, marked);

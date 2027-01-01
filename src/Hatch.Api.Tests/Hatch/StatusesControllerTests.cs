@@ -250,6 +250,59 @@ public class StatusesControllerTests
         await TodoReturnsFixture.AssertStayedAsync(h.Db, onDoing);
     }
 
+    // ---- A ticket marked to be split ----
+
+    [Theory]
+    [InlineData(true, "finished")]
+    [InlineData(false, "deferred")]
+    public async Task TickingAColumn_EndsTheMarkToSplitOfEveryTicketStandingInIt(bool terminal, string reason)
+    {
+        var h = await NewAsync();
+        var column = await h.SeedAsync();
+        var other = await h.SeedAsync(name: "todo");
+        var first = await h.FileIssueAsync(column.Id);
+        var second = await h.FileIssueAsync(column.Id);
+        var elsewhere = await h.FileIssueAsync(other.Id);
+        foreach (var id in new[] { first, second, elsewhere }) await h.MarkToSplitAsync(id);
+
+        Value(await h.Statuses.PatchStatus(
+            column.Id,
+            terminal
+                ? new StatusPatchRequest(null, null, true)
+                : new StatusPatchRequest(null, null, null, null, IsDeferred: true),
+            default));
+
+        h.Db.ChangeTracker.Clear();
+        foreach (var id in new[] { first, second })
+        {
+            Assert.Null(await h.SplitAskedAtAsync(id));
+            var ended = Assert.Single(await h.SplitUnaskedAsync(id));
+            Assert.Equal($"{{\"reason\":\"{reason}\"}}", ended.Payload);
+        }
+
+        Assert.NotNull(await h.SplitAskedAtAsync(elsewhere));
+        Assert.Empty(await h.SplitUnaskedAsync(elsewhere));
+    }
+
+    [Fact]
+    public async Task TickingAColumnThatHadLanded_OrNeitherFlag_EndsNoMarkToSplit()
+    {
+        var h = await NewAsync();
+        var shelf = await h.SeedAsync(isDeferred: true);
+        var plain = await h.SeedAsync(name: "doing");
+        var shelved = await h.FileIssueAsync(shelf.Id);
+        var doing = await h.FileIssueAsync(plain.Id);
+        await h.MarkToSplitAsync(shelved);
+        await h.MarkToSplitAsync(doing);
+
+        Value(await h.Statuses.PatchStatus(shelf.Id, new StatusPatchRequest(null, null, true), default));
+        Value(await h.Statuses.PatchStatus(plain.Id, new StatusPatchRequest("renamed", null, false), default));
+
+        h.Db.ChangeTracker.Clear();
+        Assert.NotNull(await h.SplitAskedAtAsync(shelved));
+        Assert.NotNull(await h.SplitAskedAtAsync(doing));
+    }
+
     [Fact]
     public async Task ATodoStandingInTheColumnBeingTicked_IsClosingWithIt_SoItIsNotSentBack()
     {
@@ -519,6 +572,20 @@ public class StatusesControllerTests
 
         public async Task<DateTimeOffset?> ClosedAtAsync(long issueId) =>
             (await Db.Issues.AsNoTracking().FirstAsync(i => i.Id == issueId)).ClosedAt;
+
+        public async Task MarkToSplitAsync(long issueId)
+        {
+            (await Db.Issues.SingleAsync(i => i.Id == issueId)).SplitAskedAt = Now;
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task<DateTimeOffset?> SplitAskedAtAsync(long issueId) =>
+            (await Db.Issues.AsNoTracking().FirstAsync(i => i.Id == issueId)).SplitAskedAt;
+
+        public Task<List<EfHatchIssueEvent>> SplitUnaskedAsync(long issueId) =>
+            Db.IssueEvents.AsNoTracking()
+                .Where(e => e.IssueId == issueId && e.Kind == EfHatchIssueEvent.SplitUnasked)
+                .ToListAsync();
     }
 
     private static async Task<Harness> NewAsync(bool program = false)

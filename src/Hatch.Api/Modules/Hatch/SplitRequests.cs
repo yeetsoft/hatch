@@ -9,8 +9,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// cleared fields cannot come apart.
 /// </summary>
 /// <remarks>
-/// Pure: no query, so a ticket that holds no mark costs nothing at a site that calls it. The caller adds the
-/// returned event to the issue and saves, so the mark ends in the same save as what ended it.
+/// <see cref="End"/> and the moves are pure: no query, so a ticket that holds no mark costs nothing at a site that
+/// calls it. Only <see cref="EndInColumnAsync"/> reads. The caller saves, so the mark ends in the same save as what
+/// ended it.
 /// </remarks>
 internal static class SplitRequests
 {
@@ -93,6 +94,24 @@ internal static class SplitRequests
         to.IsDeferred ? End(issue, Deferred, actor, now)
         : to.IsTerminal ? End(issue, Finished, actor, now)
         : null;
+
+    /// <summary>
+    /// The same for a column that has just been ticked terminal or deferred: every marked ticket standing in it is
+    /// ended. Does nothing when the column already held one of the two flags (<paramref name="wasLanded"/>, read before
+    /// either flag changed) or holds neither now. Called after both flags are set; the caller's save carries it.
+    /// </summary>
+    public static async Task EndInColumnAsync(
+        HatchContext db, EfHatchStatus column, bool wasLanded, string actor, DateTimeOffset now, CancellationToken ct)
+    {
+        if (wasLanded || !TodoReturns.IsLanded(column)) return;
+
+        // The column is every project's, and a caller who cannot see one must not leave its tickets marked.
+        var id = column.Id;
+        var marked = await db.Issues.IgnoreQueryFilters()
+            .Where(i => i.StatusId == id && i.SplitAskedAt != null)
+            .ToListAsync(ct);
+        foreach (var issue in marked) EndForMoveAndRecord(issue, column, actor, now);
+    }
 
     /// <summary>
     /// Ends the mark and adds the event to <paramref name="issue"/> where there was one. For the sites that

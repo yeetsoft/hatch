@@ -676,6 +676,11 @@ public class QueryFilterAuditTests
             "Whether a column still holds an issue of a list, which the filter hides from a caller whose scope does not name the list: a delete would then reach the foreign key and answer a 500. List: it counts a list's issues and names none, so what leaves is a number in the refusal."),
         ["StatusesController.PatchStatus"] = (1, ListRule.Reads,
             "The issues of a list standing in a column that is ticked or unticked as done, so a list's issue closes and reopens with its column whichever caller makes the change. List: it reads the list's issues to set their closing time and returns none; they are never announced or filed for."),
+        ["SplitRequests.EndInColumnAsync"] = (1, ListRule.Reads,
+            "The marked tickets standing in a column that has just been ticked done or deferred, past the filters, because the column "
+            + "is every project's and a caller who cannot see one must not leave its tickets marked to be split. It is narrowed to that "
+            + "column and a set mark, and it only takes the mark off; no value is read out. "
+            + "List: a list's ticket would be read only to take its mark off; nothing of the list leaves."),
         ["TodoReturns.ReturnAsync"] = (3, ListRule.Reads,
             "The open todos of a list that wait on a ticket that has just landed, the tickets each of them waits on, and the todos themselves, "
             + "past the filters. Whoever moves the ticket need not be in the list the todo is in, and a todo that never heard its ticket landed "
