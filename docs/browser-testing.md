@@ -189,6 +189,24 @@ wait is bounded by the case's `Deadline`, so a stuck one fails naming its phase.
 | A save, or any call's answer | `ClickAndWaitForResponseAsync(deadline, selector, "PUT", "/api/path")`: it presses, then returns the answer, status unchecked | A hand `RunAndWaitForResponseAsync` |
 | A value the page works out | `WaitForFunctionAsync` | Reading it once and hoping |
 | A count, a text, a value or a state to be right | `Assertions.Expect(...)` inside `deadline.BoundAsync`, as `AssistantPanelFollowsTests.cs:79` does (`ToHaveCountAsync`, `ToHaveTextAsync`, `ToHaveValueAsync`, `ToBeVisibleAsync` and the like) | An `Assert` around a one-time read (`CountAsync`, `InputValueAsync`, `IsVisibleAsync`) |
+| The board, ready to be measured or pressed | `WaitForFirstColumnAsync`, after every load of the board | Reading where a card is as soon as the cards show |
+
+The board draws its health strip above the columns when the strip's own read
+answers, which is after the cards are already on the page, and the strip moves
+every card down by its own height. A box, a position or a press point read in
+between is wrong a moment later. So the page's root, `.hatch-board-page`,
+carries `data-strip="pending"` from its first draw until that read has been
+answered, and `WaitForFirstColumnAsync` returns only once nothing matches
+`E2eHarness.StripPending`. A case that loads the board again (`GoToAsync("/")`,
+a reload) calls it again. A hidden strip is not coming, so its board carries no
+mark and the wait does not hold for it. `BoardWaitTests` holds the health read
+and fails if the wait returns early.
+
+A case that stalls in `waiting for the board's health strip` has a board whose
+strip never got an answer: the case holds `/api/board/health` open, or the
+project list the strip waits for (`/api/projects`) never loaded. Let the read
+answer, or store the strip hidden before the page loads, as
+`BoardOneLinePhoneTests` does. Do not take the wait out.
 
 A press, fill or pick (`ClickAsync`, `FillAsync`, `SelectOptionAsync`) waits
 for its element to be there, visible and enabled, but gives up after
@@ -261,7 +279,9 @@ From a fresh checkout, in order:
 - **Always name something to wait for.** The CLI captures at load, before the app
   has drawn: without `--wait-for-selector` a page that renders client-side comes
   back as an empty background. `.hatch-column` is the board's; pick the one
-  element the page you are looking at cannot be without.
+  element the page you are looking at cannot be without. The board's health
+  strip arrives after its columns, so a picture that should have it waits for
+  `.hatch-board-page:not([data-strip])`, which matches once the strip has landed.
 - **`--color-scheme dark` renders night.** A fresh profile has no stored
   `hatch.theme`, so `auto` defers to `prefers-color-scheme`. Light is the default.
 - **No sign-in locally.** The wall is off in Development (`Auth:Enabled` in
