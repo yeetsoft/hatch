@@ -17889,7 +17889,8 @@ button.hatch-option-picture:hover {
 }
 
 /* In the list by issue the note follows the options, which leave no room under them. */
-.hatch-question .hatch-ballot-split {
+.hatch-question .hatch-ballot-split,
+.hatch-question .hatch-ballot-look-again {
   margin-top: var(--sp-2);
 }
 

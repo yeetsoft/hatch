@@ -185,6 +185,25 @@ attention panel's **Answer on the Ballot** row include these: not the panel's
 own list or the pill, the waiting list, the health strip, the decisions limit,
 the decisions reports or the goose.
 
+A parked question also comes back on the day a person chose to look at it again
+(**Look again on**, on the ticket's parked line). From that date's midnight in
+UTC, while the ticket is still paused and the question has no answer at all, the
+Ballot holds one card for it, and the ticket stays parked. The card says the day
+and how long the ticket has been parked, names it and how many open tickets are
+under it, and offers the question's options, the answer box and two presses.
+**Later** takes a day after today and takes the card off until then; on a card
+that is also a split it ends the split's card too. **Give up** opens the remand
+dialog, to shelve the ticket and what is under it and post a dream; it is drawn
+where the board has a deferred column. The card says that none of these lifts the
+pause. It stays until one of those, an answer given anywhere, the pause being
+lifted or the ticket leaving the board - it does not come again each day, and
+**Skip** only leaves it for the next visit. A ticket that is both split and due
+is one card with both marks. These sit with the split cards, after the questions
+that hold work and before the look-backs, the oldest first by its day, else by
+its split. They count in the same places as a split card: the Ballot and the
+**Answer on the Ballot** row, and nowhere else, and the question's clock stays
+still.
+
 ## What an open question blocks
 
 A question is open when no comment answers it. That is worked out on each read
@@ -530,7 +549,8 @@ ambition's tree in a fifth:
 
 The panel and the Ballot leave out the questions on a
 [parked](#parked-tickets) ticket, but for a session's split that the Ballot
-[has not yet told anybody of](#parked-tickets).
+[has not yet told anybody of](#parked-tickets), and a ticket whose
+[day to look again](#parked-tickets) has come, which only the Ballot shows.
 
 **Not now** is for a question you cannot answer yet. It sits under the options,
 or above the answer box where there are none, on the issue page's **Waiting on

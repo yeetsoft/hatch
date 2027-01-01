@@ -3672,8 +3672,9 @@ public record QuestionPromoteDto(string AmbitionKey, string Principle);
 /// <param name="Questions">
 /// The same waiting questions as one list, in the order to answer them: those
 /// that are not look-backs first, the one holding the most work at the top, then
-/// those a session parked and nobody has seen, the oldest split first, and the
-/// look-backs after, oldest first.
+/// the parked ones - a split a session made and nobody has seen, or a day to
+/// look again that has come - the oldest first, and the look-backs after,
+/// oldest first.
 /// </param>
 public record BallotDto(IReadOnlyList<BallotNodeDto> Roots, IReadOnlyList<BallotQuestionDto> Questions);
 
@@ -3711,6 +3712,10 @@ public record PictureDto(string Id, string Name);
 /// Set where the question is on the Ballot only because a session split a ticket, parked part of it and no
 /// person has seen that yet. Null on any other question.
 /// </param>
+/// <param name="LookAgain">
+/// Set where the question is on the Ballot because its ticket is parked and the day a person chose to look again
+/// has come. Null on any other question. A question can carry this and <paramref name="Split"/> both.
+/// </param>
 public record BallotQuestionDto(
     QuestionDto Question,
     int Holds,
@@ -3720,7 +3725,8 @@ public record BallotQuestionDto(
     DateTimeOffset? ClosedAt = null,
     bool? Merged = null,
     IReadOnlyList<BallotLandingDto>? Landings = null,
-    BallotSplitDto? Split = null);
+    BallotSplitDto? Split = null,
+    BallotLookAgainDto? LookAgain = null);
 
 /// <summary>A split a session made that no person has seen, as the card on the Ballot says it.</summary>
 /// <param name="Key">The ticket the split made, which is parked.</param>
@@ -3728,6 +3734,13 @@ public record BallotQuestionDto(
 /// <param name="By">Who split it.</param>
 /// <param name="SetAside">How many tickets the split moved under <paramref name="Key"/>.</param>
 public record BallotSplitDto(string Key, string? FromKey, string By, int SetAside);
+
+/// <summary>A parked ticket whose day to look again has come, as the card on the Ballot says it.</summary>
+/// <param name="Key">The ticket with the day, which is parked.</param>
+/// <param name="On">The day, as <c>yyyy-MM-dd</c>.</param>
+/// <param name="ParkedSince">When it was parked.</param>
+/// <param name="Under">How many open tickets are beneath it.</param>
+public record BallotLookAgainDto(string Key, string On, DateTimeOffset ParkedSince, int Under);
 
 /// <summary>A landing recorded on an issue: the repository, and the sha its work reached the trunk at.</summary>
 public record BallotLandingDto(string Canonical, string Sha);
@@ -4238,9 +4251,9 @@ public record ReviewDto(
 /// narrowed, and null for everybody else. Adds to no count here: the page does. Defaults
 /// to null so an older client still reads.
 /// </param>
-/// <param name="SplitsUnseen">
-/// How many questions are on the Ballot only because a session split a ticket, parked part of it and no person
-/// has seen that yet. Not among <paramref name="Questions"/>, and counted by the Ballot's row alone. Defaults
+/// <param name="ParkedOnBallot">
+/// How many parked questions are on the Ballot all the same: a session split a ticket, parked part of it and no
+/// person has seen that yet, or the day a person chose to look again has come. One that is both counts once. Not among <paramref name="Questions"/>, and counted by the Ballot's row alone. Defaults
 /// to 0 so an older client still reads.
 /// </param>
 public record AttentionDto(
@@ -4272,7 +4285,7 @@ public record AttentionDto(
     IReadOnlyList<string>? StandingTrains = null,
     IReadOnlyList<HumanWorkRowDto>? HumanWork = null,
     PartStateDto? Part = null,
-    int SplitsUnseen = 0);
+    int ParkedOnBallot = 0);
 
 /// <summary>
 /// One thing a runner cannot do right now, for the attention panel - see

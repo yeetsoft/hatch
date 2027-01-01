@@ -54,8 +54,10 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         var questions = await Questions.ProjectAsync(db, waiting, ct, reader, time, actors);
 
         // Not among the questions above, which leave parked work out: a split a session made that no person has
-        // seen is on the Ballot all the same, so the row that opens it counts it.
-        var splitsUnseen = SplitUnseen.Parked(await SplitUnseen.ReadAsync(db, ct), parked.Contains).Count;
+        // seen, or one whose day to look again has come, is on the Ballot all the same, so the row that opens it
+        // counts it. By question, so one that is both counts once.
+        var parkedOnBallot = ParkedOnBallot.Cards(
+            await ParkedOnBallot.ReadAsync(db, time.GetUtcNow(), ct), parked.Contains).Count;
 
         // A repository's trunk is nobody's issue, so this does not wait on
         // there being a review column at all - a person's row here even on a
@@ -187,7 +189,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         // that is an answer rather than an error: the section draws its empty
         // state and the control stays quiet about a half that cannot exist here.
         if (Columns.AwaitingReview(statuses) is not { } review)
-            return new AttentionDto([], 0, questions, [], TrunkBuilds: trunkBuilds, ExhaustedRunners: exhausted, Deadlocked: deadlocked, Backup: backupRow, WaitingOnARunner: waitingOnARunner, TrainStalled: trainStalled, RunnerCapacity: runnerCapacity, Stalled: stalled, StallResumeSeconds: dispatch.StallResumeSeconds, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains, HumanWork: humanWork, Part: part, SplitsUnseen: splitsUnseen);
+            return new AttentionDto([], 0, questions, [], TrunkBuilds: trunkBuilds, ExhaustedRunners: exhausted, Deadlocked: deadlocked, Backup: backupRow, WaitingOnARunner: waitingOnARunner, TrainStalled: trainStalled, RunnerCapacity: runnerCapacity, Stalled: stalled, StallResumeSeconds: dispatch.StallResumeSeconds, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains, HumanWork: humanWork, Part: part, ParkedOnBallot: parkedOnBallot);
 
         // The column's own order, which is the board's: (Rank, Id), the same
         // ordering BoardController slices its columns with, so a row here sits
@@ -303,7 +305,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         return new AttentionDto(
             reviews, withoutPr, questions, conflicts, failingBuilds, reviewsHeldBack, trunkBuilds, exhausted,
             approvedHeld, approvedWaiting, landingHeld, noCodeHeld, deadlocked, backupRow, waitingOnARunner, trainStalled, runnerCapacity, stalled, dispatch.StallResumeSeconds,
-            ContributionsHeld: contributionsHeld, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains, HumanWork: humanWork, Part: part, SplitsUnseen: splitsUnseen);
+            ContributionsHeld: contributionsHeld, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains, HumanWork: humanWork, Part: part, ParkedOnBallot: parkedOnBallot);
     }
 
     /// <summary>

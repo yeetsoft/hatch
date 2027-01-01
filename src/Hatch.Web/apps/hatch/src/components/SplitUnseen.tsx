@@ -10,7 +10,16 @@ import type { BallotSplit } from '../types';
  * takes the card off the Ballot and leaves the pause and the question as they are.
  * One component for both Ballot views, so they cannot come to disagree.
  */
-export function SplitUnseen({ split, onDone }: { split: BallotSplit; onDone: () => void }) {
+export function SplitUnseen({
+  split,
+  onDone,
+  noPauseNote = false,
+}: {
+  split: BallotSplit;
+  onDone: () => void;
+  /** The card's other notes already say none of its presses lifts the pause. */
+  noPauseNote?: boolean;
+}) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,7 +43,7 @@ export function SplitUnseen({ split, onDone }: { split: BallotSplit; onDone: () 
         {split.fromKey ? <Link to={`/issues/${split.fromKey}`}>{split.fromKey}</Link> : 'another ticket'} and set{' '}
         {split.setAside} {split.setAside === 1 ? 'ticket' : 'tickets'} aside.
       </p>
-      <p className="text-muted">Answering does not lift the pause, and neither does Leave it parked.</p>
+      {!noPauseNote && <p className="text-muted">Answering does not lift the pause, and neither does Leave it parked.</p>}
       <Button className="hatch-ballot-split-leave" loading={saving} onClick={() => void leave()}>
         Leave it parked
       </Button>

@@ -4,7 +4,7 @@
 
 import { ticketPictures } from '../../../lib/ticketPictures';
 import type { Ballot, BallotNode, BallotQuestion, ChildRollup, Issue, IssueRollup, Plan, PlanEntry, Question } from '../../../types';
-import { cardOf, inBoardOrder } from '../cards';
+import { cardOf, dueParkOf, inBoardOrder } from '../cards';
 import { numbersOf } from '../filters';
 import { get, json, notFound, type Route } from '../router';
 import type { DemoState } from '../state';
@@ -83,11 +83,11 @@ function oldestFirst(a: Question, b: Question): number {
 function ballotOf(state: DemoState, projectIds: number[]): Ballot {
   const index: ChildIndex = childIndexOf(state);
   const byKeyMap = new Map(state.issues.map((issue) => [issue.key, issue]));
-  const open = state.questions
+  const unanswered = state.questions
     .filter((question) => question.answers.length === 0)
     .filter((question) => {
       const issue = byKeyMap.get(question.issueKey);
-      return issue !== undefined && !isParked(state, issue) && (projectIds.length === 0 || projectIds.includes(issue.projectId));
+      return issue !== undefined && (projectIds.length === 0 || projectIds.includes(issue.projectId));
     })
     .sort(oldestFirst)
     .map((question) => {
@@ -95,6 +95,17 @@ function ballotOf(state: DemoState, projectIds: number[]): Ballot {
       const issue = byKeyMap.get(question.issueKey)!;
       return { ...question, parkedSeconds: Math.floor(pausedFor(state, issue, asked, state.now.getTime()) / 1000) };
     });
+
+  // The ordinary questions, then the parked ones whose day has come, the oldest day first.
+  const waiting = unanswered.filter((question) => !isParked(state, byKeyMap.get(question.issueKey)!));
+  const due = unanswered
+    .flatMap((question) => {
+      const parked = dueParkOf(state, byKeyMap.get(question.issueKey)!);
+      return parked === null ? [] : [{ question, parked }];
+    })
+    .sort((a, b) => a.parked.lookAgainOn!.localeCompare(b.parked.lookAgainOn!));
+  const dueBy = new Map(due.map((entry) => [entry.question.id, entry.parked]));
+  const open = [...waiting, ...due.map((entry) => entry.question)];
 
   // Every issue that holds a question, and every issue above one.
   const wanted = new Set<string>();
@@ -127,7 +138,17 @@ function ballotOf(state: DemoState, projectIds: number[]): Ballot {
     const issue = byKeyMap.get(question.issueKey);
     const held = issue === undefined ? [] : subtreeOf(index, issue).filter((below) => isOpen(state, below));
     const pictures = ticketPictures(issue?.specification, issue?.description);
-    return { question, holds: held.length, pictures, wentAheadOn: null, issueStatus: null, closedAt: null, merged: null, landings: null, split: null };
+    const parked = dueBy.get(question.id);
+    const lookAgain =
+      parked === undefined || issue === undefined
+        ? null
+        : {
+            key: issue.key,
+            on: parked.lookAgainOn!,
+            parkedSince: parked.since,
+            under: subtreeOf(index, issue).filter((below) => below.key !== issue.key && isOpen(state, below)).length,
+          };
+    return { question, holds: held.length, pictures, wentAheadOn: null, issueStatus: null, closedAt: null, merged: null, landings: null, split: null, lookAgain };
   });
   return { roots, questions };
 }

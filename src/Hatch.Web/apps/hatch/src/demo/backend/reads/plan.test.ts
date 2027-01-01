@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Ballot, IssueEvent, IssueRollup, Plan, Rollup } from '../../../types';
+import type { Attention, Ballot, IssueEvent, IssueRollup, Plan, Rollup } from '../../../types';
 import { createDemoState } from '../state';
 import { before, blankState, COLUMN, HOUR, issuesOf, NOW, questionOf, readFrom } from './smallState';
 
@@ -116,6 +116,27 @@ describe('GET /api/ballot and parked issues', () => {
     const parked = { ...state, issues: state.issues.map((issue) => (issue.key === 'T-6' ? { ...issue, priorityOwn: 'paused' as const } : issue)) };
     const { body } = await readFrom<Ballot>(parked, '/api/ballot');
     expect(body.questions.map((entry) => entry.question.id)).toEqual([2]);
+  });
+
+  it('brings a parked question back once its day has come, after the open ones, and counts it on the Ballot’s row', async () => {
+    const parked = {
+      ...state,
+      issues: state.issues.map((issue) => (issue.key === 'T-6' ? { ...issue, priorityOwn: 'paused' as const } : issue)),
+      comments: { 'T-6': [{ id: 1, kind: 'question' as const, author: 'Pipette', body: '?', createdAt: before(HOUR), answersId: null }] },
+      lookAgain: { 'T-6': before(24 * HOUR).slice(0, 10) },
+    } as unknown as typeof state;
+
+    const { body } = await readFrom<Ballot>(parked, '/api/ballot');
+
+    expect(body.questions.map((entry) => [entry.question.id, entry.lookAgain?.key ?? null, entry.lookAgain?.under ?? null])).toEqual([
+      [2, null, null],
+      [1, 'T-6', 0],
+    ]);
+    expect((await readFrom<Attention>(parked, '/api/attention')).body.parkedOnBallot).toBe(1);
+
+    const later = { ...parked, lookAgain: { 'T-6': '2999-01-01' } };
+    expect((await readFrom<Ballot>(later, '/api/ballot')).body.questions.map((entry) => entry.question.id)).toEqual([2]);
+    expect((await readFrom<Attention>(later, '/api/attention')).body.parkedOnBallot).toBe(0);
   });
 
   it('sends the time a question’s issue was paused since it was asked', async () => {

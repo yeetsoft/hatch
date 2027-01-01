@@ -12,8 +12,8 @@ namespace Hatch.Api.Modules.Hatch;
 ///
 /// What is waiting is <see cref="Questions.WaitingAsync"/>'s answer, read and never
 /// restated here, less the questions on a parked issue (<see cref="PriorityTree.IsParked"/>),
-/// which wait on nobody until it comes back - but for the ones a session parked and nobody has seen
-/// (<see cref="SplitUnseen"/>). The tree is only the issues on the way up from a question,
+/// which wait on nobody until it comes back - but for the ones a session parked and nobody has seen, and the
+/// ones whose day to look again has come (<see cref="ParkedOnBallot"/>). The tree is only the issues on the way up from a question,
 /// so a read scoped to a handful of questions loads a handful of issues, not
 /// the tracker the way <see cref="Rollup"/> does.
 /// </summary>
@@ -36,8 +36,8 @@ public static class Ballot
         if (projectIds.Count > 0) source = source.Where(c => projectIds.Contains(c.Issue!.ProjectId));
 
         var leafIds = await source.Select(c => c.IssueId).Distinct().ToListAsync(ct);
-        var unseen = await SplitUnseen.ReadAsync(db, ct);
-        if (leafIds.Count == 0 && unseen.Count == 0) return new BallotDto([], []);
+        var listed = await ParkedOnBallot.ReadAsync(db, time.GetUtcNow(), ct);
+        if (leafIds.Count == 0 && listed.Count == 0) return new BallotDto([], []);
 
         var priorities = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
         var parked = leafIds.Where(priorities.IsParked).ToList();
@@ -47,18 +47,18 @@ public static class Ballot
             source = source.Where(c => !parked.Contains(c.IssueId));
         }
 
-        // Added back after the parked ones are gone: the splits a session made and nobody has seen.
-        var splits = SplitUnseen.Parked(unseen, priorities.IsParked);
-        if (splits.Count > 0)
+        // Added back after the parked ones are gone: the splits nobody has seen, and the days that have come.
+        var cards = ParkedOnBallot.Cards(listed, priorities.IsParked);
+        if (cards.Count > 0)
         {
-            var splitQuestionIds = splits.Keys.ToList();
-            var split = db.Comments.AsNoTracking().Where(c => splitQuestionIds.Contains(c.Id));
-            if (projectIds.Count > 0) split = split.Where(c => projectIds.Contains(c.Issue!.ProjectId));
+            var cardQuestionIds = cards.Keys.ToList();
+            var parkedSource = db.Comments.AsNoTracking().Where(c => cardQuestionIds.Contains(c.Id));
+            if (projectIds.Count > 0) parkedSource = parkedSource.Where(c => projectIds.Contains(c.Issue!.ProjectId));
 
-            var shown = await split.Select(c => new { c.Id, c.IssueId }).ToListAsync(ct);
-            splits = shown.ToDictionary(c => c.Id, c => splits[c.Id]);
+            var shown = await parkedSource.Select(c => new { c.Id, c.IssueId }).ToListAsync(ct);
+            cards = shown.ToDictionary(c => c.Id, c => cards[c.Id]);
             leafIds = leafIds.Union(shown.Select(c => c.IssueId)).ToList();
-            source = source.Union(split);
+            source = source.Union(parkedSource);
         }
 
         if (leafIds.Count == 0) return new BallotDto([], []);
@@ -136,7 +136,7 @@ public static class Ballot
         var roots = Ordered(rows.Values.Where(r => r.ParentId is null).Select(r => r.Id));
         return new BallotDto(
             roots.Select(id => Node(rows[id])).ToList(),
-            await OrderedAsync(db, questions, idByKey, pictures, splits, ct));
+            await OrderedAsync(db, actors, priorities, questions, idByKey, pictures, cards, ct));
     }
 
     /// <summary>
@@ -158,13 +158,14 @@ public static class Ballot
     /// <summary>
     /// The questions as one list, in the order to answer them: the one holding
     /// the most work first, then the strictest level, then the oldest asked.
-    /// The splits a session made that nobody has seen follow, the oldest mark
-    /// first, and then the look-backs, oldest first - the work already went
-    /// ahead on those.
+    /// The parked cards follow, the oldest first - by the day a person chose,
+    /// else by when a session split the ticket - and then the look-backs,
+    /// oldest first - the work already went ahead on those.
     /// </summary>
     private static async Task<List<BallotQuestionDto>> OrderedAsync(
-        HatchContext db, List<QuestionDto> questions, Dictionary<string, long> idByKey,
-        Dictionary<long, IReadOnlyList<PictureDto>> pictures, Dictionary<long, SplitUnseen.Listed> splits,
+        HatchContext db, IActorDirectory actors, PriorityTree priorities, List<QuestionDto> questions,
+        Dictionary<string, long> idByKey,
+        Dictionary<long, IReadOnlyList<PictureDto>> pictures, Dictionary<long, ParkedOnBallot.Card> cards,
         CancellationToken ct)
     {
         // What a question holds is WaitingGraph's answer, read once for the house: the same code the
@@ -177,16 +178,21 @@ public static class Ballot
             .ToDictionary(id => id, id => graph.Held(id, question: true).Count);
 
         // A marked question is drawn and ordered as one, whether or not a key's answer also makes it a look back.
-        bool LooksBack(QuestionDto q) => q.LookBack && !splits.ContainsKey(q.Id);
+        bool LooksBack(QuestionDto q) => q.LookBack && !cards.ContainsKey(q.Id);
 
         var lookBackIds = questions.Where(LooksBack).Select(q => idByKey[q.IssueKey]).Distinct().ToList();
         var standing = await LookBackStandingAsync(db, lookBackIds, ct);
-        var described = await SplitUnseen.DescribeAsync(db, splits.Values.ToList(), ct);
+        var described = await SplitUnseen.DescribeAsync(
+            db, cards.Values.Where(c => c.Split is not null).Select(c => c.Split!).ToList(), ct);
+        var lookAgains = await LookAgainAsync(db, actors, priorities, graph, cards, ct);
 
         BallotQuestionDto Entry(QuestionDto q)
         {
             var id = idByKey[q.IssueKey];
-            if (described.TryGetValue(q.Id, out var split)) return new BallotQuestionDto(q, holds[id], pictures[id], Split: split);
+            if (cards.ContainsKey(q.Id))
+                return new BallotQuestionDto(
+                    q, holds[id], pictures[id],
+                    Split: described.GetValueOrDefault(q.Id), LookAgain: lookAgains.GetValueOrDefault(q.Id));
             if (!q.LookBack) return new BallotQuestionDto(q, holds[id], pictures[id]);
 
             var (status, closedAt, merged, landings) = standing[id];
@@ -201,18 +207,48 @@ public static class Ballot
                 landings);
         }
 
-        // Those that hold work, then the unseen splits, then the look-backs.
-        bool Holding(QuestionDto q) => !q.LookBack && !splits.ContainsKey(q.Id);
+        // Those that hold work, then the parked cards, then the look-backs.
+        bool Holding(QuestionDto q) => !q.LookBack && !cards.ContainsKey(q.Id);
 
         return questions
-            .OrderBy(q => splits.ContainsKey(q.Id) ? 1 : LooksBack(q) ? 2 : 0)
-            .ThenBy(q => splits.TryGetValue(q.Id, out var split) ? split.MarkedAt : DateTimeOffset.MinValue)
+            .OrderBy(q => cards.ContainsKey(q.Id) ? 1 : LooksBack(q) ? 2 : 0)
+            .ThenBy(q => cards.TryGetValue(q.Id, out var card) ? card.At : DateTimeOffset.MinValue)
             .ThenBy(q => Holding(q) ? -holds[idByKey[q.IssueKey]] : 0)
             .ThenBy(q => Holding(q) ? QuestionLevels.Rank(q.Level) : 0)
             .ThenBy(q => q.AskedAt)
             .ThenBy(q => q.Id)
             .Select(Entry)
             .ToList();
+    }
+
+    /// <summary>
+    /// What each card whose day has come says, by question id: the ticket with the day, how long it has been
+    /// parked and how many open tickets are beneath it. Reads nothing where no day has come.
+    /// </summary>
+    private static async Task<Dictionary<long, BallotLookAgainDto>> LookAgainAsync(
+        HatchContext db, IActorDirectory actors, PriorityTree priorities, WaitingGraph graph,
+        Dictionary<long, ParkedOnBallot.Card> cards, CancellationToken ct)
+    {
+        var due = cards
+            .Where(c => c.Value.LookAgain is not null)
+            .Select(c => (QuestionId: c.Key, Row: c.Value.LookAgain!))
+            .ToList();
+        if (due.Count == 0) return [];
+
+        var parked = await ParkedRead.ForAsync(
+            db, actors, priorities, priorities.Statuses,
+            due.Select(d => new ParkedRead.Subject(d.Row.IssueId, d.Row.StatusId, d.Row.CreatedAt)), ct);
+
+        var result = new Dictionary<long, BallotLookAgainDto>();
+        foreach (var (questionId, row) in due)
+        {
+            if (!parked.TryGetValue(row.IssueId, out var raw) || priorities.KeyOf(row.IssueId) is not { } key) continue;
+
+            result[questionId] = new BallotLookAgainDto(
+                key, IssueMoment.Format(row.Day, false)!, raw.Since, graph.OpenBeneath(row.IssueId, question: false).Count);
+        }
+
+        return result;
     }
 
     /// <summary>
