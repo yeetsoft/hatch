@@ -165,7 +165,10 @@ open questions and its waiting pull request out. The question stays open: the
 ticket's page shows it and takes the answer, and `hatch questions` and Search
 still find it. When the ticket comes back, both count again, and the time it was
 parked is left out of how long they have waited. A ticket in a done column is
-never parked.
+never parked. Once the question a parked ticket waits for is answered, its
+card's mark and the parked line say so and how long ago - with no answer and
+no name where the ticket the question is on is one the reader may not see -
+and the ticket stays parked until its pause is lifted by hand.
 
 One parked question is on the Ballot all the same: the question a session's
 [split](issues#splitting-an-epic) is waiting for, until a person has seen it. A

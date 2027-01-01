@@ -2220,6 +2220,15 @@ export interface Parked {
 export interface ParkedWaitsFor {
   issueKey: string | null;
   body: string | null;
+  /** The newest answer to the question, or null/undefined where it is still open. Mirrors ParkedAnsweredDto. */
+  answered?: ParkedAnswered | null;
+}
+
+/** The newest answer to a parked ticket's question. `by` and `body` are null where the reader may not see the ticket the question is asked on; `at` always leaves. */
+export interface ParkedAnswered {
+  at: string;
+  by: string | null;
+  body: string | null;
 }
 
 /** One split of a ticket, read off history. `to`: this ticket stayed and the rest waits in `otherKey`. `from`: this ticket is the rest. Mirrors SplitLineageDto. */

@@ -30,9 +30,15 @@ public static class SplitRule
     /// <param name="splitId">The ticket being split. It never moves and is never cut.</param>
     /// <param name="rows">The tree, in board order. Rows not under <paramref name="splitId"/> are ignored.</param>
     /// <param name="unmet">The unmet edges, in the order a reason is picked from.</param>
+    /// <param name="through">
+    /// A ticket under <paramref name="splitId"/> that is cut through: it stays, as a ticket named in
+    /// <paramref name="stays"/> does, and part of it moves. So each ticket above it is cut and whatever
+    /// waits on it or on them moves, while it is left out of <see cref="Plan.Cut"/>. Ignored where it is
+    /// not under <paramref name="splitId"/>.
+    /// </param>
     public static Plan Work(
         long splitId, IReadOnlyList<Row> rows, IReadOnlyList<Edge> unmet,
-        IReadOnlyCollection<long> blocked, IReadOnlyCollection<long> stays)
+        IReadOnlyCollection<long> blocked, IReadOnlyCollection<long> stays, long? through = null)
     {
         var byId = rows.ToDictionary(r => r.Id);
         var waitsOn = unmet.ToLookup(e => e.IssueId, e => e.DependsOnId);
@@ -64,6 +70,12 @@ public static class SplitRule
         var holders = new Dictionary<long, long?>();
         // Every ticket with a moving one under it: cut, unless it moves too.
         var holdsMoving = new HashSet<long>();
+
+        if (through is { } cutAt && lines.TryGetValue(cutAt, out var cutLine))
+        {
+            kept.Add(cutAt);
+            holdsMoving.UnionWith(cutLine);
+        }
 
         bool IsMoved(long id) => lines.TryGetValue(id, out var line) && line.Any(holders.ContainsKey);
         bool IsMoving(long id) => IsMoved(id) || holdsMoving.Contains(id);
@@ -127,7 +139,7 @@ public static class SplitRule
                 : MovingBlocker(row.Id);
         }
 
-        var cut = holdsMoving.Where(id => !IsMoved(id)).ToHashSet();
+        var cut = holdsMoving.Where(id => !IsMoved(id) && id != through).ToHashSet();
 
         Conflict? conflict = null;
         foreach (var row in under)

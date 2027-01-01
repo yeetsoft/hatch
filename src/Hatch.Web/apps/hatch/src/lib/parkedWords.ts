@@ -20,9 +20,10 @@ export interface ParkedWords {
   /**
    * Present only where the ticket waits for a question: the parts of `line`, so a screen can link the question.
    * `lead` is the line before the clause; `label` is what introduces it; `body` and `key` are the question and
-   * the ticket it is asked on, both null where the reader may not see that ticket.
+   * the ticket it is asked on, both null where the reader may not see that ticket. `answered` is the whole
+   * answer sentence and what brings the ticket back, present only where the question has been answered.
    */
-  waits?: { lead: string; label: string; body: string | null; key: string | null };
+  waits?: { lead: string; label: string; body: string | null; key: string | null; answered?: string };
   /** Present only where a day to look again is set: `3 March`, with no year. `hover` and `line` already say it. */
   lookAgain?: string;
 }
@@ -42,17 +43,34 @@ export function parkedAgo(since: string, now: Date): string {
 const WAITS_HIDDEN = 'Waiting for a decision on a ticket you cannot see.';
 
 /** Adds the wait to the sentence and the line, and leaves both alone where the ticket waits for nothing. */
-function withWait(words: ParkedWords, waitsFor: Parked['waitsFor']): ParkedWords {
+function withWait(words: ParkedWords, waitsFor: Parked['waitsFor'], now: Date): ParkedWords {
   if (!waitsFor) return words;
 
   const body = waitsFor.body?.trim() || null;
   const label = body ? 'Waiting for:' : WAITS_HIDDEN;
   const clause = body ? `${label} ${body}` : label;
+  const answered = waitsFor.answered;
+
+  if (!answered) {
+    return {
+      ...words,
+      hover: `${words.hover}. ${clause}`,
+      line: `${words.line} ${clause}`,
+      waits: { lead: words.line, label, body, key: body ? (waitsFor.issueKey ?? null) : null },
+    };
+  }
+
+  const ago = parkedAgo(answered.at, now);
+  const sentence = answered.body ? `Answered ${ago} by ${answered.by}: ${answered.body}` : `Answered ${ago}`;
+  const seconds = Math.max(0, (now.getTime() - Date.parse(answered.at)) / 1000);
+  const span = formatSpan(Number.isNaN(seconds) ? 0 : seconds).split(' ')[0];
+  const clauseEnd = clause.endsWith('.') ? clause : `${clause}.`;
   return {
     ...words,
-    hover: `${words.hover}. ${clause}`,
+    mark: `answered ${span}`,
+    hover: `${words.hover}. ${clauseEnd} ${sentence}`,
     line: `${words.line} ${clause}`,
-    waits: { lead: words.line, label, body, key: body ? (waitsFor.issueKey ?? null) : null },
+    waits: { lead: words.line, label, body, key: body ? (waitsFor.issueKey ?? null) : null, answered: `${sentence}. It comes back when its pause is lifted.` },
   };
 }
 
@@ -82,7 +100,7 @@ export function parkedWords(
 ): ParkedWords | null {
   const parked = card.parked;
   if (!parked) return null;
-  return withLookAgain(withWait(pauseWords(parked, card.projectKey, now), parked.waitsFor), parked.lookAgainOn);
+  return withLookAgain(withWait(pauseWords(parked, card.projectKey, now), parked.waitsFor, now), parked.lookAgainOn);
 }
 
 function pauseWords(parked: Parked, projectKey: string, now: Date): ParkedWords {

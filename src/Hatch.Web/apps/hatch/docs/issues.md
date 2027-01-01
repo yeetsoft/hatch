@@ -68,6 +68,26 @@ Each text has its own history: a change to the description writes `redescribed`,
 
 Readers pick the text they show on purpose. Most read the Specification where the issue has one and the description where it has none: an ambition's one-line summary, the Ballot's excerpt, the chain `hatch pr` writes into a pull request, and the card for a bug filed from a finding. An ambition's principles and the files a shaping session is handed read both texts, since each write follows the writer: a key's attached file links from the Specification and a person's from the description, and promoting an answer lands in the Specification where the ambition has one and in the description where it has none. Remanding an issue to the Dream Board reads the description, the person's own words, and falls back to the Specification only where the description is empty.
 
+### Acceptance criteria
+
+[The split read](api-reference) answers a ticket's acceptance criteria as a numbered list, for a ticket with nothing under it. It reads them from the Specification where there is one, and from the description where there is none.
+
+It reads the first section headed by one of these, in any case, with or without words after:
+
+- Acceptance
+- Acceptance criteria
+- Acceptance criterion
+- Done when
+- Done means
+- What done means
+- What done looks like
+
+The heading may be a `#` heading of any level, or a whole line in bold, which a colon may follow. A `#` section ends at the next `#` heading of its level or higher, and a bold one at the next heading or bold line.
+
+Each top-level list item is one criterion, with whatever is nested under it. Where the section holds no list, each paragraph is one. Where it holds a list, the paragraphs beside it are answered apart. A list inside a code block is not read.
+
+Cutting a ticket in two needs at least two criteria. With fewer, the read says to write them under `## Acceptance criteria` in the Specification.
+
 ### What the next breakdown session is shown
 
 A session sent to break an issue down again is told what a person changed since

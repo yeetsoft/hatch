@@ -24,6 +24,10 @@ public class IssueSplitController(
     /// </summary>
     /// <param name="blocked">The tickets that cannot be finished, each under the split one and open. With none, the answer names the stuck ones.</param>
     /// <param name="stays">Tickets a person kept back, each under the split one.</param>
+    /// <param name="cut">
+    /// Plan a cut through <paramref name="key"/>, a ticket with nothing under it, in place of counting it as blocked.
+    /// </param>
+    /// <param name="needsOnlyWhatStays">With <paramref name="cut"/>, tickets waiting on it that need only the half that stays.</param>
     /// <remarks>
     /// The tree and the dependencies are read across every project, since a ticket the
     /// reader cannot see still waits, moves and counts. Titles come from the reader's own
@@ -31,9 +35,11 @@ public class IssueSplitController(
     /// </remarks>
     [HttpGet]
     public async Task<ActionResult<SplitPlanDto>> GetSplit(
-        string key, [FromQuery] string[]? blocked, [FromQuery] string[]? stays, CancellationToken ct)
+        string key, [FromQuery] string[]? blocked, [FromQuery] string[]? stays, CancellationToken ct,
+        [FromQuery] bool cut = false, [FromQuery] string[]? needsOnlyWhatStays = null)
     {
-        var read = await SplitPlans.ReadAsync(db, actors, claims, dispatch, time, key, blocked, stays, ct);
+        var read = await SplitPlans.ReadAsync(
+            db, actors, claims, dispatch, time, key, blocked, stays, ct, cut, needsOnlyWhatStays);
         if (read.NotFound) return NotFound();
         if (read.BadRequest is { } why) return BadRequest(why);
 

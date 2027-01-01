@@ -20,7 +20,13 @@ namespace Hatch.Contracts;
 /// <param name="Title">What the new ticket would be called, or null where <paramref name="Whole"/>.</param>
 /// <param name="Closes">When the split ticket could close, in a sentence; null on a refusal.</param>
 /// <param name="Refusal">Why the split cannot be made, in a sentence, or null.</param>
-/// <param name="Stamp">Changes only when the tickets under the split one, or what they wait on, do; empty where the split ticket is refused outright.</param>
+/// <param name="Stamp">
+/// Changes only when the tickets under the split one, or what they wait on, do, and for a cut when the cut ticket
+/// or the text of its brief does; empty where the split ticket, or the ticket to cut, is refused outright.
+/// </param>
+/// <param name="Criteria">The acceptance criteria of the ticket asked about, numbered; null where it has tickets under it.</param>
+/// <param name="AlsoSaid">The paragraphs written beside the list of criteria; null where <paramref name="Criteria"/> is.</param>
+/// <param name="NewHalf">Where a cut's new half goes; null without a cut, and on a refusal.</param>
 public sealed record SplitPlanDto(
     string? Key,
     IReadOnlyList<SplitTicketDto> Moves,
@@ -35,7 +41,21 @@ public sealed record SplitPlanDto(
     string? Title,
     string? Closes,
     string? Refusal,
-    string Stamp);
+    string Stamp,
+    IReadOnlyList<SplitCriterionDto>? Criteria = null,
+    IReadOnlyList<string>? AlsoSaid = null,
+    SplitNewHalfDto? NewHalf = null);
+
+/// <summary>One acceptance criterion, counted from 1, with its words as written.</summary>
+public sealed record SplitCriterionDto(int Number, string Text);
+
+/// <summary>Where the new half of a cut goes.</summary>
+/// <param name="Kind">
+/// <c>epic</c> for a new parked epic, <c>parent</c> for a new parked parent, or <c>ticket</c> for a parked
+/// ticket of its own, where the cut ticket is the one split.
+/// </param>
+/// <param name="Status">The name of the column the new half is put in.</param>
+public sealed record SplitNewHalfDto(string Kind, string Status);
 
 /// <param name="Status">The name of the column it is in, which a split does not change.</param>
 /// <param name="WaitsOn">The ticket whose move makes this one move; null for a blocked one, for one that only follows its parent, and for one that stays.</param>

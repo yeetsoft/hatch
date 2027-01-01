@@ -6733,7 +6733,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`, and — a person's call, `403` from a key whatever the value — `priority`, `preApproval` and `humanWork`, each a name, `inherit` the clear, `400` on any other. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
-| `/issues/{key}/split` | GET | [What a split would move](#what-a-split-would-move). `?blocked=…&stays=…`, both repeatable; writes nothing |
+| `/issues/{key}/split` | GET | [What a split would move](#what-a-split-would-move). `?blocked=…&stays=…`, both repeatable, and `?cut=true&needsOnlyWhatStays=…` for a cut through one ticket; writes nothing |
 | `/issues/{key}/split` | POST | [What a split writes](#what-a-split-writes). `{ blocked, stays, questionId, question, title, stamp, notWaiting, whole }`. A key may call it across the line of a claim it already holds; `403` otherwise and for `whole: true` from a key, `409` for a plan that reads whole for a key or a second split of a ticket it already moved |
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
 | `/issues/{key}/messages/deliver` | POST | marks messages read, all unread or the `ids` named, and answers with only the ones this call marked |
@@ -6922,11 +6922,40 @@ deferred.
 | `title` | The new ticket's title: the split one's with `, part 2`, or its part counted on |
 | `closes` | When the split ticket could close, in a sentence; null on a refusal |
 | `refusal` | Why the split cannot be made. A finished or deferred ticket, or one in a protected column, answers this and empty lists |
-| `stamp` | Changes only when a ticket under the split one is added, moved, finished or reparented, or a dependency among them changes. Empty where the ticket is refused outright |
+| `stamp` | Changes only when a ticket under the split one is added, moved, finished or reparented, or a dependency among them changes. For a cut it also changes with the cut ticket and the text of its brief. Empty where the ticket is refused outright |
+| `criteria`, `alsoSaid` | The acceptance criteria of `{key}`, numbered from 1 (`{ number, text }`), and the paragraphs beside their list. Both are null where `{key}` has tickets under it. [How they are read](../src/Hatch.Web/apps/hatch/docs/issues.md#acceptance-criteria) |
+| `newHalf` | With `cut=true`, where the new half goes: `{ kind, status }`. Null without a cut and on a refusal |
 
 A `400` names a `blocked` or `stays` key that is not under the split ticket (a
 hidden one reads the same), a `blocked` one that is not open, or one named in
 both.
+
+**A cut.** `cut=true` asks what a cut through `{key}`, a ticket with nothing
+under it, would move. The ticket stays, and part of it moves. It does not count
+as blocked, and naming it in `blocked` is a `400`.
+
+- Each ticket above it, below the split ticket, is cut in two.
+- A ticket that waits on it, or on one of those, moves. `moves` is what moves
+  beside the ticket's own half. Waiters outside are listed in `elsewhere`, and
+  those on the split ticket in `waitOnEpic`. Where `{key}` is the split ticket,
+  its own waiters are in `elsewhere` and `waitOnEpic` is empty.
+- `needsOnlyWhatStays=<key>`, repeated, keeps one back: its wait on `{key}` and on
+  the stories above it is set aside for this answer. A key that has no such wait,
+  or that the reader cannot see, is a `400`.
+- `newHalf.kind` is `ticket`, a parked ticket of its own, where `{key}` is the
+  split ticket; else `epic`, a new parked epic, where the split ticket is an
+  epic; else `parent`, a new parked parent.
+- `newHalf.status` is the ticket's own column where that is left of
+  implementation, else the one that feeds implementation, and never a protected
+  or terminal one.
+- `whole` is false, `stuck` is empty, and `closes` is null where `{key}` is the
+  split ticket.
+
+A `refusal` answers a cut of a ticket that has tickets under it, or is set
+aside, finished, parked or in a protected column, and nothing is shown to move.
+`criteria` is still answered for a ticket with nothing under it. A ticket with
+fewer than two criteria gets the whole plan and a `refusal` saying to write them
+under `## Acceptance criteria` in the Specification.
 
 ### What a split writes
 

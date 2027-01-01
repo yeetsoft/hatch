@@ -81,9 +81,10 @@ export function ParkedLine({
                 </span>
               </>
             )}
+            {waits.answered && <> {waits.answered}</>}
             {words.lookAgain && (
               <>
-                {stopAfter(waits.body ?? waits.label)}
+                {waits.answered ? ' ' : stopAfter(waits.body ?? waits.label)}
                 Look again on {words.lookAgain}.
               </>
             )}
