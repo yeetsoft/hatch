@@ -43,6 +43,7 @@ public sealed class QuestionsWaitingCheck(HatchContext db, IOptions<HatchOptions
         pastBound = [];
 
         var rows = await (await Questions.WaitingAsync(Db, ct))
+            .NotForSplit()
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
             .Select(c => new
             {

@@ -326,6 +326,21 @@ public sealed class IssueCommandsTests
         Assert.DoesNotContain("runner:", h.Said);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Show_says_what_a_ticket_marked_to_be_split_is_waiting_on(bool brief)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with { SplitWaiting = "waiting to be split at: which half first?" });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(brief ? ["AER-12", "--brief"] : ["AER-12"], default));
+
+        Assert.Contains("split:        waiting to be split at: which half first?", h.Said, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Show_drops_the_dash_when_the_claim_has_no_chatter()
     {

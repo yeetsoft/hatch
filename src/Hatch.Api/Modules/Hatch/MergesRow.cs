@@ -24,6 +24,8 @@ public sealed record MergesRow
     public DateTimeOffset? PullRequestHeadSince { get; init; }
     public DateTimeOffset? BroughtCurrentAt { get; init; }
     public string? BroughtCurrentTrunkSha { get; init; }
+    public DateTimeOffset? SplitAskedAt { get; init; }
+    public long? SplitAskedQuestionId { get; init; }
     public EfHatchProject Project { get; init; } = null!;
     public EfHatchContribution? Contribution { get; init; }
 
@@ -50,6 +52,8 @@ public sealed record MergesRow
         PullRequestHeadSince = i.PullRequestHeadSince,
         BroughtCurrentAt = i.BroughtCurrentAt,
         BroughtCurrentTrunkSha = i.BroughtCurrentTrunkSha,
+        SplitAskedAt = i.SplitAskedAt,
+        SplitAskedQuestionId = i.SplitAskedQuestionId,
         Project = i.Project!,
         Contribution = i.Contribution,
         Repositories = i.Project!.Repositories.ToList(),

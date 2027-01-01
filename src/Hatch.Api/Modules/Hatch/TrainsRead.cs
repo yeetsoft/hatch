@@ -476,7 +476,7 @@ internal static class TrainsRead
 
         var arrivals = await ArrivalsAsync(db, projects, ct);
         var actKeys = await ActIssueKeysAsync(db, projects, ct);
-        var review = await ReadReviewAsync(dispatch, walk, now, load, ct);
+        var review = await ReadReviewAsync(db, dispatch, walk, now, load, ct);
         flips.AddRange(review.Flips);
         // A load that was shared stops being handed out at this instant, and nothing is written when it does.
         if (load?.GoodUntil is { } goodUntil) flips.Add(goodUntil);
@@ -748,7 +748,7 @@ internal static class TrainsRead
     /// every row at once, so a board with six tickets in review reads exactly what a board with two does.
     /// </summary>
     private static async Task<ReviewRead> ReadReviewAsync(
-        Dispatch dispatch, Dispatch.TrainWalk walk, DateTimeOffset now, ScanLoad? given, CancellationToken ct)
+        HatchContext db, Dispatch dispatch, Dispatch.TrainWalk walk, DateTimeOffset now, ScanLoad? given, CancellationToken ct)
     {
         var none = new ReviewRead([], []);
 
@@ -771,6 +771,8 @@ internal static class TrainsRead
             ? await dispatch.TrunkBuildsAsync(landings.Values.SelectMany(l => l).Select(l => l.Canonical), ct)
             : [];
 
+        var splitQuestions = await SplitRequests.TextsAsync(
+            db, rows.Where(r => r.Issue.SplitAskedQuestionId is not null).Select(r => r.Issue.SplitAskedQuestionId!.Value).Distinct().ToList(), ct);
         var fixes = walk.Outages.FixIssueIds;
         var advance = Columns.Advance(scan.Statuses, review) is { MergesPullRequest: true };
         var byProject = new Dictionary<int, List<ReviewCandidate>>();
@@ -795,9 +797,13 @@ internal static class TrainsRead
 
             // A rider stays a rider, parked or not: it has no place in any line.
             var rides = scan.Gate.WaitingOn(issue.Id, scan.Statuses);
-            var pause = rides is null && scan.Gate.IsPaused(issue.Id)
-                ? Dispatch.PausedFold(issue.Project.Key, scan.Gate.ProjectLevel(issue.Id), scan.Gate.Effective(issue.Id))!.Sentence
-                : null;
+            // A ticket marked to be split is passed over the same way, and says what it waits on.
+            var pause = rides is not null ? null
+                : issue.SplitAskedAt is not null
+                    ? SplitRequests.Waiting(issue.SplitAskedQuestionId is { } asked ? splitQuestions.GetValueOrDefault(asked) : null)
+                : scan.Gate.IsPaused(issue.Id)
+                    ? Dispatch.PausedFold(issue.Project.Key, scan.Gate.ProjectLevel(issue.Id), scan.Gate.Effective(issue.Id))!.Sentence
+                    : null;
 
             if (pause is not null)
             {

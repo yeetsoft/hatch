@@ -453,8 +453,12 @@ nothing is worth landing alone it says so with `hatch split <key> --not-alone
 asks nothing else. [`hatch split`](cli-reference#split) has the command.
 
 The ordinary match, the reflection match and the weave match never return a
-flagged row, whatever its types say. Hatch does not yet send a session to the row
-on its own, so for now it is only listed. A file on a project's trunk cannot flag a
+flagged row, whatever its types say. The board offers it only to a
+[ticket marked to be split](issues#marking-a-ticket-to-be-split), in whatever column
+the ticket stands, so its two columns are never read. Where more than one row fits
+the ticket's type, a project's own beats a board-wide one, then the more specific,
+then the older. No release of `hatch` says yet that it can split, so for now no
+session is sent. A file on a project's trunk cannot flag a
 row. The seed adds nothing where a row that splits exists already, and taking it
 out removes only a row nobody has edited.
 

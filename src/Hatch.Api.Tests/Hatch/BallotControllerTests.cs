@@ -638,6 +638,30 @@ public class BallotControllerTests
         Assert.Single(Value(await h.Ballot.GetBallot(null, default)).Questions);
     }
 
+    [Fact]
+    public async Task TheQuestionASplitNames_IsNotOnTheBallot_AndAnotherOnTheSameTicketIs()
+    {
+        var h = await NewAsync();
+        var marked = await h.FileAsync("task", "marked");
+        var named = await h.AskAsync(marked, "where does it come apart?");
+        await h.AskAsync(marked, "and which colour?");
+        var alone = await h.FileAsync("task", "marked and nothing else asked");
+        var only = await h.AskAsync(alone, "how many?");
+        var row = await h.Db.Issues.FirstAsync(i => i.Id == marked.Id);
+        row.SplitAskedAt = Now;
+        row.SplitAskedQuestionId = named.Id;
+        await h.Db.SaveChangesAsync();
+        var second = await h.Db.Issues.FirstAsync(i => i.Id == alone.Id);
+        second.SplitAskedAt = Now;
+        second.SplitAskedQuestionId = only.Id;
+        await h.Db.SaveChangesAsync();
+
+        var root = Assert.Single(Value(await h.Ballot.GetBallot(null, default)).Roots);
+
+        Assert.Equal(h.Key(marked), root.Key);
+        Assert.Equal(["and which colour?"], root.Questions.Select(q => q.Body));
+    }
+
     // ---- The harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);

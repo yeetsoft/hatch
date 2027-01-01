@@ -44,6 +44,14 @@ public static class Questions
     }
 
     /// <summary>
+    /// These questions less each one a mark to split its ticket names (<see cref="EfHatchIssue.SplitAskedQuestionId"/>):
+    /// a person has said "not now" to it, so while the mark stands nobody is asked it. Only that question; the
+    /// ticket's others wait as before. <c>hatch questions</c>, Search and the ticket page still list it.
+    /// </summary>
+    public static IQueryable<EfHatchComment> NotForSplit(this IQueryable<EfHatchComment> questions) =>
+        questions.Where(c => c.Issue!.SplitAskedQuestionId != c.Id);
+
+    /// <summary>
     /// The questions among these that are open: nothing in <paramref name="comments"/> answers them, and none was
     /// set aside and asked again elsewhere (<see cref="EfHatchComment.AskedAgainId"/>). The one place that says so.
     /// </summary>
@@ -228,10 +236,11 @@ public static class Questions
     /// question at build" never counts a question that would have let the
     /// work merge. A row with no level reads as <see cref="QuestionLevels.HoldName"/>.
     /// <paramref name="ignoreFilters"/> reads every project's questions, as the
-    /// dispatcher's tree reads every project's issues.
+    /// dispatcher's tree reads every project's issues. <paramref name="holdIds"/>, where
+    /// given, is filled with the id of each question counted at hold.
     /// </remarks>
     public static async Task<Dictionary<long, (string Level, int Count)>> WaitingLevelsAsync(
-        HatchContext db, CancellationToken ct, bool ignoreFilters = false)
+        HatchContext db, CancellationToken ct, bool ignoreFilters = false, ICollection<long>? holdIds = null)
     {
         // Query-wide, so the answer lookup inside Open is unscoped too: an
         // ancestor's question in a project the reader cannot see still holds.
@@ -244,8 +253,12 @@ public static class Questions
             : Holding(db);
 
         var rows = await waiting
-            .Select(c => new { c.IssueId, c.Level })
+            .Select(c => new { c.Id, c.IssueId, c.Level })
             .ToListAsync(ct);
+
+        if (holdIds is not null)
+            foreach (var row in rows.Where(r => QuestionLevels.Normalise(r.Level) == QuestionLevels.HoldName))
+                holdIds.Add(row.Id);
 
         return rows
             .GroupBy(r => r.IssueId)
@@ -334,7 +347,8 @@ public static class Questions
                 c.Issue!.Status!.IsTerminal, c.Issue!.Status!.IsDeferred, c.Issue!.Project!.QuestionClockEasyMinutes,
                 c.Issue!.Project!.QuestionClockHardMinutes, c.Issue!.Project!.QuestionClockLevel,
                 c.Issue!.ProjectId, c.Issue!.Project!.QuestionClockAwayEasyMinutes, c.Issue!.Project!.QuestionClockAwayHardMinutes,
-                c.Issue!.Project!.Priority, c.AskedAgainId, c.Issue!.Project!.QuestionClockHardLevel, c.Reason))
+                c.Issue!.Project!.Priority, c.AskedAgainId, c.Issue!.Project!.QuestionClockHardLevel, c.Reason,
+                c.Issue!.SplitAskedQuestionId == c.Id))
             .ToListAsync(ct);
 
         if (rows.Count == 0) return [];
@@ -408,7 +422,7 @@ public static class Questions
 
         QuestionSettling.Facts FactsOf(Row r) => new(
             r.Level, r.Undo, r.Options, r.CreatedAt, Answered: false, r.SettledAt, r.IssueIsTerminal, r.IssueIsDeferred,
-            dangerousIssueIds.Contains(r.IssueId), r.ClockStoppedAt is not null, r.PersonLevelAt);
+            dangerousIssueIds.Contains(r.IssueId), r.ClockStoppedAt is not null, r.PersonLevelAt, Splitting: r.Splitting);
 
         QuestionSettling.Clock ClockOf(Row r) => QuestionSettling.ClockFor(
             r.ClockEasyMinutes, r.ClockHardMinutes, r.ClockAwayEasyMinutes, r.ClockAwayHardMinutes, r.ClockLevel,
@@ -486,7 +500,7 @@ public static class Questions
         int IssueNumber, string IssueTitle, bool IssueIsTerminal, bool IssueIsDeferred,
         int? ClockEasyMinutes, int? ClockHardMinutes, string? ClockLevel,
         int ProjectId, int? ClockAwayEasyMinutes, int? ClockAwayHardMinutes, string ProjectPriority, long? AskedAgainId,
-        string? ClockHardLevel, string? Reason);
+        string? ClockHardLevel, string? Reason, bool Splitting);
 }
 
 /// <summary>Where a question stands: nobody has answered it, somebody has, the work went ahead on it and what is left is a look back, or it was set aside and asked again elsewhere.</summary>

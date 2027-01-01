@@ -170,7 +170,7 @@ public sealed class Dispatch(
         TagDeclaration? tags = null, IReadOnlyList<string>? projects = null, RunnerAsking? asking = null,
         bool foldLetGo = true, ModelDeclaration? models = null, HasDeclaration? has = null,
         RunnerRefusal? refusal = null, VisibleProjects? within = null, SigningDeclaration? signing = null,
-        ForgeDeclaration? forge = null, ScanLoad? load = null)
+        ForgeDeclaration? forge = null, ScanLoad? load = null, bool cannotSplit = false)
     {
         // The count is kept apart from the walk, so the walk reads as it always
         // did. Real time, not the clock the walk judges by: a faked clock must
@@ -183,7 +183,7 @@ public sealed class Dispatch(
         {
             scan = await ScanCoreAsync(
                 caller, offsetMinutes, ancestorKey, heldToken, repos, mine, ct, principalOverride, markDeadlocks,
-                tags, projects, asking, foldLetGo, models, has, refusal, within, signing, forge, load);
+                tags, projects, asking, foldLetGo, models, has, refusal, within, signing, forge, load, cannotSplit);
             return scan;
         }
         finally
@@ -272,7 +272,7 @@ public sealed class Dispatch(
         TagDeclaration? tags, IReadOnlyList<string>? projects, RunnerAsking? asking,
         bool foldLetGo, ModelDeclaration? models, HasDeclaration? has,
         RunnerRefusal? refusal, VisibleProjects? within, SigningDeclaration? signing,
-        ForgeDeclaration? forge, ScanLoad? load)
+        ForgeDeclaration? forge, ScanLoad? load, bool cannotSplit)
     {
         tags ??= TagDeclaration.Unjudged;
         models ??= ModelDeclaration.Unjudged;
@@ -352,7 +352,7 @@ public sealed class Dispatch(
         // one. Peer scans pass foldLetGo false, so they pay no query.
         var askerPreferred = foldLetGo && asking is not null && await IsPreferredAsync(asking.Name, ct, scanLoad);
 
-        var declaration = new ScanDeclaration(tags, models, has, signing, forge, refusal, asking, foldLetGo, projects, repos);
+        var declaration = new ScanDeclaration(tags, models, has, signing, forge, refusal, asking, foldLetGo, projects, repos, cannotSplit);
 
         return await FoldAsync(scanLoad, declaration, caller, offsetMinutes, heldToken, mine, markDeadlocks, scope, within, loop, askerPreferred, ct);
     }
@@ -361,7 +361,7 @@ public sealed class Dispatch(
         ScanLoad load, ScanDeclaration declaration, ScanCaller caller, int offsetMinutes, Guid? heldToken, bool mine,
         bool markDeadlocks, List<long>? scope, VisibleProjects? within, LoopScope loop, bool askerPreferred, CancellationToken ct)
     {
-        var (tags, models, has, signing, forge, refusal, asking, foldLetGo, projects, repos) = declaration;
+        var (tags, models, has, signing, forge, refusal, asking, foldLetGo, projects, repos, cannotSplit) = declaration;
         var now = load.Now;
         var statuses = load.Statuses;
         var tree = load.Tree;
@@ -460,6 +460,55 @@ public sealed class Dispatch(
         // requirement is the project's own, never the declaration's.
         var hasFolded = false;
 
+        // A ticket marked to be split is walked ahead of every tier, emergency included, in whatever column it
+        // stands, so the next pass takes it. It parks no tier, and the tier passes below leave it out.
+        foreach (var status in Enumerable.Reverse(statuses))
+        {
+            if (!byColumn.TryGetValue(status.Id, out var column)) continue;
+
+            foreach (var issue in column.Where(i => i.SplitAskedAt is not null))
+            {
+                if (!repoSourced.TryGetValue(issue.ProjectId, out var projectRepoSourced))
+                {
+                    await ResolveRepoSourcedOnceAsync(issue.Project!, ct);
+                    projectRepoSourced = repoSourced[issue.ProjectId];
+                }
+
+                var row = MatchSplitting(
+                    projectRepoSourced is null ? playbooks : repoSourcedRows[issue.ProjectId].Concat(boardWidePlaybooks).ToList(),
+                    issue.Type, issue.ProjectId);
+                var localLevel = gate.EffectiveLocalModel(issue.Id).Level;
+                var resolved = Resolve(issue, row, status, statuses, localLevel, models, fixesTrunk: false);
+                var usage = row is not null && IsHeavy(issue, row, status, statuses, localLevel, fixesTrunk: false, models)
+                    ? await UsageHoldAsync(ct)
+                    : null;
+                var letGo = issue.StalledAt is not null ? letGoCounts?.GetValueOrDefault(issue.Id, 0) ?? 0 : 0;
+
+                var blocking = SplitBlocked(
+                    issue, status, row, letGo, loop, pace, gate, claimed, assignees[issue.Id], repos, statuses,
+                    tags, projects, asking, models, refusal, usage,
+                    issue.SplitAskedQuestionId is { } asked ? bundle.SplitQuestions.GetValueOrDefault(asked) : null,
+                    cannotSplit);
+                var (level, fromKey) = effective[issue.Id];
+
+                rows.Add(new ScanRow(
+                    issue, status, status, blocking.Sentence, blocking.Kind, WorkKinds.Split,
+                    Hop: false, HopKind: null, HopUnder: null,
+                    ClearNote: blocking.Sentence is not null ? null
+                        : issue.StalledAt is { } stalledAt ? ResumedClearNote(stalledAt, claimed.Now, claimed.Claims!.StallResumeSeconds)
+                        : level == PriorityLevels.Economy ? pace?.Economy.ClearNote
+                        : level == PriorityLevels.Low ? pace?.Low.ClearNote
+                        : null,
+                    level,
+                    fromKey,
+                    Model: resolved.Model,
+                    DeniedTools: row is null ? null : EfHatchPlaybook.ReadDeniedTools(row.DeniedTools) ?? [],
+                    ProjectLevel: gate.ProjectLevel(issue.Id),
+                    ModelIsLocal: resolved.Local,
+                    Stuck: blocking.Sentence is not null && blocking.Stuck));
+            }
+        }
+
         foreach (var (tierHolds, tierIsEmergency) in ProjectTiers())
         {
             string? firstClearThisTier = null;
@@ -474,6 +523,8 @@ public sealed class Dispatch(
 
                 foreach (var issue in column)
                 {
+                    // Walked above, ahead of every tier.
+                    if (issue.SplitAskedAt is not null) continue;
                     if (!tierHolds(effective[issue.Id].Level, gate.ProjectLevel(issue.Id))) continue;
 
                     if (!repoSourced.TryGetValue(issue.ProjectId, out var projectRepoSourced))
@@ -852,6 +903,10 @@ public sealed class Dispatch(
         var checkedIds = (review is not null && byColumn.TryGetValue(review.Id, out var inReview) ? inReview : [])
             .Concat(merges is not null && byColumn.TryGetValue(merges.Id, out var inMerges) ? inMerges : [])
             .Select(i => i.Id).ToList();
+        // The words a marked ticket's row says it waits to be split at: read only where some candidate is marked.
+        var splitQuestions = await SplitRequests.TextsAsync(
+            db, candidates.Where(i => i.SplitAskedQuestionId is not null).Select(i => i.SplitAskedQuestionId!.Value).Distinct().ToList(), ct);
+
         var verdicts = checkedIds.Count > 0 ? await MergeChecksAsync(checkedIds, ct) : [];
         var builds = checkedIds.Count > 0 ? await BuildChecksAsync(checkedIds, ct) : [];
         var outages = await OutagesAsync(builds.Values, ct);
@@ -903,8 +958,9 @@ public sealed class Dispatch(
             // A task waiting on its story's pull request has none of its own to
             // merge, so it has no place in the train - and left in, a row with no
             // checks at all would be elected head over a real pull request.
-            // A parked row is not in the line either: it is never the head, and takes no position.
-            var merging = inTrain.Where(i => !family.IsWaiting(i.Id) && !gate.IsPaused(i.Id)).Select(MergesRow.Of).ToList();
+            // A parked row is not in the line either: it is never the head, and takes no position. Nor is one
+            // marked to be split, which nothing merges while the mark stands.
+            var merging = inTrain.Where(i => !family.IsWaiting(i.Id) && !gate.IsPaused(i.Id) && i.SplitAskedAt is null).Select(MergesRow.Of).ToList();
             (_, trainSlots) = await ReadTrainAsync(merging, effective, verdicts, builds, fixOutages, fixes, now, ct);
 
             if (keys is not null && runners is not null)
@@ -934,7 +990,8 @@ public sealed class Dispatch(
 
         return new FoldBundle(
             candidates, byColumn, epics, review, merges, verdicts, builds, landed, assignees,
-            implementation, answerings, changings, effective, trainSlots, drivers, letGoCounts, sendBackStreaks, outages, fixOutages);
+            implementation, answerings, changings, effective, trainSlots, drivers, letGoCounts, sendBackStreaks, outages, fixOutages,
+            splitQuestions);
     }
 
     /// <summary>
@@ -1466,8 +1523,9 @@ public sealed class Dispatch(
         var board = await ScanAsync(caller, offsetMinutes, null, null, RepositoryDeclaration.Undeclared, false, ct, load: load);
         if (board.Failure is not null) return (null, new Dictionary<long, StepTakers>());
 
+        // A split row is left out: who can split is said by a runner as it asks, so no peer can be judged for it.
         var judged = board.Rows
-            .Where(r => r.Blocked is null || r.BlockedKind == BlockedKinds.Turn)
+            .Where(r => (r.Blocked is null || r.BlockedKind == BlockedKinds.Turn) && r.Kind != WorkKinds.Split)
             .Select(r => r.Issue.Id)
             .ToList();
         if (judged.Count == 0) return (null, new Dictionary<long, StepTakers>());
@@ -2186,15 +2244,22 @@ public sealed class Dispatch(
         // same question this already has the tree for. WaitingIds also holds
         // tasks in other columns at or past review; only this column's are its.
         var waiting = tree.WaitingIds(statuses);
-        var merging = inTrain.Where(i => !waiting.ContainsKey(i.Id) && !tree.IsPaused(i.Id)).ToList();
+        // A row marked to be split is passed over as a parked one is, and says what it waits on.
+        bool Passed(MergesRow i) => tree.IsPaused(i.Id) || i.SplitAskedAt is not null;
+
+        var merging = inTrain.Where(i => !waiting.ContainsKey(i.Id) && !Passed(i)).ToList();
+        var splitQuestions = await SplitRequests.TextsAsync(
+            db, inTrain.Where(i => i.SplitAskedQuestionId is not null).Select(i => i.SplitAskedQuestionId!.Value).Distinct().ToList(), ct);
         var parkedByProject = inTrain
-            .Where(i => !waiting.ContainsKey(i.Id) && tree.IsPaused(i.Id))
+            .Where(i => !waiting.ContainsKey(i.Id) && Passed(i))
             .GroupBy(i => i.ProjectId)
             .ToDictionary(g => g.Key, g => g.Select(i =>
             {
                 var effective = tree.Effective(i.Id);
-                var paused = PausedFold(i.Project!.Key, tree.ProjectLevel(i.Id), effective)!;
-                return new TrainPark(i, paused.Sentence!, effective.Level, effective.FromKey);
+                var sentence = i.SplitAskedAt is null
+                    ? PausedFold(i.Project!.Key, tree.ProjectLevel(i.Id), effective)!.Sentence!
+                    : SplitRequests.Waiting(i.SplitAskedQuestionId is { } asked ? splitQuestions.GetValueOrDefault(asked) : null);
+                return new TrainPark(i, sentence, effective.Level, effective.FromKey);
             }).ToList());
 
         var verdicts = new Dictionary<long, IReadOnlyList<EfHatchMergeCheck>>();
@@ -2239,7 +2304,7 @@ public sealed class Dispatch(
         // Projects in the order their first judged row appears, as the heads have always come;
         // a project with only riders or parked rows follows them.
         var trains = inTrain
-            .OrderBy(i => waiting.ContainsKey(i.Id) || tree.IsPaused(i.Id) ? 1 : 0)
+            .OrderBy(i => waiting.ContainsKey(i.Id) || Passed(i) ? 1 : 0)
             .GroupBy(i => i.ProjectId)
             .Select(g => new ProjectTrain(
                 g.First().Project!,
@@ -3587,12 +3652,13 @@ public sealed class Dispatch(
         EfHatchStatus? shaping = null,
         bool designMissing = false,
         IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null,
-        TrunkOutageMap? fixOutages = null) =>
+        TrunkOutageMap? fixOutages = null,
+        (string? Question, bool CannotSplit) split = default) =>
         BlockedWithKind(
             issue, from, to, playbook, letGo, sendBackStreak, loop, pace, gate, family, claimed,
             implementation, assignee, repos, verdicts, builds, hopKind, statuses, wip, epics, train, driver, landing,
             repoSourced, tags, projects, asking, models, has, requirement, refusal, leftFor, answering, signing, forge, shaping,
-            designMissing, trunks, fixOutages).Sentence;
+            designMissing, trunks, fixOutages, split: split).Sentence;
 
     /// <summary>
     /// The hold for a child whose parent is in progress in another project but may not pull
@@ -3701,6 +3767,84 @@ public sealed class Dispatch(
     }
 
     /// <summary>
+    /// What holds a ticket marked to be split, in the order it is said: a live claim, a stall or hold, a pause,
+    /// no row that splits, a protected column, and then what is about the runner asking. A person asked for the
+    /// split and it writes no code, so nothing else holds it - not a question, a dependency, a ready date, human
+    /// work, an assignee, a full column or an idle pull request.
+    /// </summary>
+    /// <param name="row">The row <see cref="MatchSplitting"/> found, or null.</param>
+    /// <param name="question">The words of the question the mark names, or null where it is gone.</param>
+    /// <param name="cannotSplit">
+    /// True where the runner asking was judged and did not say its <c>hatch</c> can split. A read that judges no
+    /// runner passes false.
+    /// </param>
+    internal static Blocking SplitBlocked(
+        EfHatchIssue issue, EfHatchStatus from, EfHatchPlaybook? row, int letGo, LoopScope? loop, PaceReadings? pace,
+        DependencyGate gate, ClaimGate claimed, AssigneeDto? assignee, RepositoryDeclaration repos,
+        List<EfHatchStatus> statuses, TagDeclaration? tags, IReadOnlyList<string>? projects, RunnerAsking? asking,
+        ModelDeclaration? models, RunnerRefusal? refusal, EconomyPace? usage, string? question, bool cannotSplit)
+    {
+        var key = IssueKey.Format(issue.Project!.Key, issue.Number);
+
+        var held = claimed.HeldWithKind(issue);
+        if (held.Sentence is { } holder)
+            return new Blocking(holder, held.Kind) { Stuck = false };
+
+        if (StalledFold(issue.Held, issue.StalledAt, issue.StalledWhy, letGo,
+                claimed.Claims!.StallResumeSeconds, claimed.Claims!.StallResumeLimit, claimed.Now) is { } stalled)
+            return stalled;
+
+        var (level, fromKey) = gate.Effective(issue.Id);
+        if (PausedFold(issue.Project!.Key, gate.ProjectLevel(issue.Id), (level, fromKey)) is { } paused)
+            return paused;
+
+        if (row is null)
+            return new Blocking($"{key} is marked to be split, and no row splits here - add one on the Playbooks page, or take the request back",
+                BlockedKinds.Other) { Stuck = true };
+
+        if (from.IsProtected)
+            return new Blocking(SplitRefusals.Protected(key, from.Name, "split"), BlockedKinds.Person) { Stuck = true };
+
+        if (loop is not null)
+        {
+            if (level == PriorityLevels.Economy && pace?.Economy.Fold is { } economyFold)
+                return new Blocking(economyFold, BlockedKinds.Other) { Stuck = false };
+
+            if (level == PriorityLevels.Low && pace?.Low.Fold is { } lowFold)
+                return new Blocking(lowFold, BlockedKinds.Other) { Stuck = false };
+
+            // A --mine pass takes only its own. A plain pass is not kept off a person's ticket: they asked.
+            if (loop.Mine
+                && !((assignee is { Kind: ActorKind.Person } person && loop.Principal is { Kind: ActorKind.Person } p && person.Id == p.Id)
+                     || (assignee is { Kind: ActorKind.Key } && assignee.Id == loop.CallerKeyId)))
+                return new Blocking(assignee is null
+                    ? "assigned to nobody - a --mine pass takes only your own"
+                    : $"assigned to {assignee.Name}, not to you", BlockedKinds.Other) { Stuck = false };
+        }
+
+        var localLevel = gate.EffectiveLocalModel(issue.Id).Level;
+        var runner =
+            RepositoryFold(issue, repos)
+            ?? ProjectFold(issue, projects)
+            ?? TagFold(issue, from, tags ?? TagDeclaration.Unjudged, gate)
+            ?? OmissionFold(issue, gate, asking?.Name, claimed.Now)
+            ?? ModelFold(issue, from, row, models ?? ModelDeclaration.Unjudged, statuses, fixesTrunk: false, localLevel)
+            ?? RefusalFold(issue, from, row, refusal, statuses, fixesTrunk: false, localLevel, models)
+            ?? ColumnFold(issue, from, refusal, statuses);
+        if (runner is not null) return new Blocking(runner, BlockedKinds.Other) { Stuck = false };
+
+        if (loop is not null && usage?.Fold is { } usageFold)
+            return new Blocking(usageFold, BlockedKinds.Usage) { Stuck = false };
+
+        if (cannotSplit)
+            return new Blocking(
+                $"{SplitRequests.Waiting(question)} - only a runner whose hatch says it can split takes it",
+                BlockedKinds.Other) { Stuck = false };
+
+        return new Blocking(null, null) { Stuck = false };
+    }
+
+    /// <summary>
     /// <see cref="Blocked"/>'s own answer, plus which of <see cref="BlockedKinds"/>
     /// it is - null exactly where the sentence is. Every return point tags a
     /// kind from HA-937's table: <see cref="BlockedKinds.Person"/> and
@@ -3747,7 +3891,8 @@ public sealed class Dispatch(
         bool designMissing = false,
         IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null,
         TrunkOutageMap? fixOutages = null,
-        EconomyPace? usage = null)
+        EconomyPace? usage = null,
+        (string? Question, bool CannotSplit) split = default)
     {
         var hop = hopKind is not null;
 
@@ -3764,6 +3909,12 @@ public sealed class Dispatch(
 
         if (to is null)
             return new Blocking($"there is no column after \"{from.Name}\", so there is nowhere for this to go", BlockedKinds.Other) { Stuck = true };
+
+        // A marked ticket is held by its own short list and nothing below - see SplitBlocked.
+        if (issue.SplitAskedAt is not null)
+            return SplitBlocked(
+                issue, from, playbook, letGo, loop, pace, gate, claimed, assignee, repos, statuses, tags, projects, asking,
+                models, refusal, usage, split.Question, split.CannotSplit);
 
         // A task whose work is pushed to its parent's branch has nothing left for
         // an agent to do and no pull request of its own to merge: it waits for the
@@ -4986,6 +5137,39 @@ public sealed class Dispatch(
     }
 
     /// <summary>
+    /// The row that splits a marked ticket: only rows that <see cref="EfHatchPlaybook.Splits"/> and cover the type,
+    /// with the tie-break <see cref="MatchDesigning"/> takes. A split runs wherever the ticket stands, so the row's
+    /// from and to columns are never read, and a marked ticket has no children, so it is matched as a leaf.
+    /// Null where the board has none.
+    /// </summary>
+    public static EfHatchPlaybook? MatchSplitting(List<EfHatchPlaybook> playbooks, string type, int projectId) =>
+        playbooks
+            .Where(p => p.Splits && p.Covers(type, false) && (p.ProjectId == null || p.ProjectId == projectId))
+            .OrderByDescending(p => p.ProjectId is not null)
+            .ThenByDescending(p => p.Specificity)
+            .ThenBy(p => p.Id)
+            .FirstOrDefault();
+
+    /// <summary>
+    /// <see cref="MatchSplitting"/> for a caller holding no rows, read as <see cref="DesigningColumnAsync"/>
+    /// reads its own. Asked only for a marked ticket.
+    /// </summary>
+    public async Task<PlaybookMatch> MatchSplittingAsync(EfHatchProject project, string type, CancellationToken ct)
+    {
+        var (repoSourced, fileRows, file) = await ResolveRepoSourcedAsync(db, project, ct);
+
+        var query = db.Playbooks.AsNoTracking()
+            .Include(p => p.FromStatus)
+            .Include(p => p.ToStatus)
+            .Include(p => p.Project)
+            .Where(p => p.Splits);
+        if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
+
+        var playbook = MatchSplitting(fileRows.Concat(await query.ToListAsync(ct)).ToList(), type, project.Id);
+        return new PlaybookMatch(playbook, SourceOf(playbook), file);
+    }
+
+    /// <summary>
     /// The playbook that would run a reflection for this project, out of rows
     /// with no from/to to pin since filing is not a transition. Shape
     /// (<see cref="EfHatchPlaybook.Covers"/>'s <c>isParent</c> half) is not
@@ -5885,7 +6069,7 @@ public sealed record ScanLoad(
 internal sealed record ScanDeclaration(
     TagDeclaration Tags, ModelDeclaration Models, HasDeclaration Has, SigningDeclaration Signing,
     ForgeDeclaration Forge, RunnerRefusal? Refusal, RunnerAsking? Asking, bool FoldLetGo,
-    IReadOnlyList<string>? Projects, RepositoryDeclaration Repos);
+    IReadOnlyList<string>? Projects, RepositoryDeclaration Repos, bool CannotSplit);
 
 /// <summary>
 /// What <see cref="Dispatch.FoldAsync"/> reads that is a function of the board's
@@ -5916,7 +6100,8 @@ internal sealed record FoldBundle(
     Dictionary<long, int>? LetGoCounts,
     Dictionary<long, int>? SendBackStreaks,
     IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage> Outages,
-    TrunkOutageMap FixOutages);
+    TrunkOutageMap FixOutages,
+    IReadOnlyDictionary<long, string> SplitQuestions);
 
 /// <summary>
 /// The parent/key/priority of every issue, read once, and the question
@@ -5950,6 +6135,10 @@ public sealed class PriorityTree
     // a tree built without it would honour no question, and that is the unsafe
     // way to fail. An issue with no entry has none.
     private readonly Dictionary<long, (string Level, int Count)> _questions;
+
+    // The issues whose mark to split names a waiting hold question. That one waits on nobody, so the count of
+    // what waits on a person takes it off - see VisibleHoldQuestions. Only ForAsync reads it.
+    private readonly HashSet<long> _splitHolds;
 
     // Each issue's own local-model level - LocalModelLevels. Kept beside
     // _dangerous rather than widening _rows; an issue with no entry reads as none.
@@ -6096,8 +6285,10 @@ public sealed class PriorityTree
         Dictionary<long, HealthFacts>? health = null,
         Dictionary<long, DateTimeOffset?>? startedAt = null,
         Dictionary<long, (bool Held, DateTimeOffset? StalledAt, string? StalledWhy)>? stalls = null,
-        Dictionary<int, (string Key, int Limit)>? decisionsLimits = null)
+        Dictionary<int, (string Key, int Limit)>? decisionsLimits = null,
+        HashSet<long>? splitHolds = null)
     {
+        _splitHolds = splitHolds ?? [];
         _decisionsLimits = decisionsLimits;
         _stalls = stalls ?? new();
         _health = health ?? new();
@@ -6143,6 +6334,7 @@ public sealed class PriorityTree
         _runnerTags = whole._runnerTags;
         _dangerous = whole._dangerous;
         _questions = whole._questions;
+        _splitHolds = whole._splitHolds;
         _localModels = whole._localModels;
         _humanWork = whole._humanWork;
         _humanWorkLocal = whole._humanWorkLocal;
@@ -6426,6 +6618,7 @@ public sealed class PriorityTree
                 i.RunnerTags, ProjectRunnerTags = i.Project!.RunnerTags, i.Dangerous, ProjectPriority = i.Project!.Priority,
                 i.LocalModel, i.HumanWork, i.HumanWorkLocal, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.PrioritySetBySplit, i.StartedBy, i.StartedAt, i.WipLimit,
                 i.Held, i.StalledAt, i.StalledWhy,
+                i.SplitAskedQuestionId,
                 ProjectDecisionsLimit = i.Project!.DecisionsLimit,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
@@ -6436,7 +6629,8 @@ public sealed class PriorityTree
 
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
         var authority = await SetterAuthority.ReadAsync(db, actors, statuses, ct);
-        var questions = await Questions.WaitingLevelsAsync(db, ct, ignoreFilters);
+        var holdQuestions = new HashSet<long>();
+        var questions = await Questions.WaitingLevelsAsync(db, ct, ignoreFilters, holdQuestions);
 
         var omissionRows = await omissions.AsNoTracking()
             .Select(o => new { o.IssueId, o.RunnerName, o.Reason, o.By, o.At })
@@ -6477,7 +6671,8 @@ public sealed class PriorityTree
             rows.ToDictionary(r => r.Id, r => (r.Held, r.StalledAt, r.StalledWhy)),
             rows.Where(r => r.ProjectDecisionsLimit is not null)
                 .GroupBy(r => r.ProjectId)
-                .ToDictionary(g => g.Key, g => (g.First().ProjectKey, g.First().ProjectDecisionsLimit!.Value)));
+                .ToDictionary(g => g.Key, g => (g.First().ProjectKey, g.First().ProjectDecisionsLimit!.Value)),
+            rows.Where(r => r.SplitAskedQuestionId is { } named && holdQuestions.Contains(named)).Select(r => r.Id).ToHashSet());
     }
 
     /// <summary>
@@ -6497,13 +6692,15 @@ public sealed class PriorityTree
     /// Every issue the reader may see that has an open hold-level question on it, with how
     /// many. Hold is the strictest level, so an issue whose strictest level is hold has a
     /// count of exactly its hold questions. Closed issues are already out of the question
-    /// read, and a parked issue (<see cref="IsParked"/>) is left out, as the Ballot leaves it.
+    /// read, and a parked issue (<see cref="IsParked"/>) is left out, as the Ballot leaves it,
+    /// and so is the question a mark to split names.
     /// What the Ambitions page counts as waiting on the reader, with no query of its own.
     /// </summary>
     internal IEnumerable<(long IssueId, int Count)> VisibleHoldQuestions() =>
         _questions
             .Where(q => q.Value.Level == QuestionLevels.HoldName && (_visible is null || _visible.Contains(q.Key)) && !IsParked(q.Key))
-            .Select(q => (q.Key, q.Value.Count));
+            .Select(q => (q.Key, Count: q.Value.Count - (_splitHolds.Contains(q.Key) ? 1 : 0)))
+            .Where(q => q.Count > 0);
 
     /// <summary>Every id this tree holds, in board order - (Rank, Id) as read. What <see cref="IssueClaims.LineageAsync"/>, <see cref="FamilyGate.ForAsync"/> and <see cref="Wip.LoadAsync"/> walk instead of reading <c>Issues</c> a second time.</summary>
     public IReadOnlyList<long> OrderedIds => _order;

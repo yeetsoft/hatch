@@ -111,6 +111,28 @@ public class QuestionForecastTests
         Assert.Equal(QuestionSettling.WhyCodes.NoGrade, Why(Facts(undo: null)));
     }
 
+    // ---- Marked to be split ----
+
+    [Fact]
+    public void AQuestionASplitNames_SaysSplit_NamesNoTime_AndNeverSettles()
+    {
+        var forecast = QuestionSettling.Forecast(Facts() with { Splitting = true }, Clock);
+
+        Assert.NotNull(forecast);
+        Assert.Equal(QuestionSettling.WhyCodes.Split, forecast.Why);
+        Assert.Null(forecast.At);
+        Assert.Equal("The clock is stopped because the ticket is waiting to be split.", QuestionSettling.Sentence(forecast.Why!));
+        Assert.Null(QuestionSettling.Decide(Facts() with { Splitting = true }, Clock, CreatedAt.AddDays(90)));
+    }
+
+    [Fact]
+    public void Parked_WinsOverSplit()
+    {
+        Assert.Equal(
+            QuestionSettling.WhyCodes.Parked,
+            QuestionSettling.Forecast(Facts() with { Parked = true, Splitting = true }, Clock)!.Why);
+    }
+
     // ---- Why, first match wins ----
 
     [Fact]

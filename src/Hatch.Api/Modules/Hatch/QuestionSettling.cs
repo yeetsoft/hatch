@@ -13,6 +13,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// no such option. It never settles dangerous work, nor a question a person has set a level on
 /// (<see cref="EfHatchComment.PersonLevelAt"/>), nor once a person has stopped the clock. The clock does not
 /// run while the ticket is parked (<see cref="QuestionParking"/>), and the time parked is not part of the wait.
+/// Nor does it run on the question a mark to split the ticket names, though that time is part of the wait.
 /// What it changes is
 /// <see cref="EfHatchComment.Level"/>, <see cref="EfHatchComment.SettledAt"/>,
 /// <see cref="EfHatchComment.SettledWaitMinutes"/> and <see cref="EfHatchComment.SettledOn"/>. From then on
@@ -34,10 +35,14 @@ public static class QuestionSettling
     /// <param name="PersonLevelAt">When a person last set its level, or null. Where set, the board leaves it alone.</param>
     /// <param name="Parked">Whether the issue is parked now, so the clock is not running - see <see cref="QuestionParking"/>.</param>
     /// <param name="Paused">How long the issue was parked since the question was asked, which is added to the wait.</param>
+    /// <param name="Splitting">
+    /// Whether a mark to split the issue names this question, so the clock is not running while the mark stands.
+    /// The time marked still counts toward the wait.
+    /// </param>
     public record Facts(
         string? Level, string? Undo, string? Options, DateTimeOffset CreatedAt, bool Answered,
         DateTimeOffset? SettledAt, bool Terminal, bool Deferred, bool Dangerous, bool ClockStopped = false,
-        DateTimeOffset? PersonLevelAt = null, bool Parked = false, TimeSpan Paused = default);
+        DateTimeOffset? PersonLevelAt = null, bool Parked = false, TimeSpan Paused = default, bool Splitting = false);
 
     /// <summary>A project's question clock - see <see cref="EfHatchProject.QuestionClockLevel"/>.</summary>
     /// <param name="Level">The level an easy question settles to.</param>
@@ -101,6 +106,7 @@ public static class QuestionSettling
         public const string Dangerous = "dangerous";
         public const string NoGrade = "no-grade";
         public const string Parked = "parked";
+        public const string Split = "split";
     }
 
     /// <summary>The sentence a person reads for a <see cref="WhyCodes"/> value.</summary>
@@ -114,6 +120,7 @@ public static class QuestionSettling
         WhyCodes.Dangerous => "The ticket is flagged dangerous, so it waits for you.",
         WhyCodes.NoGrade => "Nobody said how hard it is to undo, so it waits for you.",
         WhyCodes.Parked => "The clock is stopped because the ticket is parked.",
+        WhyCodes.Split => "The clock is stopped because the ticket is waiting to be split.",
         _ => throw new ArgumentOutOfRangeException(nameof(why), why, "not a forecast why code"),
     };
 
@@ -153,8 +160,9 @@ public static class QuestionSettling
             : facts.Dangerous ? WhyCodes.Dangerous
             : grade is null ? WhyCodes.NoGrade
             : wait is null ? WhyCodes.NoWait
-            // Last: a question that waits for a person anyway still says so while its ticket is parked.
+            // Last: a question that waits for a person anyway still says so while its ticket is parked or marked.
             : facts.Parked ? WhyCodes.Parked
+            : facts.Splitting ? WhyCodes.Split
             : null;
 
         var at = why is null ? facts.CreatedAt + TimeSpan.FromMinutes(wait!.Value) + facts.Paused : (DateTimeOffset?)null;

@@ -21,6 +21,18 @@ public static class IssueHolds
     public static async Task<bool> SetAsync(
         HatchContext db, EfHatchIssue issue, bool held, string actor, DateTimeOffset now, CancellationToken ct)
     {
+        if (!Stage(issue, held, actor, now)) return false;
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="SetAsync"/> without the save, for a caller that writes more in the same one. Returns whether
+    /// anything was changed.
+    /// </summary>
+    public static bool Stage(EfHatchIssue issue, bool held, string actor, DateTimeOffset now)
+    {
         var changesHeld = held != issue.Held;
         var clearsStall = !held && (issue.StalledAt is not null || issue.StalledWhy is not null);
 
@@ -46,7 +58,6 @@ public static class IssueHolds
         }
 
         issue.UpdatedAt = now;
-        await db.SaveChangesAsync(ct);
         return true;
     }
 }

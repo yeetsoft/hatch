@@ -3289,6 +3289,36 @@ public class DispatchTests
         Assert.Equal(1, Dispatch.MatchDesigning([later, board], 30, 40, "story", isParent: false, projectId: 1)!.Id);
     }
 
+    // ---- A ticket marked to be split is matched to the row that splits ----
+
+    [Fact]
+    public void MatchSplitting_ReadsTheFlagAndTheType_AndNeverTheColumns()
+    {
+        var splits = DesignsRow(1, "", designs: false, fromSort: 30, toSort: 40);
+        splits.Splits = true;
+        var plain = DesignsRow(2, "", designs: false, fromSort: 10, toSort: 20);
+
+        Assert.Equal(1, Dispatch.MatchSplitting([plain, splits], "story", projectId: 1)!.Id);
+        Assert.Null(Dispatch.MatchSplitting([plain], "story", projectId: 1));
+    }
+
+    [Fact]
+    public void MatchSplitting_RanksTheProjectsRowFirst_ThenSpecificity_ThenTheOlderRow()
+    {
+        EfHatchPlaybook Row(long id, string types = "", int? projectId = null)
+        {
+            var row = DesignsRow((int)id, types, designs: false, fromSort: 30, toSort: 40, projectId: projectId);
+            row.Splits = true;
+            return row;
+        }
+
+        var board = Row(1);
+
+        Assert.Equal(5, Dispatch.MatchSplitting([board, Row(5, projectId: 1), Row(3, projectId: 2)], "story", projectId: 1)!.Id);
+        Assert.Equal(4, Dispatch.MatchSplitting([board, Row(4, "story")], "story", projectId: 1)!.Id);
+        Assert.Equal(1, Dispatch.MatchSplitting([Row(6), board], "story", projectId: 1)!.Id);
+    }
+
     // ---- StalledFold: SL-418's one shared held/stall rule ----
 
     [Fact]

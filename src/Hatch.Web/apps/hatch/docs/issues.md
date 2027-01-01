@@ -1265,8 +1265,10 @@ Ballot, until you keep it or overturn it.
 ## Marking a ticket to be split
 
 A person can mark a ticket to be split, take the mark back, and have it end by
-itself. Nothing reads the mark yet: it is stored, served and ended, and a later
-change makes the board act on it.
+itself. A marked ticket is offered to the next free runner on the row that
+[splits](playbooks#rows-that-split), in whatever column it stands, and nothing
+else happens to it meanwhile. No release of `hatch` says yet that it can split,
+so for now no runner is sent.
 
 Set it with `PUT /issues/{key}/split-request`, naming the question a split is
 meant to answer. Send `{ "questionId": 12 }` for an open question already on the
@@ -1306,6 +1308,45 @@ writes `split_unasked` with a `reason`:
 
 A parked ancestor leaves the mark alone. A ticket made by a split never inherits
 the mark.
+
+### What the board does with a marked ticket
+
+Marked tickets come before every priority tier, emergency included, so the next
+pass takes one. They park no tier: the rest of the board stays open.
+
+These hold a marked ticket, and `hatch queue` says the first that does:
+
+1. a live claim;
+2. a stall or a hold made after the request;
+3. a paused project or a pause above the ticket;
+4. no row that splits - add one on the Playbooks page, or take the request back;
+5. a protected column, where the ticket was moved after the request;
+6. the usage pace of a low or economy ticket;
+7. whatever is about the runner asking: `--mine`, its repositories, projects,
+   tags, omissions, models, refused models and columns, and a full session window
+   for a heavy row;
+8. a `hatch` that has not said it can split.
+
+Nothing else holds it. Its questions, what it waits on, a ready date, human work,
+an assignee, a full column and an idle pull request do not: a person asked, and a
+split writes no code. It is never left for another runner.
+
+Asking for a split lifts a stall or a hold made before it, with one `resumed`
+event. Taking the request back does not restore either.
+
+While the mark stands, no hop carries the ticket, the merge train passes it over
+as it passes a parked one, and a push-back or an empty pull request is refused. A
+report that its work reached the trunk is still taken, and ends the mark as
+`finished`. A session already running finishes its increment first. The question
+the mark names
+is not on the Ballot or the waiting list, and its
+[clock is stopped](questions-and-decisions#when-a-question-waits-too-long); the
+time still counts toward its wait. `hatch questions`, Search and the ticket page
+still list it.
+
+`hatch queue` and `hatch show` say `waiting to be split at:` and the first line of
+the question, cut at 200 characters. The issue read carries the same sentence as
+`splitWaiting`.
 
 The ticket and its board card carry `splitAskedAt`, `splitAskedQuestionId` and
 `splitAskedQuestion`, the question's words. All three are empty on an unmarked

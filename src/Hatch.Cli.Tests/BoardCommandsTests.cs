@@ -563,6 +563,19 @@ public sealed class BoardCommandsTests
     }
 
     [Fact]
+    public void A_clear_row_waiting_to_be_split_says_so()
+    {
+        const string waiting = "waiting to be split at: where does it come apart?";
+        var marked = Fixtures.Row("AER-1");
+        marked = marked with { Issue = marked.Issue with { SplitWaiting = waiting } };
+
+        var lines = BoardCommands.Draw([marked, Fixtures.Row("AER-2")]);
+
+        Assert.Contains(waiting, Assert.Single(lines, l => l.Contains("AER-1", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.DoesNotContain("split", Assert.Single(lines, l => l.Contains("AER-2", StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Saving_is_the_first_usage_rows_sentence_and_nothing_else()
     {
         Assert.Null(Digest.Saving(null));

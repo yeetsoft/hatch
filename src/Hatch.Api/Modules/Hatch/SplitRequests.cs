@@ -14,6 +14,25 @@ namespace Hatch.Api.Modules.Hatch;
 /// </remarks>
 internal static class SplitRequests
 {
+    /// <summary>The most of a question's first line <see cref="Waiting"/> says.</summary>
+    public const int WaitingLineLimit = 200;
+
+    /// <summary>
+    /// What a marked ticket is waiting to be split at: the one sentence the queue, the issue, the review read and
+    /// the train reads say. The question's first line, clipped; without it where the question is gone.
+    /// </summary>
+    public static string Waiting(string? question)
+    {
+        var line = Questions.FirstLine(question ?? "");
+        if (line.Length > WaitingLineLimit)
+            line = line[..(char.IsHighSurrogate(line[WaitingLineLimit - 1]) ? WaitingLineLimit - 1 : WaitingLineLimit)];
+
+        return line.Length == 0 ? "waiting to be split" : $"waiting to be split at: {line}";
+    }
+
+    /// <summary>What a route that would move a marked ticket answers instead.</summary>
+    public static string NothingElseMoves(string key) => $"{key} is marked to be split, so nothing else moves it";
+
     /// <summary>The person took the mark back.</summary>
     public const string Withdrawn = "withdrawn";
 

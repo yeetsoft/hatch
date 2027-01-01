@@ -173,6 +173,10 @@ public class WorkController(
     /// <c>description</c>, with its writer, and <c>specification</c> is left as
     /// it is.
     /// </param>
+    /// <param name="splits">
+    /// <c>true</c> declares that the caller's <c>hatch</c> can split a ticket a person marked to be split. Anything
+    /// else holds such a ticket.
+    /// </param>
     [HttpGet("next")]
     public async Task<ActionResult<WorkDto>> GetNextWork(
         [FromQuery] int offsetMinutes = 0,
@@ -194,7 +198,8 @@ public class WorkController(
         [FromQuery] string? signingWhy = null,
         [FromQuery] string? forge = null,
         [FromQuery] string? forgeWhy = null,
-        [FromQuery] bool? specification = null)
+        [FromQuery] bool? specification = null,
+        [FromQuery] bool? splits = null)
     {
         if (HasDeclaration.From(has, out var hasDeclared) is { } hasRefusal) return BadRequest(hasRefusal);
 
@@ -207,7 +212,7 @@ public class WorkController(
         var (signs, forges) = await CallerAnswersAsync(signing, signingWhy, forge, forgeWhy, runner, ct);
         var scan = await _dispatch.ScanAsync(
             ScanCaller.Next, offsetMinutes, ancestorKey, heldToken, repos, mine, ct, tags: tags, projects: ProjectKeys(project),
-            asking: Asking(runner), models: models, has: hasDeclared, signing: signs, forge: forges);
+            asking: Asking(runner), models: models, has: hasDeclared, signing: signs, forge: forges, cannotSplit: splits != true);
         if (scan.Failure is not null) return BadRequest(scan.Failure);
 
         // The first clear row of the queue, and nothing else. Not a second
@@ -226,7 +231,7 @@ public class WorkController(
         // gets its own, in one statement.
         await ScanCandidates.LoadDescriptionAsync(db, clear.Issue, ct);
 
-        return await ResolveAsync(clear.Issue, scan.Statuses, scan.Loop, scan.Pace, scan.Gate, scan.Family, scan.Claims, scan.Repos, scan.Wip, scan.Epics, scan.Tags ?? TagDeclaration.Unjudged, scan.Models ?? ModelDeclaration.Unjudged, hasDeclared, Asking(runner), scan.Refusal, scan.Signing ?? signs, scan.Forge ?? forges, ct, readsSpecification: specification == true);
+        return await ResolveAsync(clear.Issue, scan.Statuses, scan.Loop, scan.Pace, scan.Gate, scan.Family, scan.Claims, scan.Repos, scan.Wip, scan.Epics, scan.Tags ?? TagDeclaration.Unjudged, scan.Models ?? ModelDeclaration.Unjudged, hasDeclared, Asking(runner), scan.Refusal, scan.Signing ?? signs, scan.Forge ?? forges, ct, readsSpecification: specification == true, cannotSplit: splits != true);
     }
 
     /// <summary>
@@ -360,6 +365,10 @@ public class WorkController(
     /// which counts folded rows and never reads one whole. The order and every
     /// other parameter are as for a bare read.
     /// </param>
+    /// <param name="splits">
+    /// As on <see cref="GetNextWork"/>, and judged only where <paramref name="runner"/> is named: a read that names
+    /// no runner, or answers as another's row, says what a pass would do without asking who can split.
+    /// </param>
     [HttpGet("queue")]
     public async Task<ActionResult<IReadOnlyList<QueueEntryDto>>> GetQueue(
         [FromQuery] int offsetMinutes = 0,
@@ -387,7 +396,8 @@ public class WorkController(
         [FromQuery] string? forge = null,
         [FromQuery] string? forgeWhy = null,
         [FromQuery] bool descriptions = true,
-        [FromQuery] bool idle = false)
+        [FromQuery] bool idle = false,
+        [FromQuery] bool? splits = null)
     {
         if (HasDeclaration.From(has, out var hasDeclared) is { } hasRefusal) return BadRequest(hasRefusal);
 
@@ -451,7 +461,8 @@ public class WorkController(
 
         var scan = await _dispatch.ScanAsync(ScanCaller.Queue, offsetMinutes, ancestorKey, null, repos, mine, ct, principal, markDeadlocks: true, tags: tags, projects: projects,
             asking: Asking(string.IsNullOrWhiteSpace(asRunner) ? runner : asRunner), models: models, has: hasDeclared,
-            refusal: asRefusal, signing: signs, forge: forges, load: load);
+            refusal: asRefusal, signing: signs, forge: forges, load: load,
+            cannotSplit: string.IsNullOrWhiteSpace(asRunner) && !string.IsNullOrWhiteSpace(runner) && splits != true);
         if (scan.Failure is not null) return BadRequest(scan.Failure);
 
         // The load's tree, with this caller's own scope laid over it: the one tree the whole request reads, for the
@@ -544,8 +555,8 @@ public class WorkController(
             var issue = row.Issue;
             var project = issue.Project!;
 
-            // A parked row is passed over for its pause, which the row already says.
-            if (scan.Gate.IsPaused(issue.Id)) continue;
+            // A parked row is passed over for its pause, and a marked one for its split: the row already says either.
+            if (scan.Gate.IsPaused(issue.Id) || issue.SplitAskedAt is not null) continue;
 
             if (scan.Repos.IsDeclared && !Dispatch.HoldsCheckout(project.Repositories, scan.Repos))
             {
@@ -651,6 +662,7 @@ public class WorkController(
                     i.BroughtCurrentAt, i.BroughtCurrentTrunkSha, i.CreatedBy, i.CreatedAt, i.UpdatedAt,
                     i.WaitingPrTitle, i.WaitingPrBody, i.WaitingPrBranch, i.WaitingPrSha,
                     i.WaitingPrRemote, i.WaitingPrRunner, i.WaitingPrWhy, i.WaitingPrAt, i.NoCode,
+                    i.SplitAskedAt, i.SplitAskedQuestionId,
                 })
                 .ToListAsync(ct))
             .Select(i => new EfHatchIssue
@@ -665,6 +677,7 @@ public class WorkController(
                 WaitingPrTitle = i.WaitingPrTitle, WaitingPrBody = i.WaitingPrBody, WaitingPrBranch = i.WaitingPrBranch,
                 WaitingPrSha = i.WaitingPrSha, WaitingPrRemote = i.WaitingPrRemote, WaitingPrRunner = i.WaitingPrRunner,
                 WaitingPrWhy = i.WaitingPrWhy, WaitingPrAt = i.WaitingPrAt, NoCode = i.NoCode,
+                SplitAskedAt = i.SplitAskedAt, SplitAskedQuestionId = i.SplitAskedQuestionId,
             })
             .ToList();
 
@@ -678,8 +691,11 @@ public class WorkController(
             .Where(i => chains.WaitingOn(i.Id, statuses) is null)
             .ToList();
         // A parked row stays in the answer, so its branch, build and pull request are
-        // still read, and is answered so that no runner acts on it.
-        var parked = held.Where(i => chains.IsParked(i.Id)).Select(i => i.Id).ToHashSet();
+        // still read, and is answered so that no runner acts on it. A row marked to be split
+        // is passed over the same way.
+        var parked = held.Where(i => chains.IsParked(i.Id) || i.SplitAskedAt is not null).Select(i => i.Id).ToHashSet();
+        var splitQuestions = await SplitRequests.TextsAsync(
+            db, held.Where(i => i.SplitAskedQuestionId is not null).Select(i => i.SplitAskedQuestionId!.Value).Distinct().ToList(), ct);
 
         // The true head of a project's train may be a row this runner holds
         // no checkout of, so the train is read over every merges-column row
@@ -688,7 +704,7 @@ public class WorkController(
         var merging = merges is null
             ? []
             : rows.Where(i => i.StatusId == merges.Id && heldProjectIds.Contains(i.ProjectId) && chains.WaitingOn(i.Id, statuses) is null
-                && !chains.IsParked(i.Id)).ToList();
+                && !chains.IsParked(i.Id) && i.SplitAskedAt is null).ToList();
 
         var checkIds = held.Select(i => i.Id).Union(merging.Select(i => i.Id)).ToList();
         var verdicts = await _dispatch.MergeChecksAsync(checkIds, ct);
@@ -789,9 +805,9 @@ public class WorkController(
                     mayBringCurrent: ReviewWork.MayWorkBranch(i.Project!.RunnersWorkContributions, RecordedBranches.OwnPullRequest(i.PullRequestUrl, contributionPullRequests.GetValueOrDefault(i.Id)),
                         preApprovedContributions.Contains(i.Id)))
                     is { BringCurrent: true };
-            var pause = parked.Contains(i.Id)
-                ? Dispatch.PausedFold(i.Project!.Key, chains.ProjectLevel(i.Id), chains.Effective(i.Id))!.Sentence
-                : null;
+            var pause = !parked.Contains(i.Id) ? null
+                : i.SplitAskedAt is null ? Dispatch.PausedFold(i.Project!.Key, chains.ProjectLevel(i.Id), chains.Effective(i.Id))!.Sentence
+                : SplitRequests.Waiting(i.SplitAskedQuestionId is { } asked ? splitQuestions.GetValueOrDefault(asked) : null);
             var mergeWork = merges is not null && i.StatusId == merges.Id && pause is null
                 ? MergeWork.Judge(
                     i.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
@@ -988,6 +1004,7 @@ public class WorkController(
     /// <c>description</c>, with its writer, and <c>specification</c> is left as
     /// it is.
     /// </param>
+    /// <param name="splits">As on <see cref="GetNextWork"/>.</param>
     [HttpGet("{key}")]
     public async Task<ActionResult<WorkDto>> GetWork(
         string key, [FromQuery] Guid? heldToken = null,
@@ -1005,7 +1022,8 @@ public class WorkController(
         [FromQuery] string? signingWhy = null,
         [FromQuery] string? forge = null,
         [FromQuery] string? forgeWhy = null,
-        [FromQuery] bool? specification = null)
+        [FromQuery] bool? specification = null,
+        [FromQuery] bool? splits = null)
     {
         if (HasDeclaration.From(has, out var hasDeclared) is { } hasRefusal) return BadRequest(hasRefusal);
 
@@ -1057,7 +1075,8 @@ public class WorkController(
             forges,
             ct,
             askPeers: true,
-            readsSpecification: specification == true);
+            readsSpecification: specification == true,
+            cannotSplit: splits != true);
     }
 
     /// <summary>
@@ -1101,6 +1120,9 @@ public class WorkController(
             .Include(i => i.Contribution)
             .WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
+
+        if (issue.SplitAskedAt is not null)
+            return Conflict($"{IssueKey.Format(issue.Project!.Key, issue.Number)} is marked to be split, so no hop carries it");
 
         var statuses = await _dispatch.OrderedStatusesAsync(ct);
         var from = statuses.First(s => s.Id == issue.StatusId);
@@ -1769,6 +1791,8 @@ public class WorkController(
                 $"\"{from.Name}\" is the merge column and the review column at once, so there is nowhere to send this back to");
 
         if (await PausedAsync(issue, statuses, ct) is { } paused) return Conflict(paused);
+        if (issue.SplitAskedAt is not null)
+            return Conflict(SplitRequests.NothingElseMoves(IssueKey.Format(issue.Project!.Key, issue.Number)));
 
         var now = time.GetUtcNow();
         var merges = (await _dispatch.MergeChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, []);
@@ -1917,6 +1941,8 @@ public class WorkController(
             return Conflict("this issue is paused - a person set it aside");
         if (gate.EffectiveHumanWork(issue.Id).Human)
             return Conflict("this issue is human work, so a person says when it is finished");
+        if (issue.SplitAskedAt is not null)
+            return Conflict(SplitRequests.NothingElseMoves(IssueKey.Format(issue.Project!.Key, issue.Number)));
         if (gate.EffectiveQuestion(issue.Id) is not null)
             return Conflict("a question on this issue or above it is still open");
 
@@ -2217,7 +2243,7 @@ public class WorkController(
         FamilyGate family, ClaimGate claimed, RepositoryDeclaration repos, WipSection? wip,
         IReadOnlyDictionary<long, EpicLimit> epics, TagDeclaration tags, ModelDeclaration models, HasDeclaration has, RunnerAsking? asking,
         RunnerRefusal? runnerRefusal, SigningDeclaration signing, ForgeDeclaration forge, CancellationToken ct,
-        bool askPeers = false, bool readsSpecification = false)
+        bool askPeers = false, bool readsSpecification = false, bool cannotSplit = false)
     {
         var from = statuses.First(s => s.Id == issue.StatusId);
 
@@ -2388,6 +2414,19 @@ public class WorkController(
             playbook = answeringMatch.Playbook;
         }
 
+        // A ticket marked to be split takes the row that splits, ahead of every row above, and goes nowhere: the
+        // session runs in the column the ticket stands in. Read only for a marked one.
+        var marked = issue.SplitAskedAt is not null;
+        string? splitQuestion = null;
+        if (marked)
+        {
+            match = await _dispatch.MatchSplittingAsync(issue.Project!, issue.Type, ct);
+            playbook = match.Playbook;
+            (shaping, answering, changing) = (false, null, null);
+            if (issue.SplitAskedQuestionId is { } questionId)
+                splitQuestion = (await SplitRequests.TextsAsync(db, [questionId], ct)).GetValueOrDefault(questionId);
+        }
+
         // Both halves in one read: the open ones decide whether an agent is
         // dispatched at all, and the answered ones are what it is dispatched
         // knowing.
@@ -2438,12 +2477,13 @@ public class WorkController(
         // only where the ambition is not aimed at a question or a change - as the scan does.
         var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
         var fixOutages = await TrunkOutages.OpenFixesAsync(db, actors, ct);
-        var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, hopParent, playbook, sendBackStreak, claims.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, merged, built, claimed.Now,
+        var hopKind = to is null || marked ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, hopParent, playbook, sendBackStreak, claims.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, merged, built, claimed.Now,
             await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
             answering is not null || changing is not null ? null : idleShaping,
             designing: designStands, fixOutages: fixOutages);
         var hop = hopKind is not null;
-        var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
+        var rowTo = marked ? from
+            : hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
             : hopKind == HopKinds.SendBack && issue.Type == "ambition" ? idleShaping
             : to;
@@ -2464,8 +2504,9 @@ public class WorkController(
 
         // A named dispatch runs no scan, so the free-runner question the scan asks
         // of a preferring ticket is asked here. A pass has asked it already.
-        var fixesTrunk = Dispatch.FixesTrunk(issue, fixOutages);
-        var leftFor = askPeers && !hop && asking is not null
+        // A split is no fix of the trunk, and is never left for a peer: none can be judged for it.
+        var fixesTrunk = !marked && Dispatch.FixesTrunk(issue, fixOutages);
+        var leftFor = askPeers && !hop && !marked && asking is not null
             ? await _dispatch.LeftForLocalAsync(ScanCaller.Next, issue, playbook, localModelLevel, models, asking, fixesTrunk, ct)
             : null;
         var blocked = Dispatch.Blocked(
@@ -2475,16 +2516,16 @@ public class WorkController(
             has: has, requirement: requirement, refusal: runnerRefusal, leftFor: leftFor, answering: answering is not null || changing is not null,
             signing: signing, forge: forge, shaping: idleShaping,
             designMissing: Dispatch.DesignPending(issue, from, statuses) && designingColumn is null,
-            trunks: trunkOutages, fixOutages: fixOutages);
+            trunks: trunkOutages, fixOutages: fixOutages, split: (splitQuestion, cannotSplit));
 
         // The same deferral the scan makes, asked here for a named dispatch: a
         // row left for a runner marked preferred that is free to take it.
-        if (blocked is null && askPeers && !hop && asking is not null
+        if (blocked is null && askPeers && !hop && !marked && asking is not null
             && await _dispatch.LeftForPreferredAsync(ScanCaller.Next, issue, asking, ct) is { } first)
             blocked = ModelFamilies.LeftForPreferred(IssueKey.Format(issue.Project!.Key, issue.Number), from.Name, first);
 
         var hopped = hop && blocked is null;
-        var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null, trunkOutages, fixOutages);
+        var kind = marked ? WorkKinds.Split : Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null, trunkOutages, fixOutages);
         var asksReleaseNote = issue.ParentId is null && EfHatchIssue.InChangelog(issue.Type) && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;
         var verifies = issue.Type == "epic" && children.Count > 0 && !hopped && kind == WorkKinds.Advance

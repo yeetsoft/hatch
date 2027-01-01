@@ -9,8 +9,8 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// A person's mark on a ticket to be split - see <see cref="EfHatchIssue.SplitAskedAt"/>. A person sets it, takes it
-/// back, and a session that holds the ticket's claim may decline it. Nothing here acts on the mark: it is stored,
-/// served and ended.
+/// back, and a session that holds the ticket's claim may decline it. What the board does with a marked ticket is
+/// <see cref="Dispatch"/>'s.
 /// </summary>
 /// <remarks>
 /// <para>Its own controller, cut the way <see cref="IssueDesignController"/> is: no class-level attribute, so the
@@ -19,7 +19,7 @@ namespace Hatch.Api.Modules.Hatch;
 ///
 /// <para>The mark names a question - an open one on the ticket, or one filed in the same save from words - which is
 /// what a split is asked to answer. It ends by itself: see <see cref="SplitRequests"/>, which every write that ends
-/// it goes through.</para>
+/// it goes through. Setting it resumes a stalled or held ticket.</para>
 ///
 /// <para>Reading is open: <see cref="IssueDto"/> and <see cref="IssueCardDto"/> carry the mark, the question's id
 /// and its words.</para>
@@ -94,6 +94,9 @@ public class IssueSplitRequestController(
         issue.SplitAskedAt = now;
         issue.SplitAskedQuestion = question;
         issue.UpdatedAt = now;
+
+        // A person asked again, so a stall or a hold from before lets go in the same save. One made after counts.
+        IssueHolds.Stage(issue, false, actor, now);
 
         // The question's id is not known until it is saved, so the event is written after the save, in the same
         // transaction where the provider has one.

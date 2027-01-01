@@ -398,6 +398,22 @@ public class BoardHealthControllerTests
     }
 
     [Fact]
+    public async Task TheQuestionASplitNames_IsNotCountedAsWaiting()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync(h.Todo, createdAt: At(8, 0));
+        var named = await h.AskAsync(issue, At(8, 0));
+        await h.AskAsync(issue, At(8, 0));
+        Assert.Equal(2, Value(await h.Health.GetBoardHealth(null, null, default)).Bars[^1].WaitingQuestions);
+        var row = await h.Db.Issues.FirstAsync(i => i.Id == issue.Id);
+        row.SplitAskedAt = Now;
+        row.SplitAskedQuestionId = named.Id;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(1, Value(await h.Health.GetBoardHealth(null, null, default)).Bars[^1].WaitingQuestions);
+    }
+
+    [Fact]
     public async Task TheAnswer_NamesOnlyTheIssuesInFlightNow_AndNeverALink()
     {
         var h = await NewAsync();

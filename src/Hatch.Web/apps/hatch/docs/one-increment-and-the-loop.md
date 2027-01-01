@@ -395,7 +395,9 @@ key's owner is in [people, roles and keys](people-roles-and-keys).
 6. **Review poll.** On the interval, pull requests in review are read for a
    failing build or a conflict, which become work of their own.
 7. **Pick and claim.** The first issue the dispatcher clears, folding past
-   everything it does not, and a claim on it. The order is an emergency issue
+   everything it does not, and a claim on it. Ahead of everything comes a ticket
+   [marked to be split](issues#marking-a-ticket-to-be-split), where the runner's
+   `hatch` says it can split. The order is then an emergency issue
    in any project that is not paused, then an expedited project's work, then
    a normal project's, then a low project's, and last what is paused; a paused project's work is
    never picked, and a loop that cannot work an expedited project is handed the

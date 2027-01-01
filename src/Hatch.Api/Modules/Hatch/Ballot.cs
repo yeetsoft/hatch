@@ -32,7 +32,7 @@ public static class Ballot
     public static async Task<BallotDto> BuildAsync(
         HatchContext db, IActorDirectory actors, TimeProvider time, List<int> projectIds, CancellationToken ct)
     {
-        var source = await Questions.WaitingAsync(db, ct);
+        var source = (await Questions.WaitingAsync(db, ct)).NotForSplit();
         if (projectIds.Count > 0) source = source.Where(c => projectIds.Contains(c.Issue!.ProjectId));
 
         var leafIds = await source.Select(c => c.IssueId).Distinct().ToListAsync(ct);

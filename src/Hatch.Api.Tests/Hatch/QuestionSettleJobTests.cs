@@ -411,6 +411,36 @@ public class QuestionSettleJobTests
 
     public enum ParkedBy { Itself, AnAncestor, ItsProject }
 
+    [Fact]
+    public async Task TheQuestionASplitNames_DoesNotSettle_AndSettlesOnceTheMarkIsTakenBack()
+    {
+        var (w, job, time) = await NewAsync(easy: 60);
+        var issue = await w.IssueAsync();
+        var question = await w.AskAsync(issue, QuestionUndo.Easy, Now);
+        async Task MarkAsync(bool marked)
+        {
+            var row = await w.Db.Issues.FirstAsync(i => i.Id == issue.Id);
+            row.SplitAskedAt = marked ? time.GetUtcNow() : null;
+            row.SplitAskedQuestionId = marked ? question.Id : null;
+            await w.Db.SaveChangesAsync();
+        }
+
+        await MarkAsync(true);
+        time.Advance(TimeSpan.FromDays(3));
+        await job.RunAsync(default);
+
+        Assert.Null((await ReadAsync(w, question)).SettledAt);
+        var read = Assert.Single(await Questions.ForIssueAsync(w.Db, issue.Id, default, time)).Settle!;
+        Assert.Equal(QuestionSettling.WhyCodes.Split, read.Why);
+        Assert.Null(read.At);
+
+        // The time marked still counts toward the wait, so it is long overdue.
+        await MarkAsync(false);
+        await job.RunAsync(default);
+
+        Assert.NotNull((await ReadAsync(w, question)).SettledAt);
+    }
+
     [Theory]
     [InlineData(ParkedBy.Itself)]
     [InlineData(ParkedBy.AnAncestor)]

@@ -47,6 +47,7 @@ public sealed record QuestionSettleRead(
                 ClockLevel = c.Issue.Project.QuestionClockLevel,
                 ClockHardLevel = c.Issue.Project.QuestionClockHardLevel,
                 ProjectPriority = c.Issue.Project.Priority,
+                Splitting = c.Issue.SplitAskedQuestionId == c.Id,
             })
             .FirstOrDefaultAsync(ct);
         if (q is null) return null;
@@ -59,7 +60,7 @@ public sealed record QuestionSettleRead(
 
         var facts = new QuestionSettling.Facts(
             q.Level, q.Undo, q.Options, q.CreatedAt, q.Answered, q.SettledAt, q.Terminal, q.Deferred, dangerous,
-            q.ClockStoppedAt is not null, q.PersonLevelAt);
+            q.ClockStoppedAt is not null, q.PersonLevelAt, Splitting: q.Splitting);
         var clock = QuestionSettling.ClockFor(q.Easy, q.Hard, q.AwayEasy, q.AwayHard, q.ClockLevel, q.ClockHardLevel, ownersAway);
 
         // The pause is read only for a question that would otherwise settle: any other is decided without it.

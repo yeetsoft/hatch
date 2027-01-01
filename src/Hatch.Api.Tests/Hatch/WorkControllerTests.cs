@@ -23204,6 +23204,255 @@ public class WorkControllerTests
         int from, int to, IReadOnlyList<string>? types = null, string shape = "any", string model = "sonnet") =>
         new(from, to, types ?? [], shape, "do the thing", model, "high", null, null, [], false);
 
+    // ---- A ticket marked to be split ----
+
+    /// <summary>A board with a row that splits, and what each test marks.</summary>
+    private static async Task<(Harness H, EfHatchPlaybook Row)> SplittingAsync()
+    {
+        var h = await NewAsync();
+        var row = Playbook(h.Inbox, h.Inbox, "", "opus");
+        row.Splits = true;
+        h.Db.Playbooks.Add(row);
+        await h.Db.SaveChangesAsync();
+        return (h, row);
+    }
+
+    private static async Task<EfHatchIssue> MarkAsync(Harness h, EfHatchIssue issue, string words = "Where does it come apart?")
+    {
+        var question = await h.AskAsync(issue, words);
+        issue.SplitAskedAt = h.Time.GetUtcNow();
+        issue.SplitAskedQuestionId = question.Id;
+        await h.Db.SaveChangesAsync();
+        return issue;
+    }
+
+    private const string Waiting = "waiting to be split at: Where does it come apart?";
+
+    private const string NoSplitter = Waiting + " - only a runner whose hatch says it can split takes it";
+
+    [Fact]
+    public async Task Split_AMarkedTicket_ComesBeforeAnEmergency_AndParksNothing()
+    {
+        var (h, row) = await SplittingAsync();
+        var emergency = await h.FileAsync("story", "on fire", h.Todo);
+        emergency.Priority = PriorityLevels.Emergency;
+        var marked = await MarkAsync(h, await h.FileAsync("story", "too big", h.Inbox));
+        await h.Db.SaveChangesAsync();
+
+        var queue = Value(await h.Work.GetQueue(0, null, default));
+
+        Assert.Equal([Key(marked), Key(emergency)], queue.Take(2).Select(e => e.Issue.Key));
+        Assert.Null(queue[0].Blocked);
+        Assert.Null(queue[1].Blocked);
+        Assert.Equal(WorkKinds.Split, queue[0].Kind);
+        Assert.Equal(h.Inbox, queue[0].ToStatus!.Id);
+        Assert.Equal(Waiting, queue[0].Issue.SplitWaiting);
+        Assert.Null(queue[1].Issue.SplitWaiting);
+
+        var next = Value(await h.Work.GetNextWork(splits: true));
+        Assert.Equal(Key(marked), next.Issue.Key);
+        Assert.Equal(WorkKinds.Split, next.Kind);
+        Assert.Equal(h.Inbox, next.FromStatus.Id);
+        Assert.Equal(h.Inbox, next.ToStatus!.Id);
+        Assert.Equal(row.Id, next.Playbook!.Id);
+        Assert.False(next.Hop);
+    }
+
+    [Fact]
+    public async Task Split_RunsInTheReviewAndMergeColumns_WhateverTheRowsOwnColumnsSay()
+    {
+        var (h, _) = await SplittingAsync();
+        var merging = new EfHatchStatus { Name = "merging", SortOrder = 37, MergesPullRequest = true };
+        h.Db.Add(merging);
+        await h.Db.SaveChangesAsync();
+
+        foreach (var column in new[] { h.Review, merging.Id })
+        {
+            var marked = await MarkAsync(h, await h.FileAsync("story", "too big", column));
+
+            var next = Value(await h.Work.GetNextWork(splits: true));
+
+            Assert.Equal(Key(marked), next.Issue.Key);
+            Assert.Equal(column, next.ToStatus!.Id);
+            Assert.Equal(WorkKinds.Split, next.Kind);
+            marked.SplitAskedAt = null;
+            marked.SplitAskedQuestionId = null;
+            marked.StatusId = h.Done;
+            await h.Db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Split_WithNoRowThatSplits_SaysSo_AndIsStuck()
+    {
+        var h = await NewAsync();
+        var marked = await MarkAsync(h, await h.FileAsync("story", "too big", h.Todo));
+
+        var row = await ScanRowAsync(h, marked);
+
+        Assert.Equal($"{Key(marked)} is marked to be split, and no row splits here - add one on the Playbooks page, or take the request back", row.Blocked);
+        Assert.Equal(BlockedKinds.Other, row.BlockedKind);
+        Assert.True(row.Stuck);
+    }
+
+    [Fact]
+    public async Task Split_InAProtectedColumn_IsHeld()
+    {
+        var (h, _) = await SplittingAsync();
+        var merges = await AddMergeColumnAsync(h);
+        var marked = await MarkAsync(h, await h.FileAsync("story", "moved since", merges));
+
+        var row = await ScanRowAsync(h, marked);
+
+        Assert.Equal($"{Key(marked)} is in \"approved\", a protected column, so it cannot be split.", row.Blocked);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
+    }
+
+    [Theory]
+    [InlineData("claim", "somebody else")]
+    [InlineData("held", "held - a person")]
+    [InlineData("stalled", "stalled")]
+    [InlineData("project-paused", "project AER is paused")]
+    [InlineData("ancestor-paused", "paused from AER-")]
+    [InlineData("tags", "only by a runner advertising gpu")]
+    [InlineData("project", "this runner is bound to OPS")]
+    public async Task Split_IsHeldBy(string hold, string says)
+    {
+        var (h, _) = await SplittingAsync();
+        var parent = await h.FileAsync("epic", "above", h.Done);
+        var marked = await MarkAsync(h, await h.FileAsync("story", "too big", h.Todo, parentId: parent.Id));
+        switch (hold)
+        {
+            case "claim": await h.ClaimAsync(marked, by: "somebody else"); break;
+            case "held": await h.HoldAsync(marked); break;
+            case "stalled": await h.StallAsync(marked, h.Time.GetUtcNow()); break;
+            case "project-paused": await h.SetProjectLevelAsync(ProjectPriorities.Paused); break;
+            case "ancestor-paused": await ParkAsync(h, parent); break;
+            case "tags": await h.TagAsync(marked, "gpu"); break;
+            case "project": await h.AddProjectAsync("OPS"); break;
+        }
+
+        var row = Value(await h.Work.GetQueue(
+                0, null, default, tag: ["cpu"], project: hold == "project" ? ["OPS"] : null, runner: "box", splits: true))
+            .Single(e => e.Issue.Key == Key(marked));
+
+        Assert.Contains(says, row.Blocked);
+        Assert.Equal(WorkKinds.Split, row.Kind);
+    }
+
+    [Theory]
+    [InlineData("question")]
+    [InlineData("dependency")]
+    [InlineData("ready-date")]
+    [InlineData("human-work")]
+    [InlineData("assignee")]
+    [InlineData("stopgap")]
+    public async Task Split_IsNotHeldBy_WhatWouldHoldTheSameTicketUnmarked(string hold)
+    {
+        var (h, _) = await SplittingAsync();
+        var readyAt = hold == "ready-date" ? h.Time.GetUtcNow().AddDays(30) : (DateTimeOffset?)null;
+        var unmarked = await h.FileAsync("story", "unmarked", h.Todo, readyAt: readyAt, rank: 2048);
+        var marked = await h.FileAsync("story", "marked", h.Todo, readyAt: readyAt);
+        var blocker = await h.FileAsync("story", "in the way", h.Inbox, rank: 4096);
+        foreach (var issue in new[] { unmarked, marked })
+        {
+            switch (hold)
+            {
+                case "question": await h.AskAsync(issue, "another one?"); break;
+                case "dependency": await h.DependsAsync(issue, blocker); break;
+                case "human-work": await h.HumanWorkAsync(issue, true); break;
+                case "assignee": await h.AssignAsync(issue, personId: h.Actors.AddPerson($"Ada {issue.Number}").Id); break;
+                case "stopgap":
+                    issue.Stopgap = "retry until it passes";
+                    await h.TickExpressSkipsAsync(h.Todo);
+                    await h.ExpressAsync(issue);
+                    break;
+            }
+        }
+
+        await MarkAsync(h, marked);
+
+        var queue = Value(await h.Work.GetQueue(0, null, default)).ToDictionary(e => e.Issue.Key);
+
+        Assert.NotNull(queue[Key(unmarked)].Blocked);
+        Assert.Null(queue[Key(marked)].Blocked);
+    }
+
+    [Fact]
+    public async Task Split_IsOfferedOnlyToARunnerThatSaysItCanSplit()
+    {
+        var (h, _) = await SplittingAsync();
+        var marked = await MarkAsync(h, await h.FileAsync("story", "too big", h.Inbox));
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork()).Result);
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(splits: false)).Result);
+        Assert.Equal(NoSplitter, Value(await h.Work.GetWork(Key(marked), null, default)).Blocked);
+        Assert.Null(Value(await h.Work.GetWork(Key(marked), null, default, splits: true)).Blocked);
+
+        // The queue judges it only for a runner that names itself.
+        Assert.Null(Only(await h.Work.GetQueue(0, null, default)).Blocked);
+        Assert.Equal(NoSplitter, Only(await h.Work.GetQueue(0, null, default, runner: "box")).Blocked);
+        Assert.Null(Only(await h.Work.GetQueue(0, null, default, runner: "box", splits: true)).Blocked);
+    }
+
+    [Fact]
+    public async Task Split_NoHopCarriesIt_AndNoRouteMovesIt()
+    {
+        var (h, _) = await SplittingAsync();
+        var (approved, issue) = await ApproveEligibleAsync(h);
+        await MarkAsync(h, issue);
+
+        var hop = await h.Work.HopWork(Key(issue), null, null, null, default);
+
+        Assert.Equal($"{Key(issue)} is marked to be split, so no hop carries it", Assert.IsType<ConflictObjectResult>(hop.Result).Value);
+
+        issue.StatusId = approved.Id;
+        await h.Db.SaveChangesAsync();
+        var pushback = await h.Work.PushbackWork(Key(issue), new PullRequestPushbackRequest("https://example.com/pr/1", "box"), default);
+
+        Assert.Equal($"{Key(issue)} is marked to be split, so nothing else moves it", Assert.IsType<ConflictObjectResult>(pushback.Result).Value);
+        Assert.Equal(approved.Id, (await h.Db.Issues.SingleAsync(i => i.Id == issue.Id)).StatusId);
+    }
+
+    [Fact]
+    public async Task Split_APreApprovedGreenTicketInReview_IsNotApproved_AndASplitSessionIsOfferedInstead()
+    {
+        var (h, _) = await SplittingAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var (_, issue) = await ApproveEligibleAsync(h);
+        Assert.True((await ReviewRowOfAsync(h, issue)).ApproveHop);
+
+        await MarkAsync(h, issue);
+        var review = await ReviewRowOfAsync(h, issue);
+        var next = Value(await h.Work.GetNextWork(splits: true));
+
+        Assert.False(review.ApproveHop);
+        Assert.False(review.BringCurrent);
+        Assert.Null(review.MergeWork);
+        Assert.Equal(WorkKinds.Split, next.Kind);
+        Assert.Equal(h.Review, next.ToStatus!.Id);
+        Assert.False(next.Hop);
+    }
+
+    [Fact]
+    public async Task Split_AMarkedMergeRow_IsNeverTheHead_AndSaysWhatItWaitsOn()
+    {
+        var (h, _) = await SplittingAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var merges = await AddMergeColumnAsync(h);
+        var first = await ReadyMergeRowAsync(h, merges, "first in line", 1);
+        var second = await ReadyMergeRowAsync(h, merges, "second in line", 2);
+        await MarkAsync(h, first);
+
+        var passed = await ReviewRowOfAsync(h, first);
+
+        Assert.Equal(new MergeWorkDto(WorkKinds.Hold, Waiting, false), passed.MergeWork);
+        Assert.True((await ReviewRowOfAsync(h, second)).MergeWork!.IsHead);
+        var head = Assert.Single(await new Dispatch(h.Db, h.Actors, TestClaims.With(), h.Time).TrainHeadsAsync(h.Time.GetUtcNow(), default));
+        Assert.Equal(Key(second), head.Key);
+        Assert.Equal(0, head.Behind);
+    }
+
     // ---- Parked rows and the merge train ----
 
     private const string ParkedSentence = "paused - a person set it aside, and nothing picks it up until they set it back";

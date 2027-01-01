@@ -44,7 +44,7 @@ public sealed class AttentionRead(HatchContext db, IActorDirectory actors, Runne
         // Every open question still waiting on somebody - not one on an issue
         // that has already shipped or been deferred, which nobody is going to
         // answer, and not one on a parked issue, which stays open and waits.
-        var waiting = await Questions.WaitingAsync(db, ct);
+        var waiting = (await Questions.WaitingAsync(db, ct)).NotForSplit();
         if (parked.Count > 0)
         {
             var parkedIds = parked.ToList();

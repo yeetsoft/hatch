@@ -51,6 +51,21 @@ public class QuestionsWaitingCheckTests
     }
 
     [Fact]
+    public async Task TheQuestionASplitNames_OpensNothing()
+    {
+        var h = NewHarness();
+        var question = await h.AskAsync("marked", Now - TimeSpan.FromHours(30));
+        var row = await h.Db.Issues.FirstAsync(i => i.Id == question.IssueId);
+        row.SplitAskedAt = Now;
+        row.SplitAskedQuestionId = question.Id;
+        await h.Db.SaveChangesAsync();
+
+        await h.SweepAsync();
+
+        Assert.Empty(await h.Db.GooseFindings.ToListAsync());
+    }
+
+    [Fact]
     public async Task ASecondQuestionPassingTheBound_RefreshesTheSameRow()
     {
         var h = NewHarness();

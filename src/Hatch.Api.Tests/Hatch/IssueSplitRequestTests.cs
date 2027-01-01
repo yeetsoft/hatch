@@ -497,6 +497,53 @@ public class IssueSplitRequestTests
 
     private static readonly DateTimeOffset Now = new(2026, 9, 2, 12, 0, 0, TimeSpan.Zero);
 
+    // ---- A hold or a stall already on the ticket ----
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Setting_LiftsAHoldOrAStallMadeBeforeIt_WithOneResumedEvent(bool held, bool stalled)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.HoldAsync(issue.Key, held, stalled);
+
+        await h.SetAsync(issue.Key, new SplitRequestBody(Words: "why"));
+
+        var row = await h.RowAsync(issue.Key);
+        Assert.False(row.Held);
+        Assert.Null(row.StalledAt);
+        Assert.Null(row.StalledWhy);
+        Assert.NotNull(row.SplitAskedAt);
+        var resumed = Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.Resumed));
+        Assert.Equal("Nathan", resumed.Actor);
+    }
+
+    [Fact]
+    public async Task Setting_OnATicketNothingHolds_WritesNoResumedEvent()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        await h.SetAsync(issue.Key, new SplitRequestBody(Words: "why"));
+
+        Assert.Empty(await h.EventsAsync(issue.Key, EfHatchIssueEvent.Resumed));
+    }
+
+    [Fact]
+    public async Task AHoldMadeAfterTheMark_Stands_AndSettingTheMarkAgainDoesNotLiftIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, new SplitRequestBody(Words: "why"));
+        await h.HoldAsync(issue.Key, held: true, stalled: false);
+
+        await h.SetAsync(issue.Key, new SplitRequestBody(Words: "again"));
+
+        Assert.True((await h.RowAsync(issue.Key)).Held);
+        Assert.Empty(await h.EventsAsync(issue.Key, EfHatchIssueEvent.Resumed));
+    }
+
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
@@ -555,6 +602,15 @@ public class IssueSplitRequestTests
             issue.ClaimedBy = "a key";
             issue.ClaimedAt = Now;
             issue.ClaimHeartbeatAt = Now;
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task HoldAsync(string key, bool held, bool stalled)
+        {
+            var issue = await Db.Issues.FirstAsync(i => i.Id == Id(key));
+            issue.Held = held;
+            issue.StalledAt = stalled ? Now : null;
+            issue.StalledWhy = stalled ? "did not move" : null;
             await Db.SaveChangesAsync();
         }
 

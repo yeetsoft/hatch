@@ -437,9 +437,11 @@ settles. `why` is one of `stopped` (a person has stopped the clock), `level-set`
 project has no clock, or none for this grade), `no-recommendation`, `needs-person` (the
 recommendation needs a person and there is no fallback),
 `dangerous` (the ticket or an ancestor is flagged), `no-grade` (nobody said how hard the
-recommendation is to undo) or `parked` (the clock is stopped while the ticket is
-[parked](#while-the-ticket-is-parked)). Where more than one applies, `parked` gives way to
-every other. A question already settled
+recommendation is to undo), `parked` (the clock is stopped while the ticket is
+[parked](#while-the-ticket-is-parked)) or `split` (the clock is stopped while a
+[mark to split](issues#marking-a-ticket-to-be-split) names the question, which is also left off
+the Ballot and the waiting list; the time marked still counts toward the wait). Where more than
+one applies, `split` gives way to every other and `parked` to every one but `split`. A question already settled
 carries only the wait it settled on and `needsPerson`; an answered question carries none
 of this, since there is nothing left to forecast.
 
