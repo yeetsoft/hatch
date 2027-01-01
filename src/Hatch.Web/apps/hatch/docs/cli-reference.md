@@ -1271,6 +1271,11 @@ the refusal puts as the other issue "is already waiting on this issue".
 ```
 hatch split AER-12 (--waits-for "question" | --question <id>) [--title "..."]
                    [--also <key>]... [--stays <key>]... [--plan]
+hatch split AER-12 (--waits-for "question" | --question <id>)
+                   --keep 1,2,3 --keep-file keep.md
+                   --park 4,5 --park-file park.md --park-title "..."
+                   --alone "..." [--keep-title "..."] [--left-on-branch "..."]
+                   [--needs-kept <key>]...
 ```
 
 Splits an epic at its blocker, as the board's **Split** dialog does: the stuck
@@ -1287,7 +1292,8 @@ elsewhere waits, and how many tickets the reader cannot see.
   used.
 - `--also <key>` is another blocked ticket under the epic. It repeats.
 - `--stays <key>` keeps a ticket where it is. It repeats.
-- `--plan` prints the same and writes nothing. It needs no question.
+- `--plan` prints the same and writes nothing. It needs no question. On a ticket
+  with no tickets under it, it prints the cut instead (below).
 
 Every ticket that waits on the epic waits for both halves; the dialog's ticks
 that leave one out have no flag here.
@@ -1302,6 +1308,48 @@ where nothing would move - the command then lists the stuck tickets and why, so
 In a loop, the increment that split reads `split, 2 set aside in AER-40`. It is
 work: the claim is released `worked`, and the ticket is neither stalled nor let
 go, whether or not it moved.
+
+#### Cutting one ticket in two
+
+A ticket with nothing under it is [cut in two](issues#cutting-one-ticket-in-two):
+it keeps some acceptance criteria and a new parked half takes the rest.
+
+```
+hatch split AER-40 --plan
+hatch split AER-40 --waits-for "Which provider's terms do we accept?" \
+    --keep 1,2,3 --keep-file keep.md \
+    --park 4,5   --park-file park.md --park-title "Quotes, live terms" \
+    --alone "the page works with sample quotes"
+```
+
+`--plan` prints the ticket's criteria with their numbers, where the new half
+would go and what would move with it. It writes nothing.
+
+- `--keep` and `--park` take the numbers of the criteria for each side, such as
+  `1-3,5`. Give both. Every criterion goes on a side, and one may go on both.
+- `--keep-file` and `--park-file` hold that side's whole Specification, with its
+  criteria under `## Acceptance criteria`. One of the two may be `-` for
+  standard input.
+- `--park-title "..."` names the parked half.
+- `--keep-title "..."` changes this ticket's title. Without it the title stays.
+- `--alone "..."` is one sentence on why what stays is worth landing on its own.
+- `--left-on-branch "..."` says which code already on the branch belongs to the
+  parked half.
+- `--needs-kept <key>` names a ticket that needs only the half that stays. It
+  repeats. Any other ticket that waited on this one waits on both halves.
+- `--waits-for`, `--question`, `--also`, `--stays` and `--title` work as above.
+  `--title` names a new parked epic or parent, and the board refuses it where
+  the half stands alone.
+
+The command reads the plan first and sends its stamp. Where the ticket changed in
+between, nothing is written and it says to read the plan again; it never sends
+the same texts twice. Any refusal prints the board's sentence and ends with a
+code that is not 0. Against a Hatch that cannot cut, nothing is sent.
+
+After a cut it prints the comment left on the ticket, then the ticket's new
+Specification in full. The claim, the branch and the tree are untouched, so the
+session carries on with the half that stayed. In a loop the increment reads
+`split, 2 criteria set aside in AER-52`.
 
 ### capability
 

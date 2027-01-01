@@ -1888,6 +1888,32 @@ public sealed class IncrementTests
         Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
     }
 
+    /// <summary>
+    /// A cut writes the event with the criteria that moved, and for a claimed key a <c>made</c> event of the same
+    /// instant naming the new epic - or the half itself, where the ticket was cut alone.
+    /// </summary>
+    [Theory]
+    [InlineData("AER-40", "In Progress", 1)]
+    [InlineData("AER-40", "In Review", 2)]
+    [InlineData("AER-52", "In Progress", 1)]
+    [InlineData("AER-52", "In Review", 2)]
+    public async Task A_session_that_cut_its_ticket_worked_and_counts_the_criteria(string epic, string endedIn, int moved)
+    {
+        var criteria = Enumerable.Range(1, moved).Select(n => new { number = n, text = "one" }).ToArray();
+        var cut = SplitOff(11, "rall", new { role = epic == "AER-52" ? "original" : "cut", from = "AER-1", to = "AER-52", criteria });
+
+        var (report, h) = await SplitAsync([], [Made(10, to: epic), cut], endedIn, letGo: 1);
+        using var _ = h;
+
+        Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
+        Assert.False(report.Stalled);
+        var said = moved == 1 ? "split, 1 criterion set aside in AER-52" : "split, 2 criteria set aside in AER-52";
+        Assert.Contains(said, report.Outcome, StringComparison.Ordinal);
+        Assert.Equal(new SplitMade("AER-52", moved, Criteria: true), Assert.Single(report.Splits));
+        if (endedIn != "In Progress") Assert.Contains($"-> {endedIn}", report.Outcome, StringComparison.Ordinal);
+        Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
+    }
+
     /// <summary>A split already on the ticket, or another runner's, is not this session's work.</summary>
     [Theory]
     [InlineData(true, "rall")]

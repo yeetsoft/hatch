@@ -63,6 +63,14 @@ ticket is left out. On a story whose tasks share its branch, it names the moved
 tasks that had begun there: any commits pushed there stay and ship with this
 story's pull request.
 
+Where the ticket was [cut in two](issues#cutting-one-ticket-in-two), the section
+also says a moved criterion is no longer the ticket's: it is not built, not
+counted as missing and not filed again. The cut's entry gives its date, the new
+half and what that waits for, then the criteria that moved in their own words,
+in place of a list of moved tickets. Where code was left on the branch, it says
+which, and that it stays unless it is broken or unsafe. A review of the ticket is
+told the same.
+
 Every session on the ticket is told this, a breakdown sent back included. The
 new epic's and a second story's sessions are not, and neither is a ticket that
 was never split.

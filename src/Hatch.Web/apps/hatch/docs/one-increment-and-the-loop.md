@@ -432,7 +432,9 @@ counts as not moved. A heavy row held for usage is never claimed, so it is never
 a stall. Nor is a split: a session that ran `hatch split`
 ([Splitting an epic](issues#splitting-an-epic)) did work, so it is released
 `worked` and reads `split, 2 set aside in AER-40`, whether its ticket moved or
-not. Stalls escalate:
+not. One that [cut its ticket in two](issues#cutting-one-ticket-in-two) counts
+the criteria that moved instead: `split, 2 criteria set aside in AER-52`, which
+names the new half. Stalls escalate:
 
 - **The first in a row is let go.** The loop comments why, with the command to
   resume that session, and the ticket is free for the very next pass, since most

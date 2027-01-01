@@ -382,9 +382,13 @@ public sealed class IncrementReport
     /// <summary>Whether this session split an epic.</summary>
     public bool Split => Splits.Count > 0;
 
-    /// <summary>What the splits came to: <c>split, 2 set aside in AER-40</c>.</summary>
-    internal string SplitWords => string.Join(" and ", Splits.Select(s =>
-        s.SetAside is { } n ? $"split, {n} set aside in {s.Epic}" : $"split, into {s.Epic}"));
+    /// <summary>What the splits came to: <c>split, 2 set aside in AER-40</c>, or for a cut <c>split, 2 criteria set aside in AER-52</c>.</summary>
+    internal string SplitWords => string.Join(" and ", Splits.Select(s => s.SetAside switch
+    {
+        null => $"split, into {s.Epic}",
+        { } n when s.Criteria => $"split, {n} {(n == 1 ? "criterion" : "criteria")} set aside in {s.Epic}",
+        { } n => $"split, {n} set aside in {s.Epic}",
+    }));
 
     /// <summary>
     /// The ids of an ambition's capabilities whose newest verdict is not the
@@ -539,8 +543,11 @@ public sealed class IncrementReport
         : "where it ended up is not known";
 }
 
-/// <summary>One split a session made: the parked epic, and how many tickets moved to it - null where that was not read.</summary>
-public sealed record SplitMade(string Epic, int? SetAside);
+/// <summary>
+/// One split a session made: the parked epic, and how many tickets moved to it - null where that was not read.
+/// With <paramref name="Criteria"/> it is a cut: the new half, and how many acceptance criteria moved to it.
+/// </summary>
+public sealed record SplitMade(string Epic, int? SetAside, bool Criteria = false);
 
 /// <summary>
 /// What a conflict increment needs that <see cref="Increment"/> has no git to
@@ -1356,8 +1363,10 @@ public sealed class Increment(
     }
 
     /// <summary>
-    /// The splits made since <paramref name="before"/> was read: a new event of role <c>made</c>,
-    /// written under this runner's name, names the parked epic. The count is on the epic's own event.
+    /// The splits made since <paramref name="before"/> was read, by this runner's name. A new event of role
+    /// <c>made</c> names the parked epic, and the count is on the epic's own event. A cut also writes an event
+    /// with the <c>criteria</c> that moved, which names the new half; the <c>made</c> event of the same instant is
+    /// the same cut, so it is not counted twice.
     /// </summary>
     private async Task<IReadOnlyList<SplitMade>> ReadSplitsAsync(
         string key, IReadOnlyList<IssueEventDto> before, string runnerName, CancellationToken ct)
@@ -1365,18 +1374,23 @@ public sealed class Increment(
         if (await ReadSplitEventsAsync(key, ct) is not { } after) return [];
 
         var seen = before.Select(e => e.Id).ToHashSet();
-        var made = after
-            .Where(e => !seen.Contains(e.Id)
-                && string.Equals(e.Actor, runnerName, StringComparison.Ordinal)
-                && Text(e, "role") == "made")
+        var fresh = after
+            .Where(e => !seen.Contains(e.Id) && string.Equals(e.Actor, runnerName, StringComparison.Ordinal))
             .OrderBy(e => e.Id)
-            .Select(e => Text(e, "to"))
-            .OfType<string>()
             .ToList();
+        var cutAt = fresh.Where(e => Moved(e) is not null).Select(e => e.At).ToHashSet();
 
-        var splits = new List<SplitMade>(made.Count);
-        foreach (var epic in made)
+        var splits = new List<SplitMade>();
+        foreach (var e in fresh)
         {
+            if (Moved(e) is { } criteria)
+            {
+                if (Text(e, "to") is { } half) splits.Add(new SplitMade(half, criteria, Criteria: true));
+                continue;
+            }
+
+            if (Text(e, "role") != "made" || cutAt.Contains(e.At) || Text(e, "to") is not { } epic) continue;
+
             var events = await ReadSplitEventsAsync(epic, ct);
             int? setAside = null;
             if (events?.FirstOrDefault(e => Text(e, "role") == "new")?.Payload is { } payload
@@ -1387,6 +1401,12 @@ public sealed class Increment(
         }
 
         return splits;
+
+        static int? Moved(IssueEventDto e) =>
+            e.Payload is { ValueKind: JsonValueKind.Object } payload
+            && payload.TryGetProperty("criteria", out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.GetArrayLength()
+                : null;
 
         static string? Text(IssueEventDto e, string name) =>
             e.Payload is { ValueKind: JsonValueKind.Object } payload

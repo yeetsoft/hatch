@@ -3523,6 +3523,15 @@ in the order the links first appear, with `id`, `fileName`, `contentType`, `size
 and `deleted` - true, with the rest null, for a file that is no longer stored. It
 is null, not an empty list, where they link none, and on a hop, and on an older
 board's answer. `GET /work/queue` returns `QueueEntryDto`, which does not carry it.
+The `WorkDto` also carries `splitOff`: what left the issue in a
+[split](issues#splitting-an-epic), one entry a split, oldest first - `on`,
+`question`, `newKey`, `moved`, `shared` and `hidden`. Where the issue was
+[cut in two](issues#cutting-one-ticket-in-two), its entry also carries
+`criteria`, the acceptance criteria that moved (`[{ number, text }]`), and
+`leftOnBranch`, the code left on its branch; both are null for any other split,
+and `leftOnBranch` is null where none was named. The field is null where nothing
+that left is still gone, on a hop, and on an older board's answer.
+`GET /work/queue` does not carry it.
 The `WorkDto` also carries `knownFailures`: the issue's project's active
 [known failures](#projects), newest confirmed first and at most 25, as
 `KnownFailureDto`. It is null, not an empty list, where the project has none, and

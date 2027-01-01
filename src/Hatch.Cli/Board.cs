@@ -949,11 +949,14 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
 
     /// <summary>How <paramref name="key"/> would be split at its blocker. Writes nothing.</summary>
     public Task<SplitPlanDto?> SplitPlanAsync(
-        string key, IReadOnlyList<string> blocked, IReadOnlyList<string> stays, CancellationToken ct)
+        string key, IReadOnlyList<string> blocked, IReadOnlyList<string> stays, CancellationToken ct,
+        bool cut = false, IReadOnlyList<string>? needsOnlyWhatStays = null)
     {
         var query = string.Join("&",
             blocked.Select(k => "blocked=" + Uri.EscapeDataString(k))
-                .Concat(stays.Select(k => "stays=" + Uri.EscapeDataString(k))));
+                .Concat(stays.Select(k => "stays=" + Uri.EscapeDataString(k)))
+                .Concat(cut ? ["cut=true"] : [])
+                .Concat((needsOnlyWhatStays ?? []).Select(k => "needsOnlyWhatStays=" + Uri.EscapeDataString(k))));
         return Client.GetAsync<SplitPlanDto>($"/api/issues/{key}/split{(query.Length > 0 ? "?" + query : "")}", ct);
     }
 

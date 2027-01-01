@@ -618,15 +618,43 @@ public static class Prompt
     {
         yield return "## What was split off";
         yield return "";
-        yield return "Work left this ticket in a split. It is not missing. Do not count a criterion met only";
-        yield return "by a moved ticket as missing, and do not file that work again. In your verdict, name it";
-        yield return "as moved to the new epic.";
+        if (splits.Any(s => s.Criteria is not null))
+        {
+            yield return "Work left this ticket in a split. It is not missing, and it is no longer this ticket's. Do not";
+            yield return "build a criterion that moved, count it as missing, or file it again. Do not count a criterion";
+            yield return "met only by a moved ticket as missing either. In your verdict, name it as moved.";
+        }
+        else
+        {
+            yield return "Work left this ticket in a split. It is not missing. Do not count a criterion met only";
+            yield return "by a moved ticket as missing, and do not file that work again. In your verdict, name it";
+            yield return "as moved to the new epic.";
+        }
+
         yield return "";
 
         foreach (var split in splits)
         {
             var on = split.On.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             yield return $"{on}, now {split.NewKey}. It waits for: {Folded(split.Question)}";
+
+            // A cut moved criteria of this ticket's own, and no ticket out from under it.
+            if (split.Criteria is { } criteria)
+            {
+                yield return "Criteria that moved:";
+                foreach (var criterion in criteria)
+                {
+                    var lines = criterion.Text.ReplaceLineEndings("\n").Split('\n');
+                    yield return $"- **{criterion.Number.ToString(CultureInfo.InvariantCulture)}** {lines[0]}";
+                    foreach (var line in lines.Skip(1)) yield return line.Length == 0 ? "" : $"  {line}";
+                }
+
+                if (!string.IsNullOrWhiteSpace(split.LeftOnBranch))
+                    yield return $"Left on the branch: {Folded(split.LeftOnBranch).Trim().TrimEnd('.')}. It stays unless it is broken or unsafe.";
+
+                yield return "";
+                continue;
+            }
 
             var moved = split.Moved.ToList();
             if (split.Hidden > 0) moved.Add($"{(moved.Count > 0 ? "and " : "")}{split.Hidden} ticket(s) you cannot see");
