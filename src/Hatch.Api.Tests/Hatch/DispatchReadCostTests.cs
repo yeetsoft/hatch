@@ -122,10 +122,12 @@ public class DispatchReadCostTests
         // return, read once for the batch, for the one beyond-scope line. Every read that projects rises by it.
         // One statement more since HA-4066: whether a climb filed the one issue it answers with. The queue,
         // whose cards never carry it, pays nothing.
-        [(Next, 100, 1)] = 74,
-        [(Next, 100, 4)] = 74,
-        [(Next, 1000, 1)] = 74,
-        [(Next, 1000, 4)] = 74,
+        // Two statements more since HA-4153: whether the one issue it answers with was parked - the
+        // priority changes along its chain and its project's pauses. A ticket never parked costs no more.
+        [(Next, 100, 1)] = 76,
+        [(Next, 100, 4)] = 76,
+        [(Next, 1000, 1)] = 76,
+        [(Next, 1000, 4)] = 76,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,

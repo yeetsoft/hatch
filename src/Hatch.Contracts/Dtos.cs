@@ -6873,6 +6873,11 @@ public record DreamRemandResultDto(
 /// session is told it is not missing. Null where none did, or all of it has moved
 /// back, on a hop, and on an older board's answer; never an empty list.
 /// </param>
+/// <param name="WhileParked">
+/// The pause the ticket has come back from, for the first session on it since. Null on a ticket never paused,
+/// once a claim has been taken since the pause ended, after a pause under a day that waited for no question, on
+/// a hop, and on an older board's answer.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -6922,7 +6927,8 @@ public record WorkDto(
     WorkChatOriginDto? ChatOrigin = null,
     bool? KeysPickModels = null,
     WorkClimbLevelDto? Climb = null,
-    IReadOnlyList<WorkSplitOffDto>? SplitOff = null);
+    IReadOnlyList<WorkSplitOffDto>? SplitOff = null,
+    WorkWhileParkedDto? WhileParked = null);
 
 /// <summary>
 /// One capability an epic serves, for the session that verifies the epic: asked
@@ -7016,6 +7022,23 @@ public record WorkSplitOffDto(
     IReadOnlyList<string> Moved,
     IReadOnlyList<string> Shared,
     int Hidden = 0);
+
+/// <summary>
+/// The last pause that ended on the dispatched ticket - its own, an ancestor's or its project's - and the
+/// question it waited for. See <see cref="WorkDto.WhileParked"/>.
+/// </summary>
+/// <param name="From">When the pause began, no earlier than the ticket was filed.</param>
+/// <param name="To">When it was lifted.</param>
+/// <param name="WaitedForQuestion">Whether the ticket, or one above it, waited for a question.</param>
+/// <param name="Question">
+/// That question with its answers. Null where there is none, and where the caller cannot see the ticket it is
+/// asked on - <paramref name="WaitedForQuestion"/> says which.
+/// </param>
+public record WorkWhileParkedDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    bool WaitedForQuestion = false,
+    QuestionDto? Question = null);
 
 /// <summary>
 /// The area and level a climb filed the dispatched issue for, with what the level

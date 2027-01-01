@@ -297,6 +297,17 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         return factory.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
     }
 
+    /// <summary>
+    /// A time zone in which it is about noon now, for a case that seeds moments some hours ago and reads them as
+    /// today's: soon after midnight they would fall in the day before, and on the 1st in the month before. The
+    /// <c>Etc</c> zones have their sign reversed: <c>Etc/GMT-3</c> is three hours ahead of UTC.
+    /// </summary>
+    public static string MiddayZone()
+    {
+        var ahead = 12 - DateTime.UtcNow.Hour;
+        return ahead == 0 ? "Etc/GMT" : $"Etc/GMT{(ahead > 0 ? "-" : "+")}{Math.Abs(ahead)}";
+    }
+
     /// <summary>A fresh context with tracing on and <c>PageError</c> recorded from before the first navigation, then the board's address.</summary>
     public Task OpenBoardAsync(Deadline deadline, string baseUrl) =>
         OpenAsync(deadline, baseUrl, "/");
