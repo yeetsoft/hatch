@@ -1259,6 +1259,7 @@ public class IssuesController(
         // cleared on inherit.
         if (edit.SetPriority && edit.Priority != issue.Priority)
         {
+            if (PriorityWrites.LookAgainClear(issue, edit.Priority, actor, now) is { } lookAgainCleared) events.Add(lookAgainCleared);
             events.Add(IssueMoves.Event(
                 actor, EfHatchIssueEvent.PriorityChanged,
                 new { from = PriorityLevels.OwnName(issue.Priority), to = PriorityLevels.OwnName(edit.Priority) }, now));

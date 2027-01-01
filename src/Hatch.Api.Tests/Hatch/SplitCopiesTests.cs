@@ -79,6 +79,8 @@ public class SplitCopiesTests
         // The question a parked ticket waits for is a comment on the original or below it, so it is not
         // copied. For a parked epic the split sets it on the new epic itself, after the pause.
         nameof(EfHatchIssue.WaitsForQuestionId), nameof(EfHatchIssue.WaitsForQuestion),
+        // The day to look again belongs to that question's wait, so a new pause starts with none.
+        nameof(EfHatchIssue.LookAgainOn),
         // The write sets Paused.
         nameof(EfHatchIssue.Priority), nameof(EfHatchIssue.PrioritySetBy),
         // A split a session made, not yet seen: the split sets it on the new epic itself.

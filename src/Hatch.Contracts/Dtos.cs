@@ -4606,7 +4606,8 @@ public record BoardDto(
 /// <param name="Since">When that pause began, and never before the ticket was filed. A ticket filed already paused was parked when it was filed.</param>
 /// <param name="By">Who set that pause, as a name. Null where nobody is recorded, and for an ancestor the reader may not see.</param>
 /// <param name="WaitsFor">The question the ticket waits for, where its pause was made by a split that named one. Null where it waits for nothing. Trailing and defaulted.</param>
-public record ParkedDto(string Pause, string? From, DateTimeOffset Since, string? By, ParkedWaitsForDto? WaitsFor = null);
+/// <param name="LookAgainOn">The day a person meant to look at it again, a bare <c>yyyy-MM-dd</c> in UTC. Null where none is set, where the ticket's own pause waits for no question, and for an ancestor the reader may not see. Trailing and defaulted.</param>
+public record ParkedDto(string Pause, string? From, DateTimeOffset Since, string? By, ParkedWaitsForDto? WaitsFor = null, string? LookAgainOn = null);
 
 /// <summary>
 /// The question a parked ticket waits for. Both are null where the reader may not see the ticket the question
@@ -5222,6 +5223,11 @@ public record ExpediteRequest(bool Expedited);
 /// and what an Undo of a parking sends.
 /// </summary>
 public record PriorityRequest(string Priority, string? From = null);
+
+/// <summary>
+/// The day to look again at a parked ticket: a bare <c>yyyy-MM-dd</c>, or empty (or null) to clear it.
+/// </summary>
+public record LookAgainRequest(string? On);
 
 /// <summary>
 /// Whether this issue is carried past a column marked <em>Express skips</em>

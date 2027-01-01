@@ -339,6 +339,7 @@ public class ScopeListMatrixTests
         "IssueHumanNoteController.PutIssueHumanNote",
         "IssueHumanWorkController.PutIssueHumanWork",
         "IssueLocalModelController.PutIssueLocalModel",
+        "IssueLookAgainController.PutIssueLookAgain",
         "IssueMessagesController.Deliver",
         "IssueNoCodeController.PutIssueNoCode",
         "IssueOnePrController.PutIssueOnePr",

@@ -22,6 +22,7 @@ internal static class ParkedRead
     internal sealed record Raw(
         string Pause, string? FromKey, DateTimeOffset Since, string? By,
         string? WaitsForBody = null, string? WaitsForIssueKey = null, bool WaitsFor = false,
+        DateTimeOffset? LookAgainOn = null,
         DateTimeOffset? WaitsForAnsweredAt = null, string? WaitsForAnsweredBy = null, string? WaitsForAnsweredBody = null);
 
     /// <summary>What the read needs of a ticket: its id, its column and when it was filed.</summary>
@@ -68,12 +69,13 @@ internal static class ParkedRead
                     i.Id,
                     i.WaitsForQuestion!.Body,
                     i.WaitsForQuestion!.IssueId,
+                    i.LookAgainOn,
                     Answer = i.WaitsForQuestion!.AnsweredBy
                         .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
                         .Select(a => new { a.CreatedAt, a.Author, a.Body }).FirstOrDefault(),
                 })
                 .ToListAsync(ct);
-        var questions = questionRows.ToDictionary(q => q.Id, q => (q.Body, Key: tree.KeyOf(q.IssueId), q.Answer));
+        var questions = questionRows.ToDictionary(q => q.Id, q => (q.Body, Key: tree.KeyOf(q.IssueId), q.LookAgainOn, q.Answer));
 
         var projectIds = parked.Where(p => p.Pause.IssueId is null).Select(p => tree.ProjectOf(p.Subject.Id)).Distinct().ToList();
         var projects = projectIds.Count == 0
@@ -92,7 +94,7 @@ internal static class ParkedRead
             string? fromKey = null;
             var waits = false;
             string? waitsBody = null, waitsKey = null;
-            DateTimeOffset? answeredAt = null;
+            DateTimeOffset? answeredAt = null, lookAgain = null;
             string? answeredBy = null, answeredBody = null;
 
             if (pause.IssueId is not { } source)
@@ -117,7 +119,7 @@ internal static class ParkedRead
                 if (pause.Kind == ParkedPauses.Ancestor) fromKey = tree.KeyOf(source);
                 if (questions.TryGetValue(source, out var question))
                 {
-                    (waits, waitsBody, waitsKey) = (true, question.Body, question.Key);
+                    (waits, waitsBody, waitsKey, lookAgain) = (true, question.Body, question.Key, question.LookAgainOn);
                     if (question.Answer is not null)
                         (answeredAt, answeredBy, answeredBody) = (question.Answer.CreatedAt, question.Answer.Author, question.Answer.Body);
                 }
@@ -127,7 +129,7 @@ internal static class ParkedRead
             if (since < subject.CreatedAt) since = subject.CreatedAt;
             result[subject.Id] = new Raw(
                 pause.Kind, fromKey, since, string.IsNullOrWhiteSpace(by) ? null : by, waitsBody, waitsKey, waits,
-                answeredAt, answeredBy, answeredBody);
+                lookAgain, answeredAt, answeredBy, answeredBody);
         }
 
         return result;
@@ -143,10 +145,12 @@ internal static class ParkedRead
     {
         if (raw is null) return null;
         var waitsFor = WaitsForShown(raw, disclosed);
-        if (raw.Pause != ParkedPauses.Ancestor) return new ParkedDto(raw.Pause, null, raw.Since, raw.By, waitsFor);
+        var day = IssueMoment.Format(raw.LookAgainOn, false);
+        if (raw.Pause != ParkedPauses.Ancestor) return new ParkedDto(raw.Pause, null, raw.Since, raw.By, waitsFor, day);
 
         var from = disclosed.Key(DisclosedValues.Parked, raw.FromKey);
-        return new ParkedDto(raw.Pause, from, raw.Since, from is null && raw.FromKey is not null ? null : raw.By, waitsFor);
+        var hidden = from is null && raw.FromKey is not null;
+        return new ParkedDto(raw.Pause, from, raw.Since, hidden ? null : raw.By, waitsFor, hidden ? null : day);
     }
 
     private static ParkedWaitsForDto? WaitsForShown(Raw raw, Disclosure disclosed)
