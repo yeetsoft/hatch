@@ -571,6 +571,7 @@ public class ScopeRouteMatrixTests
         // level that is not is refused before the lookup, for every target.
         ("IssueExpediteController.PutIssuePriority", Lookup(t => Put($"/api/issues/{t.Key}/priority", new { priority = "normal" }))),
         ("IssueExpediteController.PutIssueExpedite", Lookup(t => Put($"/api/issues/{t.Key}/expedite", new { expedited = false }))),
+        ("IssueLookAgainController.PutIssueLookAgain", Lookup(t => Put($"/api/issues/{t.Key}/look-again", new { on = "" }))),
         ("IssuePreApprovalController.PutIssuePreApproval", Lookup(t => Put($"/api/issues/{t.Key}/pre-approval", new { level = "none" }))),
         ("IssueLocalModelController.PutIssueLocalModel", Lookup(t => Put($"/api/issues/{t.Key}/local-model", new { level = "none" }))),
         ("IssueDesignController.PutIssueDesign", Lookup(t => Put($"/api/issues/{t.Key}/design", new { on = false }))),

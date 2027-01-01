@@ -21,7 +21,8 @@ internal static class ParkedRead
     /// <summary>One parked ticket as read: the key of the ancestor is still here, for <see cref="Shown"/> to hide from a reader who may not see it.</summary>
     internal sealed record Raw(
         string Pause, string? FromKey, DateTimeOffset Since, string? By,
-        string? WaitsForBody = null, string? WaitsForIssueKey = null, bool WaitsFor = false);
+        string? WaitsForBody = null, string? WaitsForIssueKey = null, bool WaitsFor = false,
+        DateTimeOffset? LookAgainOn = null);
 
     /// <summary>What the read needs of a ticket: its id, its column and when it was filed.</summary>
     internal readonly record struct Subject(long Id, int StatusId, DateTimeOffset CreatedAt);
@@ -62,9 +63,9 @@ internal static class ParkedRead
             ? []
             : await db.Issues.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
                 .Where(i => sources.Contains(i.Id) && i.WaitsForQuestionId != null)
-                .Select(i => new { i.Id, i.WaitsForQuestion!.Body, i.WaitsForQuestion!.IssueId })
+                .Select(i => new { i.Id, i.WaitsForQuestion!.Body, i.WaitsForQuestion!.IssueId, i.LookAgainOn })
                 .ToListAsync(ct);
-        var questions = questionRows.ToDictionary(q => q.Id, q => (q.Body, Key: tree.KeyOf(q.IssueId)));
+        var questions = questionRows.ToDictionary(q => q.Id, q => (q.Body, Key: tree.KeyOf(q.IssueId), q.LookAgainOn));
 
         var projectIds = parked.Where(p => p.Pause.IssueId is null).Select(p => tree.ProjectOf(p.Subject.Id)).Distinct().ToList();
         var projects = projectIds.Count == 0
@@ -83,6 +84,7 @@ internal static class ParkedRead
             string? fromKey = null;
             var waits = false;
             string? waitsBody = null, waitsKey = null;
+            DateTimeOffset? lookAgain = null;
 
             if (pause.IssueId is not { } source)
             {
@@ -105,12 +107,12 @@ internal static class ParkedRead
                     : began?.By;
                 if (pause.Kind == ParkedPauses.Ancestor) fromKey = tree.KeyOf(source);
                 if (questions.TryGetValue(source, out var question))
-                    (waits, waitsBody, waitsKey) = (true, question.Body, question.Key);
+                    (waits, waitsBody, waitsKey, lookAgain) = (true, question.Body, question.Key, question.LookAgainOn);
             }
 
             // Never before the ticket was filed: an ancestor's pause may be older than the ticket.
             if (since < subject.CreatedAt) since = subject.CreatedAt;
-            result[subject.Id] = new Raw(pause.Kind, fromKey, since, string.IsNullOrWhiteSpace(by) ? null : by, waitsBody, waitsKey, waits);
+            result[subject.Id] = new Raw(pause.Kind, fromKey, since, string.IsNullOrWhiteSpace(by) ? null : by, waitsBody, waitsKey, waits, lookAgain);
         }
 
         return result;
@@ -126,10 +128,12 @@ internal static class ParkedRead
     {
         if (raw is null) return null;
         var waitsFor = WaitsForShown(raw, disclosed);
-        if (raw.Pause != ParkedPauses.Ancestor) return new ParkedDto(raw.Pause, null, raw.Since, raw.By, waitsFor);
+        var day = IssueMoment.Format(raw.LookAgainOn, false);
+        if (raw.Pause != ParkedPauses.Ancestor) return new ParkedDto(raw.Pause, null, raw.Since, raw.By, waitsFor, day);
 
         var from = disclosed.Key(DisclosedValues.Parked, raw.FromKey);
-        return new ParkedDto(raw.Pause, from, raw.Since, from is null && raw.FromKey is not null ? null : raw.By, waitsFor);
+        var hidden = from is null && raw.FromKey is not null;
+        return new ParkedDto(raw.Pause, from, raw.Since, hidden ? null : raw.By, waitsFor, hidden ? null : day);
     }
 
     private static ParkedWaitsForDto? WaitsForShown(Raw raw, Disclosure disclosed)

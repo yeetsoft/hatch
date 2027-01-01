@@ -25,6 +25,8 @@ internal static class PriorityWrites
     {
         if (level == issue.Priority) return false;
 
+        if (LookAgainClear(issue, level, actor, now) is { } cleared) issue.Events.Add(cleared);
+
         issue.Events.Add(new EfHatchIssueEvent
         {
             Actor = actor,
@@ -57,5 +59,25 @@ internal static class PriorityWrites
 
         issue.UpdatedAt = now;
         return true;
+    }
+
+    /// <summary>
+    /// The day to look again goes with the pause it was set for. Call it before the level is written, as the
+    /// level changes from what <paramref name="issue"/> holds to <paramref name="level"/>: lifting a pause that
+    /// had a day clears it and returns the <c>look_again_changed</c> event for the caller to add, as
+    /// <paramref name="actor"/> and at <paramref name="now"/>; a new pause starts with none, quietly, as it
+    /// does with no question. Shared by <see cref="Stage"/> and the edit in <see cref="IssuesController"/>, which
+    /// writes a level without it, so a lift by either clears the day.
+    /// </summary>
+    public static EfHatchIssueEvent? LookAgainClear(EfHatchIssue issue, int? level, string actor, DateTimeOffset now)
+    {
+        if (issue.LookAgainOn is not { } day) return null;
+
+        issue.LookAgainOn = null;
+        if (level == PriorityLevels.Paused || issue.Priority != PriorityLevels.Paused) return null;
+
+        return IssueMoves.Event(
+            actor, EfHatchIssueEvent.LookAgainChanged,
+            new { from = IssueMoment.Format(day, false), to = (string?)null }, now);
     }
 }

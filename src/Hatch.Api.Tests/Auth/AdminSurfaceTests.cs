@@ -887,6 +887,7 @@ public class AdminSurfaceTests
         // IssueExpediteController, which cuts both its routes the same way.
         "IssueExpediteController.PutIssuePriority",
         "IssueExpediteController.PutIssueExpedite",
+        "IssueLookAgainController.PutIssueLookAgain",
 
         // The night train's own edge, now three levels instead of a flag: none,
         // express or preapproved (HA-470). Express still decides which gates the
@@ -1337,6 +1338,7 @@ public class AdminSurfaceTests
         // AssigneeController.PutIssueAssignee and TheWrite_RefusesAKey_InTheActionRatherThanTheGate.
         "IssueExpediteController.PutIssuePriority",
         "IssueExpediteController.PutIssueExpedite",
+        "IssueLookAgainController.PutIssueLookAgain",
 
         // A key filing work for itself is the loop the goose must never become:
         // the goose says what it saw, and a person decides to act on it. The
@@ -1846,6 +1848,7 @@ public class AdminSurfaceTests
     [Theory]
     [InlineData(typeof(IssueExpediteController), nameof(IssueExpediteController.PutIssuePriority), "PUT", "/api/issues/AER-1/priority")]
     [InlineData(typeof(IssueExpediteController), nameof(IssueExpediteController.PutIssueExpedite), "PUT", "/api/issues/AER-1/expedite")]
+    [InlineData(typeof(IssueLookAgainController), nameof(IssueLookAgainController.PutIssueLookAgain), "PUT", "/api/issues/AER-1/look-again")]
     [InlineData(typeof(ProjectsController), nameof(ProjectsController.PutPriority), "PUT", "/api/projects/1/priority")]
     [InlineData(typeof(IssuePreApprovalController), nameof(IssuePreApprovalController.PutIssuePreApproval), "PUT", "/api/issues/AER-1/pre-approval")]
     [InlineData(typeof(IssuePreApprovalController), nameof(IssuePreApprovalController.PutIssueExpress), "PUT", "/api/issues/AER-1/express")]
