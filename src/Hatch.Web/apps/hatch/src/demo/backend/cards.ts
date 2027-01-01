@@ -71,16 +71,18 @@ export function splitLineageOf(state: DemoState, issue: Issue): SplitLineage[] {
 }
 
 /**
- * The question a pausing ticket waits for: its newest unanswered question, on that ticket. The server reads the
- * link a split wrote; the sample has none, so it reads the same thing off the comments and shows nothing where
- * the pausing ticket has no open question.
+ * The question a pausing ticket waits for, and its newest answer if it has one: the server reads the link a
+ * split wrote; the sample has none, so it reads the same thing off the comments, taking the newest question on
+ * that ticket regardless of whether it has been answered, and shows nothing where the pausing ticket asks none.
  */
 function waitsForOf(state: DemoState, source: string): ParkedWaitsFor | null {
   const comments = state.comments[source] ?? [];
-  const open = comments
-    .filter((comment) => comment.kind === 'question' && !comments.some((other) => other.answersId === comment.id))
-    .sort((a, b) => b.id - a.id)[0];
-  return open === undefined ? null : { issueKey: source, body: open.body };
+  const question = comments.filter((comment) => comment.kind === 'question').sort((a, b) => b.id - a.id)[0];
+  if (question === undefined) return null;
+
+  const answer = comments.filter((comment) => comment.answersId === question.id).sort((a, b) => b.id - a.id)[0];
+  const answered = answer === undefined ? null : { at: answer.createdAt, by: answer.author, body: answer.body };
+  return { issueKey: source, body: question.body, ...(answered === null ? {} : { answered }) };
 }
 
 /** Whether any issue of the sample names `issue` as its parent. */

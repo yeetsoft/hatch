@@ -30,6 +30,16 @@ describe('ParkedMark', () => {
   it('is nothing for a ticket that is not parked', () => {
     expect(renderToStaticMarkup(<ParkedMark card={{ projectKey: 'AER', parked: null }} />)).toBe('');
   });
+
+  it('once answered, becomes "answered <span>" and adds the answer to the title', () => {
+    const answeredAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    const html = renderToStaticMarkup(
+      <ParkedMark card={card({ issueKey: 'AER-40', body: Q, answered: { at: answeredAt, by: 'Dev Orrery', body: 'Signed off' } })} />,
+    );
+
+    expect(html).toMatch(/⏸<\/span> answered 3d<\/span>$/);
+    expect(html).toContain('Answered 3 days ago by Dev Orrery: Signed off');
+  });
 });
 
 describe('ParkedLine, waiting', () => {
@@ -61,5 +71,16 @@ describe('ParkedLine, waiting', () => {
 
     expect(html).toContain('Set its priority to bring it back.');
     expect(html).not.toContain('Waiting');
+  });
+
+  it('once answered, adds the whole answer and what brings it back, never clamped', () => {
+    const answeredAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    const waits = card({ issueKey: 'AER-40', body: Q, answered: { at: answeredAt, by: 'Dev Orrery', body: 'Signed off' } });
+
+    const clamped = line({ card: waits, clamp: true });
+    const unclamped = line({ card: waits });
+
+    expect(clamped).toContain('Answered 3 days ago by Dev Orrery: Signed off. It comes back when its pause is lifted.');
+    expect(unclamped).toContain('Answered 3 days ago by Dev Orrery: Signed off. It comes back when its pause is lifted.');
   });
 });

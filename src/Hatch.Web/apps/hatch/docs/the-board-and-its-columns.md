@@ -326,6 +326,10 @@ same in one line under the title, and add what brings the ticket back: set its
 priority, resume the ticket above it, or ask an owner to resume the project.
 The question there is a link to the ticket it is asked on; the peek holds it to
 one line and the issue page shows it whole.
+Once that question is answered, the mark reads `answered 3d` in place of how
+long the ticket has been parked, and the line and the mark's title add the
+whole answer and how long ago it was given - with no answer and no name where
+the ticket the question is on is one you may not see.
 A ticket that is not parked has no such line.
 
 A parked card wears no age chip and no aged tint, and a due date on it is drawn
