@@ -71,7 +71,7 @@ public class IssueSplitRequestController(
         var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
         if (tree.IsParked(issue.Id)) return Conflict(SplitRefusals.Parked(canonical, "split"));
 
-        if (await db.Issues.IgnoreQueryFilters().AnyAsync(c => c.ParentId == issue.Id, ct))
+        if (await db.Issues.IgnoreQueryFilters().BoardsOnly().AnyAsync(c => c.ParentId == issue.Id, ct))
             return Conflict(SplitRefusals.HasChildrenToMark(canonical));
 
         var actor = await caller.ActorNameAsync(ct);

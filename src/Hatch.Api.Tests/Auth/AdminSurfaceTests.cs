@@ -659,6 +659,12 @@ public class AdminSurfaceTests
         // IssueSplitWriteController and AcceptsKey.
         "IssueSplitWriteController.PostSplit",
 
+        // A person marks a ticket to be split and takes the mark back; the session that holds
+        // its claim may decline. See IssueSplitRequestController.
+        "IssueSplitRequestController.PutSplitRequest",
+        "IssueSplitRequestController.DeleteSplitRequest",
+        "IssueSplitRequestController.PostSplitDeclined",
+
         // Shelving a tree into a dream. Key-accepting like the module around
         // it - see IssueRemandController.
         "IssueRemandController.Remand",
@@ -1351,6 +1357,9 @@ public class AdminSurfaceTests
         "IssuePreApprovalController.PutIssuePreApproval",
         "IssueLocalModelController.PutIssueLocalModel",
         "IssueDesignController.PutIssueDesign",
+        // Marking a ticket to be split, and taking it back - a person's call. IssueSplitRequestController.
+        "IssueSplitRequestController.PutSplitRequest",
+        "IssueSplitRequestController.DeleteSplitRequest",
         "IssueTrunkFixController.PutIssueTrunkFix",
         "IssueTitleLevelController.PutIssueTitleLevel",
         "QuestionClockController.PutQuestionClock",
@@ -1562,6 +1571,8 @@ public class AdminSurfaceTests
         "IssueScreeningController.GetScreening",
         "IssueShapingController.GetShaping",
         "IssueSplitController.GetSplit",
+        // The one split-mark route a key reaches: a session declining, on the claim it holds.
+        "IssueSplitRequestController.PostSplitDeclined",
         // Open to a key across the line of a claim it already holds - see IssueSplitWriteController.
         "IssueSplitWriteController.PostSplit",
         "IssueServesController.GetServes",

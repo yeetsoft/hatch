@@ -77,7 +77,7 @@ public sealed class QuestionAnswers(
             .Where(c => c.Id == questionId && c.IssueId == issueId && c.Kind == EfHatchComment.Question)
             .Select(c => new QuestionRow(
                 c.Id, c.Body, c.Options, c.Level, c.OnAnswer, c.OnAnswerOption, c.AskedAgainId, c.SettledAt,
-                db.Issues.IgnoreQueryFilters().Any(i => i.SplitAskedQuestionId == c.Id)))
+                db.Issues.Any(i => i.SplitAskedQuestionId == c.Id)))
             .FirstOrDefaultAsync(ct);
 
         var question = await ReadQuestion();
@@ -155,7 +155,7 @@ public sealed class QuestionAnswers(
         // where the question read said some ticket holds one, so an answer with no mark costs nothing more.
         if (question.SplitAsked)
         {
-            var marked = await db.Issues.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.SplitAskedQuestionId == question.Id, ct);
+            var marked = await db.Issues.FirstOrDefaultAsync(i => i.SplitAskedQuestionId == question.Id, ct);
             if (marked is not null) SplitRequests.EndAndRecord(marked, SplitRequests.Answered, by.Name, now);
         }
 
