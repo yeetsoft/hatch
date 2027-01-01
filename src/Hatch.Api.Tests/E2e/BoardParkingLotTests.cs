@@ -363,6 +363,90 @@ public class BoardParkingLotTests(ITestOutputHelper output)
         });
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ASplitEpic_TakesADayToLookAgain_SetAndCleared_FromItsPeek() =>
+        RunAsync("BoardParkingLotSplitLookAgain", null, async (harness, deadline, baseUrl, seeded) =>
+        {
+            var page = harness.Page!;
+            await harness.GoToAsync(deadline, "/");
+            await deadline.BoundAsync("pressing the strip", () => page.Locator(Strip).ClickAsync());
+            var card = page.Locator($".hatch-lot-cell {Card(seeded.SplitEpic!)}");
+            await deadline.BoundAsync("waiting for the epic's card", () => card.WaitForAsync());
+            await deadline.BoundAsync("reading that the card has no day", () => Assertions.Expect(card.Locator(".hatch-card-look-again"))
+                .ToHaveCountAsync(0, new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("peeking it", () => card.ClickAsync());
+
+            // Empty to begin with, and Set waits for a day.
+            var control = page.Locator(".hatch-peek .hatch-look-again");
+            var date = control.Locator("input[type=date]");
+            await deadline.BoundAsync("reading the empty date", () => Assertions.Expect(date).ToHaveValueAsync("", new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading that Set waits", () => Assertions.Expect(control.GetByRole(AriaRole.Button, new() { Name = "Set" }))
+                .ToBeDisabledAsync(new() { Timeout = 20_000 }));
+
+            var day = DateTime.UtcNow.AddDays(7);
+            var said = $"Look again on {day.Day} {day.ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture)}";
+            await deadline.BoundAsync("filling the day", () => date.FillAsync(day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+            await deadline.BoundAsync("pressing Set", () => control.GetByRole(AriaRole.Button, new() { Name = "Set" }).ClickAsync());
+            await deadline.BoundAsync("reading the peek's sentence", () => Assertions.Expect(page.Locator(".hatch-peek .hatch-parked-line"))
+                .ToContainTextAsync($"{said}.", new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading the card's mark", () => Assertions.Expect(card.Locator(".hatch-card-look-again"))
+                .ToHaveCountAsync(1, new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading the mark's sentence", () => Assertions.Expect(card.Locator(".hatch-card-parked"))
+                .ToHaveAttributeAsync("title", new System.Text.RegularExpressions.Regex($"{said}$"), new() { Timeout = 20_000 }));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "look-again-set")}");
+
+            await deadline.BoundAsync("pressing Clear", () => control.GetByRole(AriaRole.Button, new() { Name = "Clear" }).ClickAsync());
+            await deadline.BoundAsync("reading that the sentence is gone", () => Assertions.Expect(page.Locator(".hatch-peek .hatch-parked-line"))
+                .Not.ToContainTextAsync("Look again", new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading that the mark is gone", () => Assertions.Expect(card.Locator(".hatch-card-look-again"))
+                .ToHaveCountAsync(0, new() { Timeout = 20_000 }));
+            await deadline.BoundAsync("reading the empty date again", () => Assertions.Expect(date).ToHaveValueAsync("", new() { Timeout = 20_000 }));
+
+            // The issue page draws the same control, and saves from it.
+            await harness.GoToAsync(deadline, $"/issues/{seeded.SplitEpic}");
+            await SetOnThePageAsync(harness, deadline, said, day);
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "look-again-page")}");
+        });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ASplitEpic_TakesADayToLookAgain_OnItsPage_AtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        return RunAsync("BoardParkingLotSplitLookAgainPhone", DeviceProfile.IPhone14Pro, async (harness, deadline, _, seeded) =>
+        {
+            var page = harness.Page!;
+            await harness.GoToAsync(deadline, $"/issues/{seeded.SplitEpic}");
+            var day = DateTime.UtcNow.AddDays(7);
+            var said = $"Look again on {day.Day} {day.ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture)}";
+            await SetOnThePageAsync(harness, deadline, said, day);
+
+            var control = page.Locator(".hatch-look-again");
+            await AtLeast44(deadline, control.Locator("input[type=date]"));
+            await AtLeast44(deadline, control.GetByRole(AriaRole.Button, new() { Name = "Set" }));
+            await AtLeast44(deadline, control.GetByRole(AriaRole.Button, new() { Name = "Clear" }));
+            var over = await deadline.BoundAsync("measuring across", () => page.EvaluateAsync<double>(
+                "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"));
+            Assert.True(over <= 0, $"the page scrolls sideways by {over}px");
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "phone-look-again", cssPixels: true)}");
+        });
+    }
+
+    /// <summary>On the issue page: the date starts empty, a day is set with Set, the line says it, and the day is saved.</summary>
+    private static async Task SetOnThePageAsync(E2eHarness harness, Deadline deadline, string said, DateTime day)
+    {
+        var page = harness.Page!;
+        var control = page.Locator(".hatch-look-again");
+        var date = control.Locator("input[type=date]");
+        await deadline.BoundAsync("reading the page's empty date", () => Assertions.Expect(date).ToHaveValueAsync("", new() { Timeout = 20_000 }));
+        await deadline.BoundAsync("filling the day", () => date.FillAsync(day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+        await deadline.BoundAsync("pressing Set", () => control.GetByRole(AriaRole.Button, new() { Name = "Set" }).ClickAsync());
+        await deadline.BoundAsync("reading the page's sentence", () => Assertions.Expect(page.Locator(".hatch-parked-line"))
+            .ToContainTextAsync($"{said}.", new() { Timeout = 20_000 }));
+        await deadline.BoundAsync("reading that Clear is there", () => Assertions.Expect(control.GetByRole(AriaRole.Button, new() { Name = "Clear" }))
+            .ToBeVisibleAsync(new() { Timeout = 20_000 }));
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task ASplitPair_SaysWhatItWaitsFor_AndWhereTheRestIs_AtThePhoneProfile()
     {
         Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);

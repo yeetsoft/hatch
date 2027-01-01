@@ -15284,6 +15284,37 @@ button.hatch-steer-bar__item[aria-current='true'] {
   line-height: var(--lh-tight);
 }
 
+/* The day to look again, set under the parked line: a date, then Set, then Clear once a day is saved. */
+.hatch-look-again {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-look-again-field {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1-5);
+}
+
+/* The small calendar beside the pause glyph on a parked card that has a day. */
+.hatch-card-look-again {
+  font-size: var(--t-micro);
+  line-height: 1;
+}
+
+@media (pointer: coarse) {
+  .hatch-look-again input,
+  .hatch-look-again button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
 /* The question a parked ticket waits for. On the peek it is held to one line; on the issue page it is whole. */
 .hatch-parked-waits-clamped {
   display: -webkit-inline-box;

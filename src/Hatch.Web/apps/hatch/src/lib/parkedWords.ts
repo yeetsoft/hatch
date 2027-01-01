@@ -7,6 +7,7 @@
 */
 import { formatSpan } from './cardAge';
 import { agoPhrase } from './claim';
+import { day } from './splitLineage';
 import type { IssueCard, Parked } from '../types';
 
 export interface ParkedWords {
@@ -22,6 +23,8 @@ export interface ParkedWords {
    * the ticket it is asked on, both null where the reader may not see that ticket.
    */
   waits?: { lead: string; label: string; body: string | null; key: string | null };
+  /** Present only where a day to look again is set: `3 March`, with no year. `hover` and `line` already say it. */
+  lookAgain?: string;
 }
 
 const DAY = 86_400_000;
@@ -53,6 +56,25 @@ function withWait(words: ParkedWords, waitsFor: Parked['waitsFor']): ParkedWords
   };
 }
 
+/** What separates a sentence from the one after it: a space where it already ends in a stop, a full stop and a space where not. */
+export function stopAfter(text: string): string {
+  return /[.?!]$/.test(text) ? ' ' : '. ';
+}
+
+/** Adds the day to look again to the sentence and the line, and leaves both alone where none is set. */
+function withLookAgain(words: ParkedWords, on: Parked['lookAgainOn']): ParkedWords {
+  if (!on) return words;
+
+  const lookAgain = day(on);
+  const sentence = `Look again on ${lookAgain}`;
+  return {
+    ...words,
+    hover: `${words.hover}${stopAfter(words.hover)}${sentence}`,
+    line: `${words.line}${stopAfter(words.line)}${sentence}.`,
+    lookAgain,
+  };
+}
+
 /** Null where the card is not parked. */
 export function parkedWords(
   card: Pick<IssueCard, 'parked' | 'projectKey'>,
@@ -60,7 +82,7 @@ export function parkedWords(
 ): ParkedWords | null {
   const parked = card.parked;
   if (!parked) return null;
-  return withWait(pauseWords(parked, card.projectKey, now), parked.waitsFor);
+  return withLookAgain(withWait(pauseWords(parked, card.projectKey, now), parked.waitsFor), parked.lookAgainOn);
 }
 
 function pauseWords(parked: Parked, projectKey: string, now: Date): ParkedWords {

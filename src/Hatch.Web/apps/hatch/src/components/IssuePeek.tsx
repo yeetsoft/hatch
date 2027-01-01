@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ticketPictures } from '../lib/ticketPictures';
 import { Button, Modal, ProjectMark } from '@hatch/ui';
-import { getIssue, getIssueQuestions, patchIssue, setPriority, setPreApproval } from '../api/client';
+import { getIssue, getIssueQuestions, patchIssue, setLookAgain, setPriority, setPreApproval } from '../api/client';
 import { AddDescription } from './AddDescription';
 import { DescriptionEditor } from './DescriptionEditor';
 import { PriorityControl, type PriorityOwn } from './PriorityControl';
@@ -33,7 +33,7 @@ import { preApprovalStamp, priorityStamp } from '../lib/peekLevels';
 import { scopedPath } from '../lib/scope';
 import { useScope } from '../lib/useScope';
 import { useStandalone } from '../lib/viewport';
-import type { AssigneeDirectory, Issue, IssueCard, IssueWriterKind, Project, Question, Status } from '../types';
+import type { AssigneeDirectory, Issue, IssueCard, IssueWriterKind, Parked, Project, Question, Status } from '../types';
 
 /** The two texts the peek reads and who last wrote each. */
 export interface PeekTextsValue {
@@ -81,6 +81,11 @@ interface Asked {
   priorityFrom?: string | null;
   priorityError?: string;
   priorityBusy?: boolean;
+  /** What the server last said about why the card is parked, drawn in preference to the card's own after a day to
+      look again is set or cleared: the Ballot does not read its card again. Null is the server saying it is not parked. */
+  parked?: Parked | null;
+  lookAgainBusy?: boolean;
+  lookAgainError?: string;
   /** A move is out for this card: the status picker's pill stays disabled
       until it answers. */
   moving?: boolean;
@@ -242,6 +247,13 @@ export function IssuePeek({
     setSeenPriority(cardPriority);
     setAsked((prev) => ({ ...prev, priority: undefined, priorityOwn: undefined, priorityFrom: undefined }));
   }
+  /* The same for the day to look again: the card's own pause is the newer word once it moves. */
+  const cardParked = JSON.stringify(card?.parked ?? null);
+  const [seenParked, setSeenParked] = useState(cardParked);
+  if (seenParked !== cardParked) {
+    setSeenParked(cardParked);
+    setAsked((prev) => ({ ...prev, parked: undefined }));
+  }
   if (seenPreApproval !== cardPreApproval) {
     setSeenPreApproval(cardPreApproval);
     setAsked((prev) => ({
@@ -337,6 +349,23 @@ export function IssuePeek({
       }
     },
     [key, apply, onExpedited, onPriority],
+  );
+
+  /* The day to look again, set or cleared from the parked line. Drawn from the answer, as `changePriority` is;
+     the board behind is read again so the card's mark follows. A refusal is shown under the control. */
+  const changeLookAgain = useCallback(
+    async (on: string | null) => {
+      if (!key) return;
+      apply(key, { lookAgainBusy: true, lookAgainError: undefined });
+      try {
+        const issue = await setLookAgain(key, on);
+        apply(key, { parked: issue.parked ?? null, lookAgainBusy: false });
+        onExpedited();
+      } catch (err) {
+        apply(key, { lookAgainBusy: false, lookAgainError: message(err) });
+      }
+    },
+    [key, apply, onExpedited],
   );
 
   /* The board's own move path - the optimistic repaint, the request and the
@@ -500,7 +529,14 @@ export function IssuePeek({
         </div>
 
         <p className="hatch-peek-title">{card.title}</p>
-        <ParkedLine card={card} clamp />
+        <ParkedLine
+          key={card.key}
+          card={asked.parked !== undefined ? { ...card, parked: asked.parked } : card}
+          clamp
+          onLookAgain={(on) => void changeLookAgain(on)}
+          busy={asked.lookAgainBusy ?? false}
+        />
+        {asked.lookAgainError && <p className="text-danger">{asked.lookAgainError}</p>}
 
         {/* The same control the issue page draws, so a card's level changes
             without leaving the board. The card's own value until the server has

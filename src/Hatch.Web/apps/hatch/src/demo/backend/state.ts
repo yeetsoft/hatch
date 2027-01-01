@@ -11,9 +11,13 @@ export interface DemoState extends DemoSample {
   now: Date;
   /** The visitor's saved views of the Steer list: none until they save one. */
   readinessViews: SavedReadinessViews;
+  /** The day to look again at a parked ticket, `yyyy-MM-dd`, by key. Kept here, not on the wire `Issue`: it is read back as `parked.lookAgainOn`. */
+  lookAgain: Record<string, string>;
 }
 
 /** A fresh copy of the sample, dated from `now`. Each call starts afresh. */
 export function createDemoState(now: Date): DemoState {
-  return { ...resolveSample(sample, now), now, readinessViews: { views: [], opens: null } };
+  // One parked ticket with a day, five days on, so the mark and the sentence show.
+  const lookAgain = { 'CAFE-32': new Date(now.getTime() + 5 * 86_400_000).toISOString().slice(0, 10) };
+  return { ...resolveSample(sample, now), now, readinessViews: { views: [], opens: null }, lookAgain };
 }

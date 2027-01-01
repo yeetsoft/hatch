@@ -35,6 +35,7 @@ import {
   removeDependency,
   setAssignee,
   setPriority,
+  setLookAgain,
   setLocalModel,
   setTitleLevel,
   setHumanWork,
@@ -322,6 +323,7 @@ export function IssuePage() {
      answering, `aria-busy`, until the server replies - `PriorityControl`'s own
      flag, the way `StatusPicker`'s pill carries one. */
   const [priorityBusy, setPriorityBusy] = useState(false);
+  const [lookAgainBusy, setLookAgainBusy] = useState(false);
   /* A one-PR press is already out - the same shape as `priorityBusy`. */
   const [onePrBusy, setOnePrBusy] = useState(false);
   /* The release note's own refusal - drawn inside the section, not in the
@@ -1056,6 +1058,22 @@ export function IssuePage() {
     [key, drawSaved],
   );
 
+  /* The day to look at a parked ticket again, or none. Its own call, drawn from the server's answer on the
+     shape of `savePriority`; a refusal lands in `error` above in the server's own words. */
+  const saveLookAgain = useCallback(
+    async (on: string | null) => {
+      setLookAgainBusy(true);
+      try {
+        drawSaved(await setLookAgain(key, on));
+      } catch (err) {
+        setError(message(err));
+      } finally {
+        setLookAgainBusy(false);
+      }
+    },
+    [key, drawSaved],
+  );
+
   /* A story's own say over whether its tasks share its branch and one pull
      request. Its own call for the reason `savePriority` is, though unlike it
      the write is open to an API key - and otherwise exactly it: the
@@ -1637,7 +1655,7 @@ export function IssuePage() {
       />
 
       {/* A block beside the subheader, which sits inside a <p>. */}
-      <ParkedLine card={issue} />
+      <ParkedLine key={issue.key} card={issue} onLookAgain={(on) => void saveLookAgain(on)} busy={lookAgainBusy} />
       {/* From history, so it stays once the ticket is closed and no longer parked. */}
       <SplitLineageLines lineage={issue.splitLineage} />
 

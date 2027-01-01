@@ -122,3 +122,43 @@ describe('parkedWords', () => {
     });
   });
 });
+
+describe('parkedWords, with a day to look again', () => {
+  const on = '2027-03-03';
+
+  it('adds the day to the hover with no closing stop, and to the line with one', () => {
+    expect(words(park({ lookAgainOn: on }))).toEqual({
+      mark: '12d',
+      hover: 'Parked 12 days ago by Cass Nebula. Look again on 3 March',
+      line: 'Parked 12 days ago by Cass Nebula. Set its priority to bring it back. Look again on 3 March.',
+      lookAgain: '3 March',
+    });
+  });
+
+  it('puts the day after the question, with no second stop after a question mark', () => {
+    const said = words(park({ lookAgainOn: on, waitsFor: { issueKey: 'CAFE-9', body: 'Is it approved?' } }))!;
+
+    expect(said.hover).toBe('Parked 12 days ago by Cass Nebula. Waiting for: Is it approved? Look again on 3 March');
+    expect(said.line).toBe(
+      'Parked 12 days ago by Cass Nebula. Set its priority to bring it back. Waiting for: Is it approved? Look again on 3 March.',
+    );
+  });
+
+  it('adds a stop after a question that has none', () => {
+    const said = words(park({ lookAgainOn: on, waitsFor: { issueKey: 'CAFE-9', body: 'Is it approved' } }))!;
+
+    expect(said.hover).toBe('Parked 12 days ago by Cass Nebula. Waiting for: Is it approved. Look again on 3 March');
+    expect(said.line.endsWith('Is it approved. Look again on 3 March.')).toBe(true);
+  });
+
+  it('says an epic\'s day on a ticket under it', () => {
+    expect(words(park({ pause: 'ancestor', from: 'CAFE-22', by: null, lookAgainOn: on }))!.hover).toBe(
+      'Parked with CAFE-22, 12 days ago. Look again on 3 March',
+    );
+  });
+
+  it('says nothing of a day where none is set, or where it is null', () => {
+    expect(words(park({ lookAgainOn: null }))).toEqual(words(park()));
+    expect(words(park())).not.toHaveProperty('lookAgain');
+  });
+});

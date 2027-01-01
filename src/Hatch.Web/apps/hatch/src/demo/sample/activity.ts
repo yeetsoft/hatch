@@ -184,6 +184,20 @@ const questionSeeds: QuestionSeed[] = [
     overturnedAt: ago('3d'),
     answer: { by: 'Dev Apogee', at: ago('3d'), body: 'Keep it until collected' },
   },
+  {
+    id: 1006,
+    key: 'CAFE-32',
+    by: 'Pipette',
+    at: ago('3d'),
+    body: 'Should the update wait for a major release of the payments library?',
+    level: 'build',
+    reason: 'hard-to-undo',
+    options: [
+      { label: 'Wait for the release', detail: 'Nothing breaks, but the rest stays out of date a while longer.', recommended: true },
+      { label: 'Update now', detail: 'Everything is current at once, and the payments code is rewritten for the new version.', recommended: false },
+    ],
+    answer: null,
+  },
 ];
 
 const ANSWER_OFFSET = 1000;

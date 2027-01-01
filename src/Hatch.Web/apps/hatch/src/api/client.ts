@@ -778,6 +778,14 @@ export const setPriority = (key: string, priority: PriorityOwn, from?: PriorityO
     ...asJson({ priority, from }),
   });
 
+/** The day to look at a parked ticket again, a bare `yyyy-MM-dd`, or null to clear it. On `setPriority`'s shape:
+    the day is sent, not toggled, and an empty `on` is what clears it - see IssueLookAgainController. */
+export const setLookAgain = (key: string, on: string | null) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/look-again`, {
+    method: 'PUT',
+    ...asJson({ on: on ?? '' }),
+  });
+
 /** A story's own say over whether its tasks share its branch and one pull
     request: `on`, `off`, or `inherit` to follow the project's default. Open to
     an API key, unlike priority and express - it decides how a story is
