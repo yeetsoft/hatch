@@ -2733,6 +2733,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<int>("LocalModel")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("LookAgainOn")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ModelOverride")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");

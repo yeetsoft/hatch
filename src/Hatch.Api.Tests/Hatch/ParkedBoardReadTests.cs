@@ -379,6 +379,64 @@ public class ParkedBoardReadTests
         Assert.Null(ParkedRead.Shown(raw with { WaitsFor = false }, seen)!.WaitsFor);
     }
 
+    // ---- The day to look again ----
+
+    private static readonly DateTimeOffset LookAgain = new(2027, 3, 1, 0, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task TheCard_CarriesTheDayToLookAgain_AsABareDate_WhereItsPauseWaitsForAQuestion()
+    {
+        var h = await NewAsync();
+        var waiting = await h.IssueAsync("bug", h.Todo);
+        var below = await h.IssueAsync("task", h.Todo);
+        await h.PausedAsync(waiting, Now.AddDays(-3));
+        await h.WaitsForAsync(waiting, below, Question);
+        waiting.LookAgainOn = LookAgain;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal("2027-03-01", (await h.CardAsync(waiting)).Parked!.LookAgainOn);
+        Assert.Equal("2027-03-01",
+            Assert.Single(Value(await h.Board.GetBoard(default)).Issues, i => i.Key == h.KeyOf(waiting)).Parked!.LookAgainOn);
+    }
+
+    [Fact]
+    public async Task ADayLeftWhereThePauseWaitsForNothing_IsNotRead()
+    {
+        var h = await NewAsync();
+        var byHand = await h.IssueAsync("bug", h.Todo);
+        await h.PausedAsync(byHand, Now.AddDays(-3));
+        byHand.LookAgainOn = LookAgain;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Null((await h.CardAsync(byHand)).Parked!.LookAgainOn);
+    }
+
+    [Fact]
+    public async Task ATicketUnderAParkedEpic_ReadsTheEpicsDay()
+    {
+        var h = await NewAsync();
+        var epic = await h.IssueAsync("epic", h.Todo);
+        var story = await h.IssueAsync("story", h.Todo, parentId: epic.Id);
+        await h.PausedAsync(epic, Now.AddDays(-2));
+        await h.WaitsForAsync(epic, epic, Question);
+        epic.LookAgainOn = LookAgain;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal("2027-03-01", (await h.CardAsync(story)).Parked!.LookAgainOn);
+    }
+
+    [Fact]
+    public void Shown_HidesTheDay_WithAnAncestorTheReaderMayNotSee_AndOnlyThere()
+    {
+        var raw = new ParkedRead.Raw(ParkedPauses.Ancestor, "HID-1", Now, "Ann", Question, "HID-1", true, LookAgain);
+        var hidden = new Disclosure(["AER-1"], false, false);
+        var seen = new Disclosure(["AER-1", "HID-1"], false, false);
+
+        Assert.Null(ParkedRead.Shown(raw, hidden)!.LookAgainOn);
+        Assert.Equal("2027-03-01", ParkedRead.Shown(raw, seen)!.LookAgainOn);
+        Assert.Equal("2027-03-01", ParkedRead.Shown(raw with { Pause = ParkedPauses.Own, FromKey = null }, hidden)!.LookAgainOn);
+    }
+
     // ---- The board read ----
 
     [Fact]
