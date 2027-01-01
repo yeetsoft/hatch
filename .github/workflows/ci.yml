@@ -781,7 +781,7 @@ jobs:
 
       - name: Download the build
         timeout-minutes: 3
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: e2e-build
 
@@ -1088,14 +1088,14 @@ jobs:
       # fails the run.
       - name: Download the api shard reports
         if: needs.api.result == 'success'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: api-shard-*
           path: ${{ runner.temp }}/shards
 
       - name: Download the e2e shard reports
         if: needs.e2e.result == 'success'
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: e2e-shard-*
           path: ${{ runner.temp }}/shards

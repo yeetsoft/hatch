@@ -107,7 +107,7 @@ jobs:
 
       - name: Download the runner image
         timeout-minutes: 3
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: hatch-runner-image
 
@@ -144,7 +144,7 @@ jobs:
 
       - name: Download the runner image
         timeout-minutes: 3
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: hatch-runner-image
 
@@ -157,7 +157,7 @@ jobs:
       # build on the runner, `hatch image` answers for itself.
       - name: Download the hatch binary
         timeout-minutes: 3
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: hatch-linux-x64
           path: artifacts/hatch/linux-x64
