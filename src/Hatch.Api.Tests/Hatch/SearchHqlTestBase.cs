@@ -345,6 +345,8 @@ public abstract class SearchHqlTestBase
         }
 
         public Task<Actor?> PrincipalAsync(CancellationToken ct) => _inner.PrincipalAsync(ct);
+
+        public Task<Guid?> LocalSetterAsync(CancellationToken ct) => Task.FromResult<Guid?>(null);
     }
 
     internal sealed class StubCallerIdentity : ICallerIdentity

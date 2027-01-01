@@ -58,7 +58,8 @@ public class ProjectAccess(HatchContext db, IActorDirectory actors) : IProjectAc
 /// descendant.</para>
 ///
 /// <para>A person is live when <see cref="IActorDirectory.LiveAsync"/> returns
-/// them. A deleted person's member row lingers and counts for nothing.</para>
+/// them, or when <see cref="IActorDirectory.LocalSetterAsync"/> names them: with sign-in off and nobody enrolled the
+/// local person is live for a runner's reads as for their own. A deleted person's member row lingers and counts for nothing.</para>
 /// </remarks>
 public sealed class SetterAuthority
 {
@@ -104,6 +105,7 @@ public sealed class SetterAuthority
     {
         var live = (await actors.LiveAsync(ct)).Where(a => a.Kind == ActorKind.Person).Select(a => a.Id).ToHashSet();
         if (alsoLive is { } also) live.Add(also);
+        if (await actors.LocalSetterAsync(ct) is { } local) live.Add(local);
 
         var roles = new Dictionary<(int, Guid), HashSet<string>>();
         foreach (var m in await db.ProjectMembers.IgnoreQueryFilters().AsNoTracking().ToListAsync(ct))

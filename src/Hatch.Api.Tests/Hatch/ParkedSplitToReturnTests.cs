@@ -1,9 +1,12 @@
 using System.Text.Json;
+using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
+using Hatch.Api.Tests.Chat;
 using Hatch.Contracts;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -221,6 +224,48 @@ public class ParkedSplitToReturnTests
         Assert.Equal(new WorkWhileParkedDto(Now, liftedAt, true), told);
     }
 
+    [SkippableFact]
+    public async Task APauseTheLocalPersonSet_HoldsAStoryInAnotherProject_ForAKeyThatBelongsToNobody()
+    {
+        Skip.IfNot(HatchDatabase.Available, SkipReason);
+        var rig = await Rig.SeedAsync(acrossProjects: true, localWriter: true);
+        var parked = await rig.SplitAsync(lookAgainOn: null);
+        var other = parked.Other!;
+        var paused = $"paused from {parked.Epic.Key}";
+
+        // ---- Parked: the queue, the scan and the work read say the same of the other project's story ----
+
+        var entry = await rig.QueueEntryAsync(other.Key);
+        Assert.True(entry?.Blocked is not null, $"the queue does not hold {other.Key}");
+        Assert.StartsWith(paused, entry!.Blocked);
+
+        var row = await rig.ScanRowAsync(other.Id);
+        Assert.True(row?.Blocked is not null, $"the scan does not hold {other.Key}");
+        Assert.StartsWith(paused, row!.Blocked);
+
+        var read = await rig.WorkAsync(other.Key);
+        Assert.StartsWith(paused, read.Blocked);
+
+        // The story also waits on the blocked one, and the pause is still what each sentence says first.
+        await using (var db = rig.Context())
+            Assert.True(await db.Dependencies.AnyAsync(d => d.IssueId == other.Id && d.DependsOnId == parked.Blocked.Id));
+
+        // ---- Lifted: the first read is told what it missed ----
+
+        rig.Time.Advance(TimeSpan.FromDays(2));
+        var liftedAt = rig.Time.GetUtcNow();
+        await rig.AnswerAsync(
+            (await rig.WorkAsync(parked.Epic.Key)).Issue.Parked!.WaitsFor!.IssueKey, parked.QuestionId, "the bank's own");
+        await rig.LiftAsync(parked.Epic.Key);
+        rig.Time.Advance(TimeSpan.FromMinutes(1));
+
+        var told = (await rig.WorkAsync(other.Key)).WhileParked;
+        Assert.True(told is not null, $"the first read of {other.Key} says nothing of the pause");
+        Assert.Equal((Now, liftedAt), (told!.From, told.To));
+        Assert.Equal("which processor?", told.Question!.Body);
+        Assert.Equal("the bank's own", Assert.Single(told.Question.Answers).Body);
+    }
+
     private static async Task<(Rig Rig, Parked Parked, DateTimeOffset LiftedAt)> SplitAnswerAndLiftAsync(bool splitByAKey)
     {
         var rig = await Rig.SeedAsync(acrossProjects: true);
@@ -262,7 +307,10 @@ public class ParkedSplitToReturnTests
         public int OtherProjectId { get; init; }
 
         /// <summary>The one person who writes. Live to the reads too, so a level set by them can cross a project line.</summary>
-        private readonly Actor ada = new(ActorKind.Person, Guid.NewGuid(), "Ada");
+        private Actor ada = new(ActorKind.Person, Guid.NewGuid(), "Ada");
+
+        /// <summary>Whether the writer is the local person and the reads are a real directory's, asked as a key that belongs to nobody.</summary>
+        private bool localWriter;
 
         /// <summary>The one clock every controller reads, so the walk can move it.</summary>
         public FakeTimeProvider Time { get; } = new(Now);
@@ -287,7 +335,7 @@ public class ParkedSplitToReturnTests
         public HatchContext Context() =>
             new(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(Connection).Options);
 
-        public static async Task<Rig> SeedAsync(bool acrossProjects = false)
+        public static async Task<Rig> SeedAsync(bool acrossProjects = false, bool localWriter = false)
         {
             var connection = await HatchDatabase.PrepareAsync();
             await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connection).Options);
@@ -366,7 +414,17 @@ public class ParkedSplitToReturnTests
                 QuestionId = question.Id,
                 Todo = todo.Id,
             };
-            rig.readers.Live.Add(rig.ada);
+            if (localWriter)
+            {
+                // The person sign-in off names, who no directory lists for a key: the reads must count them on their own.
+                rig.ada = new Actor(ActorKind.Person, LocalCaller.PersonId, "Ada");
+                rig.localWriter = true;
+            }
+            else
+            {
+                rig.readers.Live.Add(rig.ada);
+            }
+
             return rig;
         }
 
@@ -567,15 +625,41 @@ public class ParkedSplitToReturnTests
             return Assert.IsType<WorkDto>(result.Value ?? (result.Result as OkObjectResult)?.Value);
         }
 
+        /// <summary>
+        /// Who a runner's read asks, and who it says is calling: the stub directory and a stub caller, or - for the local
+        /// person's own writes - a real directory and identity over a request that presents a key with no owner. New for
+        /// each read, as a request's are.
+        /// </summary>
+        private (IActorDirectory Actors, ICallerIdentity Caller) Reading()
+        {
+            var key = new EfApiKey { Name = "hatch-loop", Prefix = "hatch_ak_", Hash = [], CreatedAt = Now };
+            if (!localWriter) return (readers, new WorkControllerTests.StubCallerIdentity { Key = key });
+
+            var context = new DefaultHttpContext();
+            context.SetApiKey(key);
+            var options = Options.Create(new AuthOptions());
+            var settings = new StubSiteSettings();
+            var caller = new CallerIdentity(
+                new HttpContextAccessor { HttpContext = context }, new StubAuthService(), options, settings);
+
+            return (new ActorDirectory(RosterSeed.NewAppDb(), caller, Time, settings, options), caller);
+        }
+
         private WorkController WorkController(HatchContext db)
         {
-            var caller = new WorkControllerTests.StubCallerIdentity
-            {
-                Key = new EfApiKey { Name = "hatch-loop", Prefix = "hatch_ak_", Hash = [], CreatedAt = Now },
-            };
+            var (actors, caller) = Reading();
             return new WorkController(
-                db, readers, TestClaims.With(), Time, Options.Create(new HatchOptions()), new RankService(db), caller,
+                db, actors, TestClaims.With(), Time, Options.Create(new HatchOptions()), new RankService(db), caller,
                 runners, Keys, Sessions);
+        }
+
+        /// <summary>The queue a runner's key reads, and the entry for one ticket in it.</summary>
+        public async Task<QueueEntryDto?> QueueEntryAsync(string key)
+        {
+            await using var db = Context();
+            var result = await WorkController(db).GetQueue(ct: default);
+            var queue = Assert.IsAssignableFrom<IReadOnlyList<QueueEntryDto>>(result.Value ?? (result.Result as OkObjectResult)?.Value);
+            return queue.FirstOrDefault(e => e.Issue.Key == key);
         }
 
         /// <summary>The ticket the dispatcher would send a runner next, or null where it sends none.</summary>
@@ -591,7 +675,7 @@ public class ParkedSplitToReturnTests
         public async Task<ScanRow?> ScanRowAsync(long id)
         {
             await using var db = Context();
-            var dispatch = new Dispatch(db, readers, TestClaims.With(), Time);
+            var dispatch = new Dispatch(db, Reading().Actors, TestClaims.With(), Time);
             var scan = await dispatch.ScanAsync(ScanCaller.Next, 0, null, null, RepositoryDeclaration.Undeclared, false, default);
             return scan.Rows.FirstOrDefault(r => r.Issue.Id == id);
         }

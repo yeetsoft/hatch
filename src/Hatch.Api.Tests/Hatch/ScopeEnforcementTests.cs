@@ -355,6 +355,8 @@ public class ScopeEnforcementTests
         public Task<Actor?> MeAsync(CancellationToken ct) => throw new InvalidOperationException("boom");
 
         public Task<Actor?> PrincipalAsync(CancellationToken ct) => throw new InvalidOperationException("boom");
+
+        public Task<Guid?> LocalSetterAsync(CancellationToken ct) => throw new InvalidOperationException("boom");
     }
 
     // ---- The filter ----

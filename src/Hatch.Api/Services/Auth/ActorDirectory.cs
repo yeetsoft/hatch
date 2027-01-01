@@ -109,6 +109,13 @@ public interface IActorDirectory
     /// own name.
     /// </remarks>
     Task<Actor?> PrincipalAsync(CancellationToken ct);
+
+    /// <summary>
+    /// The local person's id where nobody else could sign in, whoever is asking - a person, a key, a job - else null.
+    /// What a level the local person set across a project line needs to count for a runner's read, which
+    /// <see cref="LiveAsync"/> lists the local person for only on a request that presents no key.
+    /// </summary>
+    Task<Guid?> LocalSetterAsync(CancellationToken ct);
 }
 
 /// <summary>
@@ -201,5 +208,21 @@ public class ActorDirectory(
         var configured = (await settings.GetAsync(ct)).LocalPersonName;
         var name = LocalCaller.PersonNameOf(configured, options.Value.LocalPerson.Name);
         return new Actor(ActorKind.Person, LocalCaller.PersonId, name);
+    }
+
+    /// <summary>
+    /// The local person's id under the same three conditions <see cref="CallerIdentity.LocalAsync"/> holds, less the
+    /// two about who is asking: the wall is off, no sign-in authority is configured and nobody is enrolled.
+    /// </summary>
+    /// <remarks>
+    /// Enrolment is read off <see cref="LiveAsync"/>, which is cached, so this costs no statement of its own.
+    /// </remarks>
+    public async Task<Guid?> LocalSetterAsync(CancellationToken ct)
+    {
+        if (options.Value.Enabled) return null;
+
+        var anyPerson = (await LiveAsync(ct)).Any(a => a.Kind == ActorKind.Person && a.Id != LocalCaller.PersonId);
+
+        return LocalCaller.PersonSpeaks(options.Value.Google.Configured, anyPerson) ? LocalCaller.PersonId : null;
     }
 }
