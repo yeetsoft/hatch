@@ -198,6 +198,7 @@ public sealed class IssueCommands(Cli cli)
         cli.Say.Line($"{issue.Key}  [{issue.Type}]  {issue.Title}");
         cli.Say.Line($"status:   {column}");
         if (issue.Claim is { } claim) cli.Say.Line(RunnerLine(claim, cli.Clock.GetUtcNow()));
+        if (issue.SplitWaiting is { Length: > 0 } split) cli.Say.Line($"split:        {split}");
 
         // Said only where it is set, the way the parent, the dates and the
         // edges below are. Nearly every ticket is normal, and a line saying so

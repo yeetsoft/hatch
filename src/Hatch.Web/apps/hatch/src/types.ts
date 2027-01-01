@@ -1262,6 +1262,8 @@ export interface Issue {
   splitAskedQuestionId?: number | null;
   /** See IssueCard.splitAskedQuestion. See IssueDto.SplitAskedQuestion. */
   splitAskedQuestion?: string | null;
+  /** What a marked ticket is waiting to be split at, as one sentence. See IssueDto.SplitWaiting. */
+  splitWaiting?: string | null;
   /** A pull request written and waiting to be opened, or absent. See IssueDto.WaitingPullRequest. */
   waitingPullRequest?: WaitingPullRequest | null;
   /** See IssueCard.onePr and IssueDto.OnePr. */
@@ -1477,8 +1479,9 @@ export interface QuestionSettle {
   /** The recommended option needs a person to do something. */
   needsPerson: boolean;
   /** Why it never settles: `stopped`, `level-set`, `no-wait`,
-      `no-recommendation`, `needs-person`, `dangerous`, `no-grade` or `parked`
-      (the clock is stopped while the ticket is parked). */
+      `no-recommendation`, `needs-person`, `dangerous`, `no-grade`, `parked`
+      (the clock is stopped while the ticket is parked) or `split` (stopped
+      while the ticket is waiting to be split). */
   why: string | null;
   /** The sentence for `why`. */
   whyText: string | null;

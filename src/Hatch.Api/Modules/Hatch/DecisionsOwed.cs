@@ -63,6 +63,7 @@ public static class DecisionsOwed
         var pullRequests = ids.ToDictionary(id => id, _ => new List<string>());
 
         var waiting = await (await Questions.WaitingAsync(db, ct, ignoreFilters: true))
+            .NotForSplit()
             .Where(c => ids.Contains(c.Issue!.ProjectId))
             .OrderBy(c => c.Issue!.ProjectId).ThenBy(c => c.Issue!.Number).ThenBy(c => c.Id)
             .Select(c => new { c.IssueId, c.Issue!.ProjectId, ProjectKey = c.Issue.Project!.Key, c.Issue.Number })

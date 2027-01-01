@@ -1529,6 +1529,7 @@ public record IssueClaimDto(
 /// <param name="SplitAskedAt">When a person marked this ticket to be split, or null while it is not marked. See <see cref="EfHatchIssue.SplitAskedAt"/>. Trailing and defaulted.</param>
 /// <param name="SplitAskedQuestionId">The open question on this ticket that the mark names; null when not marked. Trailing and defaulted.</param>
 /// <param name="SplitAskedQuestion">The words of that question; null when not marked. Trailing and defaulted.</param>
+/// <param name="SplitWaiting">What a marked ticket is waiting to be split at, as one sentence - the queue's and the train reads' own; null when not marked. Trailing and defaulted.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1654,7 +1655,8 @@ public record IssueDto(
     IReadOnlyList<SplitLineageDto> SplitLineage = null!,
     DateTimeOffset? SplitAskedAt = null,
     long? SplitAskedQuestionId = null,
-    string? SplitAskedQuestion = null)
+    string? SplitAskedQuestion = null,
+    string? SplitWaiting = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -7224,6 +7226,9 @@ public static class WorkKinds
 
     /// <summary>An ambition aimed at the row that works out a change: a session weighs each open epic beneath it against what its capabilities gained, lost or had rewritten.</summary>
     public const string Change = "change";
+
+    /// <summary>A ticket a person marked to be split, aimed at the row that splits: a session splits it where it stands, or says why not.</summary>
+    public const string Split = "split";
 }
 
 /// <summary>Which of the seven reasons carried a hop - see WorkDto.HopKind.</summary>

@@ -55,7 +55,9 @@ public sealed class Preemption(HatchContext db, Dispatch dispatch, IssueClaims c
         // Rule 1: some emergency issue is actionable and unclaimed. The scan
         // above ran only because AnyOpenEmergencyAsync said one might be.
         var emergencyRows = scan.Rows
-            .Where(r => r.EffectivePriority == PriorityLevels.Emergency && r.Blocked is null)
+            // A split row is not counted: this scan cannot know which runner can split, and one that cannot
+            // would be preempted for work it is then refused.
+            .Where(r => r.EffectivePriority == PriorityLevels.Emergency && r.Blocked is null && r.Kind != WorkKinds.Split)
             .ToList();
         if (emergencyRows.Count == 0) return null;
 

@@ -13148,6 +13148,20 @@ moot while no session sets `CODEX_HOME`.
 
 ### What makes an issue actionable
 
+**A ticket marked to be split is judged apart.** While a person's mark stands
+(`SplitAskedAt`, set by `PUT /issues/{key}/split-request`), the conditions below
+are not asked. The one thing the board offers, moves or merges for it is a split
+session on the row flagged `Splits` (`WorkKinds.Split`), from its column to the
+same column. Marked tickets are walked before every tier, emergency included, and
+park no tier. `Dispatch.SplitBlocked` is the whole list of what holds one, in
+order: a live claim; a stall or hold; a pause; no row that splits; a protected
+column; the pace of a low or economy ticket; `--mine`; the runner's repository,
+projects, tags, omission, model, refusal and column rule; the usage hold; and a
+`hatch` that has not sent `splits=true`. It is never deferred to a peer, since no
+peer can be judged for `splits`. No hop carries it, the merge train passes it
+over as it does a parked one, and preemption does not count it. The question the
+mark names is off the Ballot and the waiting lists, and does not settle.
+
 Twenty-six conditions, the twenty-third a way out of the twenty-second rather than
 one more gate, the twenty-fourth a fact about the issue rather than another way
 out, the twenty-fifth a fact about the walk rather than either, and the

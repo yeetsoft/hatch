@@ -460,7 +460,9 @@ public static class IssueProjection
                 SplitLineage: SplitLineageRead.Shown(splitsOf.GetValueOrDefault(issue.Id), disclosed),
                 SplitAskedAt: issue.SplitAskedAt,
                 SplitAskedQuestionId: issue.SplitAskedQuestionId,
-                SplitAskedQuestion: issue.SplitAskedQuestionId is { } asked ? splitAskedTexts.GetValueOrDefault(asked) : null);
+                SplitAskedQuestion: issue.SplitAskedQuestionId is { } asked ? splitAskedTexts.GetValueOrDefault(asked) : null,
+                SplitWaiting: issue.SplitAskedAt is null ? null
+                    : SplitRequests.Waiting(issue.SplitAskedQuestionId is { } waitingOn ? splitAskedTexts.GetValueOrDefault(waitingOn) : null));
         });
     }
 

@@ -75,6 +75,20 @@ public class AwayMessagesTests
     }
 
     [Fact]
+    public async Task TheQuestionASplitNames_IsSentToNobody()
+    {
+        var w = await World.NewAsync();
+        var (issue, question) = await w.AskAsync(NoneRecommended);
+        issue.SplitAskedAt = Start;
+        issue.SplitAskedQuestionId = question.Id;
+        await w.H.Db.SaveChangesAsync();
+
+        await w.JobAsync();
+
+        Assert.Empty(await w.DirectAsync());
+    }
+
+    [Fact]
     public async Task APressAnswersInTheApproversName_AndTheMessageSaysSo()
     {
         var w = await World.NewAsync();

@@ -1495,6 +1495,26 @@ public class TrainsTests
     }
 
     [Fact]
+    public async Task Marked_ARowWaitingToBeSplit_TakesNoPlaceInTheLine_AndSaysSo()
+    {
+        var rig = await NewAsync();
+        await rig.LoopRunnerAsync(RunnerName());
+        await rig.ProjectAsync("AAA");
+        var marked = await rig.IssueAsync("AAA", 1, rig.MergesId, rank: 1, edit: i => i.SplitAskedAt = Now);
+        var next = await rig.IssueAsync("AAA", 2, rig.MergesId, rank: 2);
+        await rig.MergeCheckAsync(marked, MergeVerdicts.Clean);
+        await rig.MergeCheckAsync(next, MergeVerdicts.Clean);
+
+        var train = Assert.Single((await rig.ReadAsync()).Trains);
+
+        var lined = Assert.Single(train.Approved);
+        Assert.Equal(("AAA-2", 1), (lined.Key, lined.Place));
+        var row = Assert.Single(train.Parked!);
+        Assert.Equal("AAA-1", row.Key);
+        Assert.Equal("waiting to be split", row.Sentence);
+    }
+
+    [Fact]
     public async Task TheDriversMergeInterval_ReadsInTheDriverTheNextSentenceAndTheMovers()
     {
         var rig = await NewAsync();

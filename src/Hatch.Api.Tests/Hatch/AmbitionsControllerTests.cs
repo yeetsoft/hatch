@@ -802,6 +802,27 @@ public class AmbitionsControllerTests
     }
 
     [Fact]
+    public async Task Decisions_LeaveOutTheQuestionASplitNames()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition", "a");
+        var epic = await h.FileAsync("epic", "e", parentId: ambition.Id);
+        var story = await h.FileAsync("story", "s", parentId: epic.Id);
+        var named = await h.AskAsync(story, "split where?", level: QuestionLevels.HoldName);
+        await h.AskAsync(story, "counted?", level: QuestionLevels.HoldName);
+        var row = await h.Db.Issues.FirstAsync(i => i.Id == story.Id);
+        row.SplitAskedAt = Now;
+        row.SplitAskedQuestionId = named.Id;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(1, Assert.Single(await h.ReadAsync()).Decisions);
+
+        // Answered, it is no longer counted, so nothing is taken off the other one.
+        await h.AnswerAsync(named);
+        Assert.Equal(1, Assert.Single(await h.ReadAsync()).Decisions);
+    }
+
+    [Fact]
     public async Task Decisions_LeaveOutAQuestionOnAParkedTicket_AndCountItWhenItComesBack()
     {
         var h = await NewAsync();

@@ -1659,6 +1659,23 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Attention_LeavesOutTheQuestionASplitNames_AndNoOther()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "to be split", h.Todo);
+        var named = await h.AskAsync(issue, "where does it come apart?");
+        await h.AskAsync(issue, "and which colour?");
+        var row = await h.Db.Issues.FirstAsync(i => i.Id == issue.Id);
+        row.SplitAskedAt = Now;
+        row.SplitAskedQuestionId = named.Id;
+        await h.Db.SaveChangesAsync();
+
+        var questions = Value(await h.Attention.GetAttention(default)).Questions;
+
+        Assert.Equal("and which colour?", Assert.Single(questions).Body);
+    }
+
+    [Fact]
     public async Task Attention_LeavesOutAQuestionSomebodyHasAnswered()
     {
         var h = await NewAsync();

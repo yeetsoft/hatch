@@ -274,6 +274,7 @@ public class BoardHealthController(
         }
 
         var waiting = (await (await Questions.WaitingAsync(db, ct))
+                .NotForSplit()
                 .Select(c => new { c.IssueId, c.CreatedAt, ProjectKey = c.Issue!.Project!.Key })
                 .ToListAsync(ct))
             .Where(c => (scope is null || scope.Contains(c.ProjectKey)) && !tree.IsParked(c.IssueId))

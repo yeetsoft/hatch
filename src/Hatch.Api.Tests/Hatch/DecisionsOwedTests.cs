@@ -44,6 +44,21 @@ public class DecisionsOwedTests
     }
 
     [Fact]
+    public async Task TheQuestionASplitNames_AddsNothing()
+    {
+        var h = await NewAsync();
+        var asked = await h.IssueAsync(h.InProgress);
+        var named = await h.QuestionAsync(asked);
+        await h.QuestionAsync(asked);
+        var row = await h.Db.Issues.FirstAsync(i => i.Id == asked.Id);
+        row.SplitAskedAt = Now;
+        row.SplitAskedQuestionId = named.Id;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(1, (await h.ReadAsync())[h.ProjectId].Owed);
+    }
+
+    [Fact]
     public async Task AnAnsweredQuestion_AddsNothing()
     {
         var h = await NewAsync();
