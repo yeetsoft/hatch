@@ -275,6 +275,12 @@ public class QueryFilterAuditTests
             + "still says it waits. What leaves of a hidden ticket is that one fact: ParkedRead.Shown sends its key and the "
             + "question's words only where the caller may see the ticket."
             + " List: the read is narrowed to boards, so a list's ticket never leaves it."),
+        ["WhileParkedRead.ForAsync"] = (1, ListRule.LeftOut,
+            "The question a ticket that has come back from a pause waited for, its own or the nearest ancestor's "
+            + "(HA-4153). A hidden parent can have paused a visible ticket, so the chain is read past the caller's scope "
+            + "for one question id. The question itself is then read through the caller's own comments, so a hidden one "
+            + "leaves as the fact that the ticket waited, with no key or words."
+            + " List: the read is narrowed to boards, so a list's ticket never leaves it."),
         ["PauseTrail.ProjectSpansAsync"] = (2, ListRule.LeftOut,
             "When each project was paused, for the cards, issues and stays whose age leaves paused time out (HA-3747), "
             + "and for the time split, which charges parked time to no reason (HA-4130). "
