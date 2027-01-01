@@ -35,6 +35,14 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     public const string Column = ".hatch-column";
 
     /// <summary>
+    /// The board page while its health strip is still to come: the page's root carries <c>data-strip="pending"</c>
+    /// from its first draw until the strip's first read has been answered, and not at all when the strip is
+    /// hidden (<c>stripMark</c>, <c>apps/hatch/src/lib/boardStrip.ts</c>). The strip lands above the columns and
+    /// moves every card down, so <see cref="WaitForFirstColumnAsync"/> waits for this to match nothing.
+    /// </summary>
+    public const string StripPending = ".hatch-board-page[data-strip='pending']";
+
+    /// <summary>
     /// The issue page's Description section, found by its heading: <c>#description</c> is a storage key
     /// and never an element id (<c>IssueSection.tsx</c>). The heading is matched as a prefix because it grows a
     /// suffix once a person has written the text (<c>descriptionHeading</c>, <c>issueTexts.ts</c>), and an exact
@@ -711,8 +719,20 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         deadline.BoundAsync("waiting for the top bar", () => page!.Locator(TopBar).WaitForAsync(new() { State = WaitForSelectorState.Visible }));
 
     /// <summary>
-    /// The first column, or the board's own statement that it has none -
-    /// which is not a render failure but a database one, and says so.
+    /// The board, ready to be measured or pressed: the first column, or the board's own statement that it
+    /// has none - which is not a render failure but a database one, and says so - and then the health
+    /// strip landed.
+    ///
+    /// <para>The strip is drawn above the columns when its own read answers, which is after the cards are
+    /// already on the page, and it moves every card down. A case that read where something was in between
+    /// measured a board about to move: four cases were mended for it one at a time, and a fifth turned the
+    /// trunk red, before this waited for all of them (HA-3377, HA-3384, HA-4274). The page says its strip is
+    /// still to come (<see cref="StripPending"/>), so this waits on the page and not on the clock: a board
+    /// with its strip hidden carries no mark and is not held, and neither is one whose strip's first read
+    /// failed, which draws nothing. <c>BoardWaitTests</c> holds the read and fails if this returns early.</para>
+    ///
+    /// <para>A case that stalls here has a board whose strip never got an answer: it holds
+    /// <c>/api/board/health</c> open, or the project list the strip waits for never loaded.</para>
     /// </summary>
     public async Task WaitForFirstColumnAsync(Deadline deadline)
     {
@@ -723,6 +743,9 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
         if (await columns.CountAsync() == 0)
             throw new InvalidOperationException($"The board said \"{EmptyBoard}\": the module migrations did not run against the scratch database.");
+
+        await deadline.BoundAsync("waiting for the board's health strip", () =>
+            page.Locator(StripPending).WaitForAsync(new() { State = WaitForSelectorState.Detached }));
     }
 
     /// <summary>

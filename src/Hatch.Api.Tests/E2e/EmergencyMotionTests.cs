@@ -207,18 +207,22 @@ public class EmergencyMotionTests(ITestOutputHelper output)
 
     /// <summary>
     /// The upright emergency's flame body, sampled every 50ms for a second and a half: its bottom edge (the
-    /// base) must hold still while its height changes. Both are in CSS pixels. The pre-approved bug's flame
-    /// is turned back off the tile, so its base is not its bottom edge.
+    /// base) must hold still while its height changes. Both are in CSS pixels. The base is read against the
+    /// top of the flame's own tile, the <c>svg</c> it is drawn in, and not against the page: a card that
+    /// moves while it is watched, as every card did when the board's health strip landed above the columns
+    /// (HA-4274), carries its flame with it, and that is not the flame's base moving. The pre-approved bug's
+    /// flame is turned back off the tile, so its base is not its bottom edge.
     /// </summary>
     private const string WatchFlame = """
         async () => {
           const card = [...document.querySelectorAll('.hatch-card:not(.hatch-card-preview)')]
             .find((c) => c.querySelector('.hatch-card-title')?.textContent === 'Emergency task');
           const body = card.querySelector('.hatch-type-tile-flame-body');
+          const tile = body.ownerSVGElement;
           const bottoms = [], heights = [];
           for (let i = 0; i < 30; i++) {
             const r = body.getBoundingClientRect();
-            bottoms.push(r.bottom);
+            bottoms.push(r.bottom - tile.getBoundingClientRect().top);
             heights.push(r.height);
             await new Promise((resolve) => setTimeout(resolve, 50));
           }

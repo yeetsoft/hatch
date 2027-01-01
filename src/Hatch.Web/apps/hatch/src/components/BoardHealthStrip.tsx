@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { axisSentence, flowHref, hasStrip, readout } from '../lib/boardHealth';
 import type { HealthWindow, Tile } from '../lib/boardHealth';
 import { readStripWindow, writeStripWindow } from '../lib/boardStrip';
@@ -133,21 +133,33 @@ export function BoardHealthPhoneView({
  *
  * Not read until the scope has loaded: before then the keys are not known, and
  * an unscoped read would draw every project for a moment.
+ *
+ * `onSettled` is called once this mount's first read has been answered, with
+ * an answer or a failure, and after whatever it drew is in the page. Until
+ * then the strip is still to come: it lands above the columns and moves every
+ * card down. It has to be the same function on every render, or it is called
+ * again.
  */
-export function BoardHealthStrip() {
+export function BoardHealthStrip({ onSettled }: { onSettled?: () => void }) {
   const scope = useScope();
 
-  return scope.loaded ? <ScopedStrip scopeKeys={scope.isScoped ? scope.keys : []} /> : null;
+  return scope.loaded ? <ScopedStrip scopeKeys={scope.isScoped ? scope.keys : []} onSettled={onSettled} /> : null;
 }
 
-function ScopedStrip({ scopeKeys }: { scopeKeys: string[] }) {
+function ScopedStrip({ scopeKeys, onSettled }: { scopeKeys: string[]; onSettled?: () => void }) {
   const [chosen, setChosen] = useState<HealthWindow>(readStripWindow);
   const [index, setIndex] = useState<number | null>(null);
   /* Open or closed is this mount's alone: not stored, and a phone starts closed. */
   const [open, setOpen] = useState(false);
   const controls = useId();
   const phone = usePhone();
-  const answer = useBoardHealth(chosen, scopeKeys);
+  const { answer, settled } = useBoardHealth(chosen, scopeKeys);
+  /* Above the early return, so a first read that fails is said too. An effect
+     runs after the render that drew the answer is in the page, so the strip is
+     there by the time the page hears of it. */
+  useEffect(() => {
+    if (settled) onSettled?.();
+  }, [settled, onSettled]);
   if (!answer) return null;
 
   const shared = {

@@ -2,7 +2,9 @@
    and which window it reads. Two choices in the browser's own storage,
    namespaced next to `hatch.board.types` (lib/filter.ts), read and written the
    way readBoardTypes and writeBoardTypes are - try/catch around
-   `localStorage`, a bad stored value falling back to the default. */
+   `localStorage`, a bad stored value falling back to the default.
+
+   And, last, what the page says while a shown strip is still to come. */
 
 import { DEFAULT_HEALTH_WINDOW, type HealthWindow, parseHealthWindow } from './boardHealth';
 
@@ -52,4 +54,14 @@ export function writeStripWindow(choice: HealthWindow): void {
   } catch {
     /* See above. */
   }
+}
+
+/** What the board page's root carries as `data-strip`: `pending` while the
+    strip is shown and its first read has not been answered, and nothing
+    otherwise - a hidden strip is not coming, and an answered read has drawn
+    whatever it was going to. The strip lands above the columns and moves every
+    card down, so this is what a program waits on before it reads where
+    anything on the board is. Nothing is drawn from it. */
+export function stripMark(shown: boolean, settled: boolean): 'pending' | undefined {
+  return shown && !settled ? 'pending' : undefined;
 }
