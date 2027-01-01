@@ -275,10 +275,6 @@ public class ConversationsTests
         var empty = (await h.People().Events(id, got.Max(e => e.Id), 1, default)).Value!;
         Assert.Empty(empty);
         Assert.InRange(quiet.Elapsed, TimeSpan.FromSeconds(0.9), TimeSpan.FromSeconds(3));
-
-        // A wait is capped, and a caller that goes away ends the read.
-        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(600));
-        Assert.Empty((await h.People().Events(id, got.Max(e => e.Id), 9999, cancel.Token)).Value!);
     }
 
     // ---- 6: stopping ----

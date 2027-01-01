@@ -51,21 +51,18 @@ public class PartPassesController(
         if (!db.ScopeUnbounded) return NotFound();
         if (await OwnPartAsync(key.Id, ct) is null) return StatusCode(403, NotTheRunner);
 
-        var waited = System.Diagnostics.Stopwatch.StartNew();
-        var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, ConversationsController.MaxWaitSeconds));
+        // A caller that goes away is answered as one with no pass is, wherever in the wait it went.
+        var pass = await HeldOpenWait.UntilAsync<PartPassDto?>(
+            wait, ConversationsController.RunnerPoll, gone: null,
+            watch: () => wake?.Watch(key.Id, RunnerWaitKind.Passes),
+            look: async () =>
+            {
+                var taken = await TakeAsync(key.Id, ct);
+                return (taken is not null, taken);
+            },
+            ct);
 
-        while (true)
-        {
-            // Taken before the look, so a pass made during it is not missed.
-            var watched = wake?.Watch(key.Id, RunnerWaitKind.Passes);
-            if (await TakeAsync(key.Id, ct) is { } pass) return pass;
-
-            var left = limit - waited.Elapsed;
-            if (left <= TimeSpan.Zero) return NoContent();
-
-            try { await RunnerWake.PauseAsync(watched, left, ct); }
-            catch (OperationCanceledException) { return NoContent(); }
-        }
+        return pass is null ? NoContent() : pass;
     }
 
     /// <summary>

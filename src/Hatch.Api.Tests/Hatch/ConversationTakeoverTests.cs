@@ -517,9 +517,9 @@ public class ConversationTakeoverTests
         private RunnerTakeovers Rules(HatchContext db) => new(db, new RunnerSessions(rule), time, Wake);
 
         /// <summary>The conversation routes, as the person the caller is now.</summary>
-        public ConversationsController People()
+        public ConversationsController People(Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? counter = null)
         {
-            var db = Connect();
+            var db = Connect(counter);
             return new(db, Caller, auth, keys, new RunnerSessions(rule), time, rule, TestClaims.With(), Rules(db), Wake);
         }
 
