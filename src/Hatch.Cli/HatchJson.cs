@@ -138,6 +138,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(ContributionRequest))]
 [JsonSerializable(typeof(ContributionDto))]
 [JsonSerializable(typeof(ReleaseNoteRequest))]
+[JsonSerializable(typeof(SplitDeclinedRequest))]
 [JsonSerializable(typeof(WorkLogEntryRequest))]
 [JsonSerializable(typeof(ClaimRequest))]
 [JsonSerializable(typeof(ClaimHeartbeatRequest))]

@@ -193,6 +193,28 @@ moving once at the end, is left out, since a design session moves nothing.
 A session that records `designed` and leaves the ticket where it stands is not a
 stall, and its claim is released as worked.
 
+### Split this ticket
+
+Only when the dispatch is a split one: a ticket a person marked to be split,
+sent to the row that splits. The section says who marked it, when, and the
+question it was marked at, in the question's own words; it names "a person"
+where the board did not say who. It then says what the session is for: to split
+the ticket where that question falls, or to say why it will not. It lists the
+calls, `hatch split <key> --plan`, `--waits-for` or `--question` for a split, a
+cut of one ticket in two, and `hatch split <key> --not-alone "why"` to decline.
+[`hatch split`](cli-reference#split) has the flags.
+
+*No pull request from this row* says there is nothing to push, so no branch is
+cut and `hatch pr` is not run. The sentence in *Reaching Hatch* about claiming
+being the marker is left out, as is `hatch start`. *Where this increment ends*
+says the ticket stays in its column, and that the session ends by splitting it
+or declining with a reason; where a decision is not its own it asks with
+`hatch ask <key> --reason <why>` and stops. It names no move and no pull
+request.
+
+A session that splits, or declines, is not a stall, and its claim is released
+as worked. One that does neither is a stall.
+
 ### The change to work out
 
 Only when the dispatch carries a change: an ambition whose capabilities were

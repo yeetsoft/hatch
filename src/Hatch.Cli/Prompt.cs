@@ -113,8 +113,10 @@ public static class Prompt
         // A marked issue on the design row is designed on the ticket: the design
         // is a Specification or an attachment, never a commit.
         var designs = work.Playbook?.Designs == true;
+        // A ticket a person marked to be split is split, or declined, on the ticket: nothing for it to commit.
+        var splitting = work.Kind == WorkKinds.Split;
         var deniesGitWrites = DeniesGitWrites(work.Playbook?.DeniedTools) || work.Kind == WorkKinds.Answer
-            || work.Changing is not null || designs;
+            || work.Changing is not null || designs || splitting;
         var writesCode = WritesCode(work, deniesGitWrites);
         if (work.TrunkOutages?.Where(o => o.IsThisIssue).ToList() is { Count: > 0 } fixes) lines.AddRange(TrunkFix(fixes));
         // After the section for the ticket that fixes the trunk, which it does not
@@ -130,6 +132,7 @@ public static class Prompt
         // children: a brief can go stale while it waits, and this is what
         // happened to the files it names in the meantime.
         if (since is { Count: > 0 }) lines.AddRange(Since(since));
+        if (splitting) lines.AddRange(SplitThis(work));
         // Then what the commits cannot show: the board's own account of the pause.
         if (work.WhileParked is { } parked) lines.AddRange(WhileParked(parked, writesCode && !BeforeImplementation(work)));
 
@@ -318,13 +321,13 @@ public static class Prompt
             isCheck: work.Playbook?.IsCheck == true, failStatus: work.FailStatusName,
             trunkLanding: trunkLanding,
             asksReleaseNote: work.AsksReleaseNote, issueType: issue.Type, releaseNoteFor: work.ReleaseNoteFor,
-            startsHere: BoundForImplementation(work), deniesGitWrites: deniesGitWrites,
+            startsHere: BoundForImplementation(work) && !splitting, deniesGitWrites: deniesGitWrites,
             offersNoCode: work.OffersNoCode ?? true,
             buildsPast: work.BuildPast is { Count: > 0 },
             staysPut: issue.Type == "ambition" && work.FromStatus.Id == work.ToStatus?.Id && work.Answering is null
                 && work.Changing is null,
             answering: work.Answering, changing: work.Changing, shaping: work.Shaping is not null,
-            designs: designs,
+            designs: designs, splitting: splitting,
             readmeAt: branches?.Where(b => b.TrunkLanding && b.AsksReadme).Select(b => b.Path).ToList(),
             briefIsSpecification: briefIsSpecification, projectKey: issue.ProjectKey,
             titleLevel: issue.TitleLevel, titleStandIn: issue.TitleStandIn == true,
@@ -1491,7 +1494,7 @@ public static class Prompt
         bool buildsPast = false, bool staysPut = false, WorkQuestionDto? answering = null,
         WorkChangeDto? changing = null, IReadOnlyList<string>? readmeAt = null, bool shaping = false,
         bool briefIsSpecification = false, string? titleLevel = null, bool titleStandIn = false,
-        string? projectKey = null, bool writesCode = false, bool designs = false,
+        string? projectKey = null, bool writesCode = false, bool designs = false, bool splitting = false,
         bool? keysPickModels = null, bool hasChildren = false) =>
     [
         "## Reaching Hatch",
@@ -1553,7 +1556,7 @@ public static class Prompt
             "operator should think before running it (200 characters at most).",
             "",
         }),
-        ..(isCheck || startsHere || answering is not null || changing is not null || designs ? Array.Empty<string>() : new[]
+        ..(isCheck || startsHere || answering is not null || changing is not null || designs || splitting ? Array.Empty<string>() : new[]
         {
             "Claiming is the marker that you have started. The ticket moves once, at the end.",
             "",
@@ -1578,7 +1581,7 @@ public static class Prompt
         }),
         ..(isCheck ? Array.Empty<string>() : PickingModels(keysPickModels)),
         ..HowItShouldRead,
-        ..(deniesGitWrites ? NoPullRequest(key, designs)
+        ..(deniesGitWrites ? NoPullRequest(key, designs, splitting)
             : trunkLanding ? Landing(key, readmeAt)
             : sharedStory is null ? PullRequest(key, issueUrl, sharesPullRequest ? issueType ?? "story" : null, offersNoCode)
             : SharedPullRequest(key, sharedStory, to, offersNoCode)),
@@ -1614,6 +1617,7 @@ public static class Prompt
         ..(answering is not null ? AnsweringEnd(answering)
         : changing is not null ? ChangingEnd(key, changing)
         : designs ? DesignEnd(key, to)
+        : splitting ? SplitEnd(key, to)
         : shaping ? ShapingEnd(key, to)
         : staysPut ? new[]
         {
@@ -1724,6 +1728,64 @@ public static class Prompt
         $"If a decision is not yours to make, ask it with `hatch ask {key} --reason <why>` and stop without",
         "running `hatch designed`: the board sends the ticket back to a design session",
         "once the question is answered.",
+        "Only the operator moves work into a terminal column.",
+    ];
+
+    /// <summary>
+    /// What a split increment is told: a person marked this ticket to be split at a question, and the session
+    /// splits it there or says it will not. Who asked is read from the question the mark names, and is "a person"
+    /// where the board did not send it.
+    /// </summary>
+    private static IEnumerable<string> SplitThis(WorkDto work)
+    {
+        var key = work.Issue.Key;
+        var asked = work.Issue.SplitAskedQuestionId is { } id ? work.Questions.FirstOrDefault(q => q.Id == id) : null;
+        var who = string.IsNullOrWhiteSpace(asked?.AskedBy) ? "a person" : asked.AskedBy;
+        var when = work.Issue.SplitAskedAt is { } at ? $" on {Format.Stamp(at)}" : "";
+        var words = work.Issue.SplitAskedQuestion ?? asked?.Body;
+
+        yield return "## Split this ticket";
+        yield return "";
+        yield return $"{who} marked {key} to be split{when}, at this question:";
+        yield return "";
+        if (words is { Length: > 0 })
+            foreach (var line in words.ReplaceLineEndings("\n").Split('\n')) yield return line;
+        else
+            yield return "(the board sent no words for it)";
+        yield return "";
+        yield return "This session splits the ticket where that question falls, or says why it will not. There is no";
+        yield return "code to write, no pull request to open and no column to move it to: it ends in the column it began in.";
+        yield return "";
+        yield return "```";
+        yield return $"hatch split {key} --plan                  what would move, and nothing is written";
+        yield return $"hatch split {key} --waits-for \"which?\"    split, and park the blocked part on that question";
+        yield return $"hatch split {key} --question <id>         ...or on a question already open";
+        yield return $"hatch split {key} --not-alone \"why\"      decline: the ticket cannot be split, or what stays is not worth landing alone";
+        yield return "```";
+        yield return "";
+        yield return $"Read `hatch split {key} --plan` first; `hatch split -h` has the flags, including the cut of one ticket";
+        yield return "with nothing under it in two. A decline writes your reason on the ticket and takes the mark off; the";
+        yield return "question stays open for the person.";
+        yield return "";
+    }
+
+    /// <summary>
+    /// How a split increment ends. The ticket stays in its column: it is split or declined, and nothing is
+    /// moved and no pull request is opened.
+    /// </summary>
+    private static string[] SplitEnd(string key, string to) =>
+    [
+        $"{key} stays in \"{to}\" when you stop: this increment splits it, or declines to, and does not move it.",
+        "",
+        "End by doing one of the two:",
+        "",
+        "```",
+        $"hatch split {key} ...                 split it, as the section above says",
+        $"hatch split {key} --not-alone \"why\"   decline, and say why",
+        "```",
+        "",
+        $"If a decision is not yours to make, ask it with `hatch ask {key} --reason <why>` and stop without",
+        "splitting or declining. An increment that does neither is recorded as having done nothing.",
         "Only the operator moves work into a terminal column.",
     ];
 
@@ -2189,8 +2251,18 @@ public static class Prompt
     /// pull request section: there is nothing to push, so nothing to open one
     /// on, and the playbook above already says not to try.
     /// </summary>
-    private static string[] NoPullRequest(string key, bool designing = false) =>
-        designing
+    private static string[] NoPullRequest(string key, bool designing = false, bool splitting = false) =>
+        splitting
+            ?
+            [
+                "## No pull request from this row",
+                "",
+                $"This row splits {key}, or says it will not, so there is nothing for it to push and nothing",
+                "to open a pull request on. Do not cut a branch, do not push, and do not run",
+                $"`hatch pr {key}`.",
+                "",
+            ]
+        : designing
             ?
             [
                 "## No pull request from this row",

@@ -124,7 +124,7 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         var who = takers ? "&takers=true" : "";
         var text = descriptions ? "" : "&descriptions=false";
         var small = idle ? "&idle=true" : "";
-        var path = $"/api/work/queue?offsetMinutes={offsetMinutes}{scope}{narrowed}{asking}{who}{text}{small}{Declare(checkouts, clones)}";
+        var path = $"/api/work/queue?offsetMinutes={offsetMinutes}{scope}{narrowed}{asking}{who}{text}{small}{Declare(checkouts, clones)}&splits=true";
         if (!idle) return await Client.GetAsync<List<QueueEntryDto>>(path, ct) ?? [];
 
         var rows = await Client.GetAsync<List<IdleQueueRowDto>>(path, ct) ?? [];
@@ -478,7 +478,7 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         parts.AddRange(DangerousParts());
         parts.AddRange(SigningParts());
         parts.AddRange(ForgeParts());
-        parts.AddRange(SpecificationParts());
+        parts.AddRange(DeclaredReadsParts());
 
         var query = parts.Count == 0 ? "" : $"?{string.Join('&', parts)}";
         return WithIssueUrl(await Client.GetAsync<WorkDto>($"/api/work/{key}{query}", ct));
@@ -644,7 +644,7 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         var narrowed = mine ? "&mine=true" : "";
         var asking = string.IsNullOrEmpty(runner) ? "" : $"&runner={Uri.EscapeDataString(runner)}";
         return WithIssueUrl(await Client.GetAsync<WorkDto>(
-            $"/api/work/next?offsetMinutes={offsetMinutes}{scope}{narrowed}{asking}{Declare(checkouts, clones)}&{string.Join('&', SpecificationParts())}", ct));
+            $"/api/work/next?offsetMinutes={offsetMinutes}{scope}{narrowed}{asking}{Declare(checkouts, clones)}&{string.Join('&', DeclaredReadsParts())}", ct));
     }
 
     /// <summary>
@@ -672,13 +672,16 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     private IEnumerable<string> TagParts() => Tags.Select(t => $"tag={Uri.EscapeDataString(t)}");
 
     /// <summary>
-    /// The declaration that this runner reads the Specification beside the
-    /// description, on the two reads that carry a brief - the next work and a
-    /// named one. Never on the queue, which carries none. Without it the board
-    /// hands an issue's Specification under <c>description</c>, for an older
-    /// runner that reads nothing else.
+    /// What this runner declares on the two reads that carry a brief - the next work and a named one. The queue
+    /// sends <c>splits=true</c> itself, as it sends no brief.
     /// </summary>
-    private static IEnumerable<string> SpecificationParts() => ["specification=true"];
+    /// <remarks>
+    /// <c>specification=true</c>: this runner reads the Specification beside the description. Without it the board
+    /// hands an issue's Specification under <c>description</c>, for an older runner that reads nothing else.
+    /// <c>splits=true</c>: this runner can be sent a ticket marked to be split. Without it the board holds that
+    /// ticket back rather than hand it to a session that would not know what to do.
+    /// </remarks>
+    private static IEnumerable<string> DeclaredReadsParts() => ["specification=true", "splits=true"];
 
     private IEnumerable<string> HasParts() => Has.Select(h => $"has={Uri.EscapeDataString(h)}");
 
@@ -1139,6 +1142,14 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         Client.WriteAsync<IssueDto>(
             HttpMethod.Put, $"/api/issues/{key}/release-note?heldToken={heldToken}",
             new ReleaseNoteRequest(note), ct);
+
+    /// <summary>
+    /// A session says it will not split the ticket it was sent to split, and why. No token goes: the board knows
+    /// the claim by the key's name, as it does for a split.
+    /// </summary>
+    public Task<IssueDto?> DeclineSplitAsync(string key, string reason, CancellationToken ct) =>
+        Client.WriteAsync<IssueDto>(
+            HttpMethod.Post, $"/api/issues/{key}/split-request/declined", new SplitDeclinedRequest(reason), ct);
 
     /// <summary>An answer to a question, which is a comment that names the one it answers.</summary>
     public Task<CommentDto?> AnswerAsync(string key, long questionId, string body, CancellationToken ct) =>

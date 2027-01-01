@@ -1328,7 +1328,7 @@ not mint an issue number - try again".
 | trunk-fix | PUT | `/issues/{key}/trunk-fix` | **person** | A bool, `{ "on": true }` - names the issue as the fix for every failing trunk of its project; `false` lets go of every trunk it fixes |
 | split-request | PUT | `/issues/{key}/split-request` | **person** | `{ "questionId": 12 }` or `{ "words": "..." }`, exactly one - marks a ticket to be split, naming an open question or filing a new one. `409` for a ticket that is finished, set aside, parked, in a protected column or has children |
 | split-request | DELETE | `/issues/{key}/split-request` | **person** | Takes the mark back |
-| split-request/declined | POST | `/issues/{key}/split-request/declined` | key that holds the claim | `{ "reason": "..." }` with `?heldToken=` - comments the reason, clears the mark and leaves the question open |
+| split-request/declined | POST | `/issues/{key}/split-request/declined` | key that holds the claim | `{ "reason": "..." }` with `?heldToken=` where the caller has it, else the claim held under the calling key's own name - comments the reason, clears the mark and leaves the question open |
 | designed | POST | `/issues/{key}/designed` | key or person | No body - says the design for a marked issue is done. `400` `<key> is not marked for design` for an unmarked one |
 | brainstorm | GET | `/issues/{key}/brainstorm` | key or person | What a session handed a brainstorm reads, in one call. `400` `<key> is not a brainstorm` for any other type |
 | screening | GET | `/issues/{key}/screening` | key or person | What a session handed a screening reads, in one call: the pitches to judge and the project's epics. `400` `<key> is not a screening` for any other type |
@@ -1494,8 +1494,8 @@ or that has tickets under it; the first four are the words a split gives. A mark
 writes `split_unasked` `{ reason }`, `reason` one of `withdrawn`, `split`, `answered`, `child`, `finished`, `deferred` and `parked`,
 in the save that ended it. Setting the mark also resumes a stalled or held ticket in its first save, writing `resumed`. `IssueDto`
 carries `splitWaiting`, `waiting to be split at: <the question's first line, cut at 200 characters>`, null where there is no mark.
-A marked ticket's `WorkDto` and queue row have `kind` `split`, a `to` that is the column it stands in, and the row that splits. `split-request/declined` takes `SplitDeclinedRequest(Reason)` and a `heldToken` query, and is a key's:
-the live claim on the ticket, else `409` in the words of `release-note`; a person gets `403`. It adds the reason as a comment,
+A marked ticket's `WorkDto` and queue row have `kind` `split`, a `to` that is the column it stands in, and the row that splits. `split-request/declined` takes `SplitDeclinedRequest(Reason)` and an optional `heldToken` query, and is a key's:
+the live claim on the ticket, proved by the token where one is sent, else `409` in the words of `release-note`, and with none by the claim being held under the calling key's own name, else `409` saying another key holds it (a session never holds the token); a person gets `403`. It adds the reason as a comment,
 writes one `split_declined` event, clears the mark and leaves the question open; a ticket with no mark is `409`. `IssueDto` and
 `IssueCardDto` carry `splitAskedAt`, `splitAskedQuestionId` and `splitAskedQuestion`, all null on an unmarked ticket; the words
 are read only where some row in the answer is marked.

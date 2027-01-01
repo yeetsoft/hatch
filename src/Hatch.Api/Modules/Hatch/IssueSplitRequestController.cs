@@ -138,8 +138,9 @@ public class IssueSplitRequestController(
     /// A session says it will not split the ticket, and why.
     /// </summary>
     /// <remarks>
-    /// <para>For a key that holds the live claim on the ticket, proved by its token as
-    /// <see cref="IssueReleaseNoteController"/> proves it; a person holds no claim and is refused. Adds one comment
+    /// <para>For a key that holds the live claim on the ticket. A token that is sent must match, as
+    /// <see cref="IssueReleaseNoteController"/> proves it; with none - a session never holds one - the claim held
+    /// under the calling key's own name is proof, as a split proves it. A person holds no claim and is refused. Adds one comment
     /// with the reason and one <c>split_declined</c> event, clears the mark, and leaves the question open: the
     /// person still wants it answered.</para>
     /// </remarks>
@@ -157,10 +158,21 @@ public class IssueSplitRequestController(
             return StatusCode(StatusCodes.Status403Forbidden, "declining a split is a session's, for the ticket it holds the claim on; a person takes the mark back");
 
         var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
         if (!claims.IsLive(ClaimSnapshot.Of(issue), now))
             return Conflict($"{key} holds no live claim, so there is nothing for this token to match");
-        if (issue.ClaimToken != heldToken)
+
+        // A session never holds the token - only its runner does - so the key's own name on the live claim is proof
+        // enough, as it is for a split. A token that is sent must still match.
+        if (heldToken is null)
+        {
+            if (!string.Equals(issue.ClaimedBy, actor, StringComparison.Ordinal))
+                return Conflict($"{key}'s live claim is held by another key, so this one cannot decline for it");
+        }
+        else if (issue.ClaimToken != heldToken)
+        {
             return Conflict($"{key}'s live claim does not match this token");
+        }
 
         if (issue.SplitAskedAt is null) return Conflict($"{key} is not marked to be split, so there is nothing to decline");
 
@@ -169,7 +181,6 @@ public class IssueSplitRequestController(
         if (reason.Length > EfHatchComment.MaxBodyLength)
             return BadRequest($"a reason is at most {EfHatchComment.MaxBodyLength} characters");
 
-        var actor = await caller.ActorNameAsync(ct);
         db.Comments.Add(new EfHatchComment
         {
             IssueId = issue.Id,

@@ -293,7 +293,7 @@ public class IssueSplitRequestTests
     }
 
     [Fact]
-    public async Task ADecline_WithNoClaim_OrTheWrongToken_IsRefused_AndTheMarkStands()
+    public async Task ADecline_WithNoClaim_OrTheWrongToken_OrAnotherKeysClaim_IsRefused_AndTheMarkStands()
     {
         var h = await NewAsync();
         var issue = await h.FileAsync();
@@ -303,12 +303,28 @@ public class IssueSplitRequestTests
         var none = await h.Split.PostSplitDeclined(issue.Key, new SplitDeclinedRequest("no"), Guid.NewGuid(), default);
         await h.ClaimAsync(issue.Key, Guid.NewGuid());
         var wrong = await h.Split.PostSplitDeclined(issue.Key, new SplitDeclinedRequest("no"), Guid.NewGuid(), default);
-        var missing = await h.Split.PostSplitDeclined(issue.Key, new SplitDeclinedRequest("no"), null, default);
+        var another = await h.Split.PostSplitDeclined(issue.Key, new SplitDeclinedRequest("no"), null, default);
 
-        foreach (var r in new[] { none.Result, wrong.Result, missing.Result })
+        foreach (var r in new[] { none.Result, wrong.Result, another.Result })
             Assert.IsType<ConflictObjectResult>(r);
+        Assert.Contains("another key", Assert.IsType<ConflictObjectResult>(another.Result).Value?.ToString());
         Assert.NotNull((await h.RowAsync(issue.Key)).SplitAskedAt);
         Assert.Empty(await h.EventsAsync(issue.Key, EfHatchIssueEvent.SplitDeclined));
+    }
+
+    [Fact]
+    public async Task ADecline_ByTheClaimHolder_WithNoToken_IsEnough()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, new SplitRequestBody(Words: "x"));
+        await h.ClaimAsync(issue.Key, Guid.NewGuid(), by: "a-runner");
+        h.AsKey();
+
+        var declined = Value(await h.Split.PostSplitDeclined(issue.Key, new SplitDeclinedRequest("one change"), null, default));
+
+        Assert.Null(declined.SplitAskedAt);
+        Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.SplitDeclined));
     }
 
     [Fact]
@@ -595,11 +611,11 @@ public class IssueSplitRequestTests
             return question.Id;
         }
 
-        public async Task ClaimAsync(string key, Guid token)
+        public async Task ClaimAsync(string key, Guid token, string by = "a key")
         {
             var issue = await Db.Issues.FirstAsync(i => i.Id == Id(key));
             issue.ClaimToken = token;
-            issue.ClaimedBy = "a key";
+            issue.ClaimedBy = by;
             issue.ClaimedAt = Now;
             issue.ClaimHeartbeatAt = Now;
             await Db.SaveChangesAsync();

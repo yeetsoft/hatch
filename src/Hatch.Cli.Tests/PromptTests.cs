@@ -782,6 +782,74 @@ public sealed class PromptTests
         Assert.Contains("should be in \"In Review\" when you stop", prompt, StringComparison.Ordinal);
     }
 
+    /// <summary>A ticket a person marked to be split, on the row that splits: it starts and ends in its column.</summary>
+    private static WorkDto SplitWork(string asker = "Nathan", bool knownAsker = true) =>
+        Fixtures.Work(
+            "AER-12", from: "Backlog", to: "Backlog", kind: WorkKinds.Split,
+            questions: [Fixtures.Question(41, "AER-12", "Which database does the second half wait on?") with { AskedBy = asker }],
+            issue: Fixtures.Issue("AER-12", type: "story") with
+            {
+                SplitAskedAt = DateTimeOffset.Parse("2026-12-30T09:15:00+00:00"),
+                SplitAskedQuestionId = knownAsker ? 41 : 99,
+                SplitAskedQuestion = "Which database does the second half wait on?",
+            }) with
+        {
+            Playbook = Fixtures.Playbook() with { Splits = true },
+        };
+
+    [Fact]
+    public void A_split_dispatch_says_who_asked_when_and_at_which_question()
+    {
+        var prompt = Prompt.Compose(SplitWork());
+
+        var section = prompt[prompt.IndexOf("## Split this ticket", StringComparison.Ordinal)..];
+        Assert.Contains("Nathan marked AER-12 to be split on 2026-12-30T09:15:00+00:00, at this question:", section, StringComparison.Ordinal);
+        Assert.Contains("Which database does the second half wait on?", section, StringComparison.Ordinal);
+        Assert.Contains("code to write, no pull request to open and no column to move it to", section, StringComparison.Ordinal);
+        Assert.Contains("hatch split AER-12 --plan", section, StringComparison.Ordinal);
+        Assert.Contains("hatch split AER-12 --not-alone \"why\"", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_split_dispatch_whose_asker_is_not_sent_says_a_person()
+    {
+        var prompt = Prompt.Compose(SplitWork(knownAsker: false));
+
+        Assert.Contains("a person marked AER-12 to be split", prompt, StringComparison.Ordinal);
+        Assert.Contains("Which database does the second half wait on?", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_split_dispatch_ends_in_the_column_it_began_in_with_no_move_and_no_pull_request()
+    {
+        var branches = new[] { new BranchEntry { Path = "/checkouts/repo", Kind = BranchKind.None, Cut = "aer-12-x" } };
+        var prompt = Prompt.Compose(SplitWork(), branches: branches);
+
+        var closing = prompt[prompt.IndexOf("## Where this increment ends", StringComparison.Ordinal)..];
+        Assert.Contains("AER-12 stays in \"Backlog\" when you stop", closing, StringComparison.Ordinal);
+        Assert.Contains("hatch split AER-12 --not-alone \"why\"", closing, StringComparison.Ordinal);
+        Assert.Contains("hatch ask AER-12", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("should be in", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("so move it", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("## Opening a pull request", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("hatch pr AER-12 --title", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("cut `aer-12-x`", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("hatch start", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Claiming is the marker", prompt, StringComparison.Ordinal);
+        Assert.Contains("## No pull request from this row", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_split_dispatch_names_no_domain_and_an_ordinary_one_says_nothing_of_a_mark()
+    {
+        var split = Prompt.Compose(SplitWork());
+        var section = split[split.IndexOf("## Split this ticket", StringComparison.Ordinal)..];
+
+        Assert.DoesNotContain("http", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("## Split this ticket", Prompt.Compose(StoryWork(null)), StringComparison.Ordinal);
+        Assert.DoesNotContain("--not-alone", Prompt.Compose(StoryWork(null)), StringComparison.Ordinal);
+    }
+
     private static readonly Guid PictureId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid ClipId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid NotesId = Guid.Parse("33333333-3333-3333-3333-333333333333");

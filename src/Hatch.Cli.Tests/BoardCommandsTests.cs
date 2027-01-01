@@ -505,6 +505,27 @@ public sealed class BoardCommandsTests
         Assert.Equal(4, h.Wire.Calls.Count(c => c.Path.StartsWith("/api/work/", StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// The runner can be sent a ticket marked to be split, so it says so on every read that can hand it one: the
+    /// next work, a named issue and the queue. Without it the board holds the marked ticket back.
+    /// </summary>
+    [Fact]
+    public async Task The_next_the_named_and_the_queue_reads_all_declare_splits()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/work/queue", Array.Empty<QueueEntryDto>());
+        h.Wire.Json("GET", "/api/work/next", Fixtures.Work("AER-1"));
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1"));
+
+        await h.Board.QueueAsync([], null, 0, default);
+        await h.Board.NextAsync([], null, 0, default);
+        await h.Board.WorkAsync([], "AER-1", null, default);
+
+        Assert.Contains("splits=true", h.Wire.To("GET", "/api/work/queue").Single().Query, StringComparison.Ordinal);
+        Assert.Contains("splits=true", h.Wire.To("GET", "/api/work/next").Single().Query, StringComparison.Ordinal);
+        Assert.Contains("splits=true", h.Wire.To("GET", "/api/work/AER-1").Single().Query, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_queue_asks_for_descriptions_unless_the_caller_says_it_has_no_use_for_them()
     {
