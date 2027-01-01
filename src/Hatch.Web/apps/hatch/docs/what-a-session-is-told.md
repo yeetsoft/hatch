@@ -448,6 +448,26 @@ last description edit, or the ticket's creation if it was never edited; a move
 between columns does not change it. Where the board's events cannot be read, there is
 no section rather than a guess.
 
+### While it was parked
+
+Only on the first session on a ticket after its pause is lifted. Commits show
+none of an environment taken down, an account closed or a decision made
+elsewhere while a ticket was parked, so the session is told it was parked. The
+pause may be the ticket's own, one above it or its project's.
+
+It says when and for how long, in UTC dates. Where the ticket, or one above it,
+waited for a question, it gives the nearest such question and who gave each
+answer, or says that it is still open, or where it is asked now if it was set
+aside. A question on a ticket the caller cannot see is only said to exist. It
+ends by asking the session to check the Specification against the trunk - the
+files, routes, environments and accounts it names - before writing any code, or
+before planning from it where the session writes none.
+
+A pause shorter than a day is left out unless there was a question. The section
+is gone once any session has claimed the ticket since the pause ended, even one
+that failed before it started. `work --dry-run` claims nothing, so it shows it.
+A hop spawns no session and carries none.
+
 ### Its children
 
 When the ticket has any. Each child's key, type, title and the column it is in
