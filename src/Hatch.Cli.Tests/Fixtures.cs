@@ -115,7 +115,8 @@ public static class Fixtures
         WorkChatOriginDto? chatOrigin = null,
         bool? keysPickModels = null,
         WorkClimbLevelDto? climb = null,
-        IReadOnlyList<WorkSplitOffDto>? splitOff = null) =>
+        IReadOnlyList<WorkSplitOffDto>? splitOff = null,
+        WorkWhileParkedDto? whileParked = null) =>
         new(
             Issue: issue ?? Issue(key, localModel: localModel),
             FromStatus: Status(3, from),
@@ -157,7 +158,8 @@ public static class Fixtures
             ChatOrigin: chatOrigin,
             KeysPickModels: keysPickModels,
             Climb: climb,
-            SplitOff: splitOff);
+            SplitOff: splitOff,
+            WhileParked: whileParked);
 
     /// <summary>The dispatch of an issue in review whose branch conflicts: review to itself, with the board's verdict on it.</summary>
     public static WorkDto ConflictWork(

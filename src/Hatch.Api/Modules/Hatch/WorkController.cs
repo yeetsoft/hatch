@@ -2600,7 +2600,10 @@ public class WorkController(
             // What left this ticket in a split. Not on a hop: no session is spawned for one.
             hopped ? null : await SplitOffRead.ForAsync(
                 db, trail.Select(e => (e.Kind, e.Payload, e.At)),
-                childCards.Select(c => c.Key).ToHashSet(StringComparer.Ordinal), ct));
+                childCards.Select(c => c.Key).ToHashSet(StringComparer.Ordinal), ct),
+            // The pause this ticket came back from. Not on a hop: no session is spawned for one.
+            hopped ? null : await WhileParkedRead.ForAsync(
+                db, actors, time, reader, issue, claimed, trail.Select(e => (e.Kind, e.At)), ct));
     }
 
     /// <summary>
