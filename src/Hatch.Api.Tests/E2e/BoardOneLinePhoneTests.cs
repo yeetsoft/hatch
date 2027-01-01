@@ -285,6 +285,11 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
                         "/api/issues", new IssueCreateRequest(project!.Single().Id, "task", $"Card number {i}", null, null, null, null), Web);
                     Assert.True(response.IsSuccessStatusCode, $"POST /api/issues answered {(int)response.StatusCode}");
                 }
+
+                // Both WIP limits on the two first columns: the note then runs long enough to wrap their heads.
+                var statuses = (await http.GetFromJsonAsync<List<StatusDto>>("/api/statuses", Web))!;
+                using var wip = await http.PutAsJsonAsync("/api/wip", new WipSectionRequest("25", [.. statuses.Take(2).Select(s => s.Id)], "25"), Web);
+                Assert.True(wip.IsSuccessStatusCode, $"PUT /api/wip answered {(int)wip.StatusCode}: {await wip.Content.ReadAsStringAsync()}");
             }
 
             // Standalone is what pins the board (lib/viewport.ts, `pinnedBoard`): the driver is not installed, so say it is.
@@ -298,6 +303,7 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
             var page = harness.Page!;
             await harness.WaitForVisibleAsync(deadline, ".hatch-card");
             Assert.Equal(1, await page.Locator(".hatch-board-page--pinned").CountAsync());
+            await harness.WaitForVisibleAsync(deadline, ".hatch-column-wip-note");
 
             var closed = await MeasurePinnedAsync(harness, deadline);
             output.WriteLine($"pinned, closed: {closed}");
@@ -439,8 +445,9 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The header stayed put (the page itself does not scroll), the column box has room, and
-    /// once it is scrolled to its end the last card is wholly inside the screen.
+    /// The header stayed put (the page itself does not scroll), the column box has room, no
+    /// column is shorter than what it holds or runs into the next, and once the box is scrolled
+    /// down to the last card that card is wholly inside the screen.
     /// </summary>
     private static void AssertReachable(JsonElement read, string state)
     {
@@ -448,6 +455,15 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
         Assert.True(read.GetProperty("barTop").GetDouble() == 0, $"the top bar moved with Filters {state}: {read}");
         Assert.True(read.GetProperty("boxHeight").GetDouble() >= 150, $"the column box is squeezed to {read.GetProperty("boxHeight")}px with Filters {state}: {read}");
         Assert.True(read.GetProperty("canScroll").GetBoolean(), $"the column box does not scroll with Filters {state}: {read}");
+        var columns = read.GetProperty("columns").EnumerateArray().ToList();
+        Assert.Contains(columns, c => c.GetProperty("open").GetBoolean());
+        Assert.Contains(columns, c => !c.GetProperty("open").GetBoolean());
+        Assert.All(columns, c => Assert.True(
+            c.GetProperty("scrollHeight").GetDouble() <= c.GetProperty("clientHeight").GetDouble() + 1,
+            $"a column is shorter than what it holds with Filters {state}: {c}"));
+        Assert.All(columns.Zip(columns.Skip(1)), pair => Assert.True(
+            pair.First.GetProperty("bottom").GetDouble() <= pair.Second.GetProperty("top").GetDouble() + 0.5,
+            $"a column runs into the next with Filters {state}: {pair.First} then {pair.Second}"));
         Assert.True(read.GetProperty("lastBottom").GetDouble() <= read.GetProperty("innerHeight").GetDouble() + 0.5, $"the last card ends below the screen with Filters {state}: {read}");
         Assert.True(read.GetProperty("lastTop").GetDouble() >= read.GetProperty("boxTop").GetDouble() - 0.5, $"the last card is above its box with Filters {state}: {read}");
     }
@@ -457,8 +473,10 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
             """
             () => {
               const box = document.querySelector('.hatch-board--stacked');
-              box.scrollTop = box.scrollHeight;
               const cards = [...box.querySelectorAll('.hatch-card')].filter((c) => c.checkVisibility());
+              // The columns after the card's own sit below it, so the stack's end is not where the last card is.
+              box.scrollTop = 0;
+              box.scrollTop = Math.ceil(cards[cards.length - 1].getBoundingClientRect().bottom - box.getBoundingClientRect().bottom);
               const last = cards[cards.length - 1].getBoundingClientRect();
               const bar = document.querySelector('header.hatch-topbar').getBoundingClientRect();
               const b = box.getBoundingClientRect();
@@ -473,6 +491,17 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
                 cards: cards.length,
                 lastTop: last.top,
                 lastBottom: last.bottom,
+                columns: [...box.querySelectorAll(':scope > .hatch-column')].map((c) => {
+                  const r = c.getBoundingClientRect();
+                  return {
+                    name: c.querySelector('.hatch-column-name')?.textContent.trim(),
+                    open: c.open,
+                    top: r.top,
+                    bottom: r.bottom,
+                    clientHeight: c.clientHeight,
+                    scrollHeight: c.scrollHeight,
+                  };
+                }),
               };
             }
             """);
