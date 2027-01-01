@@ -39,6 +39,11 @@
     <ProjectReference Include="../Hatch.Api/Hatch.Api.csproj" />
   </ItemGroup>
 
+  <!-- Each class's time, which TestShard deals by; built in, so the packed tests carry it. -->
+  <ItemGroup>
+    <EmbeddedResource Include="test-times.json" LogicalName="test-times.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
     <!-- The wire records, imported the way Hatch.Api imports them. -->

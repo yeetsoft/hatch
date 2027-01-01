@@ -328,11 +328,17 @@ those as the `ambition-page-screenshots-<group>` and
 
 CI runs the cases in Playwright's own image (`mcr.microsoft.com/playwright/dotnet`,
 tagged with the version of the `Microsoft.Playwright` package). `e2e-build` builds
-the tests and the bundles once, and eight `e2e` jobs each run an eighth of the cases, in
-two lanes side by side: those with `Phone` in their name one class at a time, and the
-rest four classes at a time. A pull request that no screen is drawn from skips them
-(`browser` in `.github/ci-scope.sh`); a push to the trunk never does.
-To run one eighth here, set `HATCH_TEST_SHARD=3/8` on the `dotnet test` command.
+the tests and the bundles once, and eight `e2e` jobs run them in two lanes side by side:
+the cases with `Phone` in their name one class at a time, and the rest four classes at a
+time. Each job gets about an eighth of each lane's time, not of its cases: `TestShard`
+deals whole classes by their time in the times file that `make test-times` writes. A pull
+request that no screen is drawn from skips these jobs (`browser` in
+`.github/ci-scope.sh`); a push to the trunk never does.
+To run CI's own eighth of a lane here, set `HATCH_TEST_SHARD=3/8` and
+`HATCH_TEST_SHARD_TIMES=phone` (or `wide`) on the `dotnet test` command, with that lane's
+filter: `FullyQualifiedName~E2e&FullyQualifiedName~Phone` for phone,
+`FullyQualifiedName~E2e&FullyQualifiedName!~Phone` for wide. With
+`HATCH_TEST_SHARD_TIMES` unset the eighths are dealt by number of cases.
 The first pass sets `HATCH_TEST_TRACE=off`, so it records no trace. Up to three cases
 that fail are run once more, with a trace. One that then passes leaves the check green
 and a warning on the run, "Passed on the second try". Its first line is the case; the rest is the error of its
