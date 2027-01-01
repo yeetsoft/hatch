@@ -1679,6 +1679,7 @@ public class WorkController(
                     task.Rank = issue.Rank + RankService.Gap * ++below;
                     task.StatusId = to.Id;
                     task.ClosedAt = Columns.ClosedAt(taskFrom, to, now, task.ClosedAt);
+                    SplitRequests.EndForMoveAndRecord(task, to, actor, now);
                     if (NoCode.ClearOnMove(task, to, statuses, actor, now) is { } taskCleared)
                         task.Events.Add(taskCleared);
                     foreach (var ended in await Recusals.EndOnMoveAsync(db, task, taskFrom, to, actor, now, ct))
