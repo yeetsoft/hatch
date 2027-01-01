@@ -853,6 +853,7 @@ internal partial class Program
         "  hatch depends AER-12 AER-11  AER-12 waits on AER-11",
         "  hatch depends AER-12 --remove AER-11        ...no longer",
         "  hatch split AER-12 --waits-for \"question\"  split an epic at its blocker; --plan only looks",
+        "  hatch split AER-12 --keep 1,2 --park 3     cut one ticket in two; --plan numbers its criteria",
         "  hatch capability list AER-1  what an ambition needs to be true, and whether it is",
         "  hatch capability list --project AER [--loose]  ...a project's capabilities, with or without an ambition",
         "  hatch capability add AER-1 \"<statement>\" --how \"<how to tell>\" [--name \"<short name>\"]  ...add one; edit, move and remove change it",

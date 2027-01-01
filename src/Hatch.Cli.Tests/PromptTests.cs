@@ -852,6 +852,33 @@ public sealed class PromptTests
             SplitOffSection(prompt));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("the form, in\nForm.tsx.")]
+    public void A_cut_lists_the_criteria_that_moved_in_their_own_words(string? left)
+    {
+        var cut = ASplit("AER-52", ["AER-52"], question: "which terms?") with
+        {
+            Criteria = [new SplitCriterionDto(4, "live terms\nfrom the provider"), new SplitCriterionDto(5, "a link")],
+            LeftOnBranch = left,
+        };
+
+        var section = SplitOffSection(Prompt.Compose(Fixtures.Work("AER-12", splitOff: [cut])));
+
+        Assert.Equal(
+            "## What was split off\n\n" +
+            "Work left this ticket in a split. It is not missing, and it is no longer this ticket's. Do not\n" +
+            "build a criterion that moved, count it as missing, or file it again. Do not count a criterion\n" +
+            "met only by a moved ticket as missing either. In your verdict, name it as moved.\n\n" +
+            "2026-12-30, now AER-52. It waits for: which terms?\n" +
+            "Criteria that moved:\n" +
+            "- **4** live terms\n  from the provider\n" +
+            "- **5** a link\n" +
+            (left is null ? "" : "Left on the branch: the form, in Form.tsx. It stays unless it is broken or unsafe.\n") +
+            "\n",
+            section);
+    }
+
     [Fact]
     public void A_split_whose_tickets_are_all_hidden_only_counts_them()
     {

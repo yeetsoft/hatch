@@ -7034,13 +7034,17 @@ public record WorkChatOriginDto(string Provider, string? ChannelName);
 /// <param name="Moved">The tickets that left, less any that are children of this ticket again.</param>
 /// <param name="Shared">Those of <paramref name="Moved"/> that had begun on this ticket's branch.</param>
 /// <param name="Hidden">How many more left that the caller cannot see.</param>
+/// <param name="Criteria">Where this ticket was cut in two, the acceptance criteria that moved to the new half, numbered as they were, in their own words; null for any other split.</param>
+/// <param name="LeftOnBranch">With <paramref name="Criteria"/>, code already written for the new half that stays on this ticket's branch; null where none was named.</param>
 public record WorkSplitOffDto(
     DateTimeOffset On,
     string Question,
     string NewKey,
     IReadOnlyList<string> Moved,
     IReadOnlyList<string> Shared,
-    int Hidden = 0);
+    int Hidden = 0,
+    IReadOnlyList<SplitCriterionDto>? Criteria = null,
+    string? LeftOnBranch = null);
 
 /// <summary>
 /// The last pause that ended on the dispatched ticket - its own, an ancestor's or its project's - and the

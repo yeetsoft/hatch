@@ -90,7 +90,7 @@ Cutting a ticket in two needs at least two criteria. With fewer, the read says t
 
 ### Cutting one ticket in two
 
-A session or a person can cut a ticket with nothing under it in two in one call, and no acceptance criterion is lost. The call is [`POST /issues/{key}/split`](api-reference#issues) with a `cut`, planned first with `cut=true` (see [splitting an epic](#splitting-an-epic)). Who may call it is the split's own rule: a key only across the line of a claim it already holds.
+A session or a person can cut a ticket with nothing under it in two in one call, and no acceptance criterion is lost. The call is [`POST /issues/{key}/split`](api-reference#issues) with a `cut`, planned first with `cut=true` (see [splitting an epic](#splitting-an-epic)). From a terminal it is [`hatch split`](cli-reference#split) with `--keep` and `--park`. Who may call it is the split's own rule: a key only across the line of a claim it already holds.
 
 The request says where each criterion goes, by the number the read gave it. A criterion on neither side is refused by name and quoted, so is a number the ticket does not have, and a criterion may be on both sides. Each side has at least one criterion, and the Specification sent for it must still hold every criterion placed on it. `standsAlone` is one sentence on why what stays is worth landing on its own.
 

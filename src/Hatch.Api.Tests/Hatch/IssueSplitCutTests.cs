@@ -350,6 +350,42 @@ public class IssueSplitCutTests
         Assert.NotNull(original.ClaimToken);
     }
 
+    /// <summary>
+    /// A runner older than the cut counts only the <c>made</c> event, so a key's cut has to leave one on the ticket
+    /// it holds, or that runner marks a stall.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AKeysCut_LeavesAMadeEventOnTheTicket(bool underAnEpic)
+    {
+        var h = await IssueSplitWriteControllerTests.NewAsync();
+        Seeded story;
+        if (underAnEpic) (_, story) = await StoryUnderAnEpicAsync(h);
+        else
+        {
+            story = await h.SeedAsync("story", "Quotes", h.Open);
+            await h.MutateAsync(story, i => i.Specification = Five);
+        }
+
+        var key = h.Actors.AddKey("a-session");
+        h.Actors.Me = key;
+        await h.ClaimAsync(story, key.Name);
+
+        var result = Made(await CutAsync(h, story, Cut([1, 2, 3], [4, 5]), controller: H.On(h.Db, h.Actors)));
+
+        var events = await SplitEventsAsync(h, story.Id);
+        var made = Assert.Single(events, e => e.GetProperty("role").GetString() == "made");
+        Assert.Equal(result.NewKey, made.GetProperty("to").GetString());
+        var cut = Assert.Single(events, e => e.TryGetProperty("criteria", out _));
+        Assert.Equal(result.Half, cut.GetProperty("to").GetString());
+
+        using var db = h.Fresh();
+        var at = await db.IssueEvents.AsNoTracking()
+            .Where(e => e.IssueId == story.Id && e.Kind == EfHatchIssueEvent.SplitOff).Select(e => e.At).Distinct().ToListAsync();
+        Assert.Single(at);
+    }
+
     [Fact]
     public async Task AKey_MayNotRetitleALockedTitle_ButMaySendItBack()
     {

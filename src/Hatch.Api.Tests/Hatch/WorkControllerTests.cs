@@ -1498,6 +1498,28 @@ public class WorkControllerTests
             });
     }
 
+    [Fact]
+    public async Task Work_SplitOff_ACut_CarriesTheCriteriaThatMoved_AndTheCodeLeft()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        await h.LogEventAsync(
+            story, EfHatchIssueEvent.SplitOff,
+            new
+            {
+                role = "cut", from = Key(story), to = "AER-52", question = "which terms?", epic = "AER-52",
+                moved = new[] { "AER-52" }, criteria = new[] { new { number = 4, text = "live terms" } },
+                leftOnBranch = "the form",
+            },
+            Now);
+
+        var split = Assert.Single(Value(await h.Work.GetWork(Key(story), null, default)).SplitOff!);
+
+        Assert.Equal([new SplitCriterionDto(4, "live terms")], split.Criteria!);
+        Assert.Equal("the form", split.LeftOnBranch);
+        Assert.Equal("AER-52", split.NewKey);
+    }
+
     /// <summary>A breakdown sent back: the ticket stands left of where code is written.</summary>
     [Fact]
     public async Task Work_SplitOff_ATicketLeftOfImplementation_IsToldToo()

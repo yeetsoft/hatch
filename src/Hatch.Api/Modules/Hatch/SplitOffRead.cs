@@ -83,7 +83,8 @@ internal static class SplitOffRead
             var moved = gone.Where(Seen).ToList();
             read.Add(new WorkSplitOffDto(
                 at, payload.Question ?? "", payload.Epic ?? payload.To, moved,
-                (payload.Shared ?? []).Where(moved.Contains).ToList(), gone.Count - moved.Count));
+                (payload.Shared ?? []).Where(moved.Contains).ToList(), gone.Count - moved.Count,
+                payload.Criteria, payload.LeftOnBranch));
         }
 
         return read.Count == 0 ? null : read;
