@@ -42,6 +42,9 @@ public class SplitFromABlockedTicketTests(ITestOutputHelper output)
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task ASplitFromThePeek_ReadsTheCardAgain_OnTheDesktop() => RunPeekRereadAsync("SplitFromThePeekRereadsTheCard");
 
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task ASplitWithADay_ParksTheNewEpicWithIt_OnTheDesktop() => RunDayAsync("SplitFromABlockedTicketWithADay");
+
     private async Task RunAsync(string name, DeviceProfile? profile)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
@@ -228,6 +231,85 @@ public class SplitFromABlockedTicketTests(ITestOutputHelper output)
             await deadline.BoundAsync("the peek stays", () => Assertions.Expect(peek).ToBeVisibleAsync());
             await deadline.BoundAsync("the peek reads the epic's card again", () => Assertions.Expect(peek).ToContainTextAsync("Split off"));
             output.WriteLine("peek re-read: " + await harness.ScreenshotAsync(deadline, "2-peek-split-off"));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// HA-4151's acceptance, driven: the dialog has <b>Look again on</b>, empty to begin with; a day three days
+    /// ahead goes with the press, and the new epic holds it and reads it on its parked line.
+    /// </summary>
+    private async Task RunDayAsync(string name)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, null);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+            var seed = await SeedAsync(http);
+
+            await harness.OpenAsync(deadline, baseUrl, "/");
+            await harness.WaitForFirstColumnAsync(deadline);
+            var page = harness.Page!;
+
+            var dialog = page.Locator("[aria-modal=\"true\"]", new() { HasText = $"Split {seed.Epic.Key} at its blocker" });
+            var splitPress = dialog.GetByRole(AriaRole.Button, new() { Name = "Split and park", Exact = true });
+
+            await harness.GoToAsync(deadline, "/issues/" + seed.Blocked.Key);
+            var open = page.GetByRole(AriaRole.Button, new() { Name = "Split", Exact = true });
+            await deadline.BoundAsync("waiting for Split on the blocked ticket", () => Assertions.Expect(open).ToBeVisibleAsync());
+            await open.ClickAsync();
+            await deadline.BoundAsync("waiting for the dialog", () => Assertions.Expect(dialog).ToBeVisibleAsync());
+            await deadline.BoundAsync("the press is on", () => Assertions.Expect(splitPress).ToBeEnabledAsync());
+
+            var date = dialog.GetByLabel("Look again on");
+            await deadline.BoundAsync("the day is empty to begin with", () => Assertions.Expect(date).ToHaveValueAsync(""));
+            output.WriteLine("dialog: " + await harness.ScreenshotAsync(deadline, "1-dialog"));
+
+            var day = DateTime.UtcNow.AddDays(3);
+            var chosen = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var said = $"Look again on {day.Day} {day.ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture)}";
+            await deadline.BoundAsync("filling the day", () => date.FillAsync(chosen));
+            await deadline.BoundAsync("the day is held", () => Assertions.Expect(date).ToHaveValueAsync(chosen));
+            await deadline.BoundAsync("the press is still on", () => Assertions.Expect(splitPress).ToBeEnabledAsync());
+            output.WriteLine("day chosen: " + await harness.ScreenshotAsync(deadline, "2-day-chosen"));
+
+            await splitPress.ClickAsync();
+            await deadline.BoundAsync("waiting for the dialog to close", () => Assertions.Expect(dialog).ToBeHiddenAsync());
+
+            var chicklet = page.Locator(".hatch-confirmation");
+            await deadline.BoundAsync("waiting for the confirmation", () =>
+                Assertions.Expect(chicklet).ToContainTextAsync(new Regex(Regex.Escape($"{seed.Epic.Key} split. ") + @"E2E-\d+ is parked")));
+            var newKey = Regex.Match(await chicklet.InnerTextAsync(), @"split\. (E2E-\d+) is parked").Groups[1].Value;
+
+            var made = await http.GetFromJsonAsync<IssueDto>($"/api/issues/{newKey}", Web);
+            Assert.Equal(chosen, made!.Parked!.LookAgainOn);
+
+            await harness.GoToAsync(deadline, "/issues/" + newKey);
+            await deadline.BoundAsync("the parked line reads the day", () =>
+                Assertions.Expect(page.Locator(".hatch-parked-line").First).ToContainTextAsync($"{said}."));
+            output.WriteLine("new epic: " + await harness.ScreenshotAsync(deadline, "3-new-epic"));
 
             harness.AssertNoPageErrors();
         }

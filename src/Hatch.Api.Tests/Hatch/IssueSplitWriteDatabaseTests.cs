@@ -343,7 +343,7 @@ public class IssueSplitWriteDatabaseTests
             var stamp = (await new IssueSplitController(db, actors, claims, new Dispatch(db, actors, claims, time), time)
                 .GetSplit(w.Blocked.Key, null, null, default, true, null)).Value!.Stamp;
             return await w.ControllerForKey(db, "a-session").PostSplit(
-                w.Blocked.Key, new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, cut), default);
+                w.Blocked.Key, new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, Cut: cut), default);
         }
 
         var refused = await CutAsync(CutOf([1, 2, 3], [4]));
@@ -398,7 +398,7 @@ public class IssueSplitWriteDatabaseTests
         var fail = new FailOnSave(2);
         await using var db = w.Context(fail);
         var result = await w.Controller(db).PostSplit(
-            w.Blocked.Key, new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, CutOf([1, 2, 3], [4, 5])), default);
+            w.Blocked.Key, new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, Cut: CutOf([1, 2, 3], [4, 5])), default);
 
         Assert.IsType<ConflictObjectResult>(result.Result);
         Assert.Equal(2, fail.Saves);
@@ -419,7 +419,7 @@ public class IssueSplitWriteDatabaseTests
         var time = new FakeTimeProvider(Now);
         var stamp = (await new IssueSplitController(plan, actors, claims, new Dispatch(plan, actors, claims, time), time)
             .GetSplit(w.Blocked.Key, null, null, default, true, null)).Value!.Stamp;
-        var request = new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, CutOf([1, 2, 3], [4, 5]));
+        var request = new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, Cut: CutOf([1, 2, 3], [4, 5]));
 
         await using var one = w.Context();
         await using var two = w.Context();

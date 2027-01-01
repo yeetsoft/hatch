@@ -12,6 +12,7 @@
    Where the server refuses a cut, it says why, and the sentence is shown as it
    came. */
 
+import { todayUtc } from './parkedWords';
 import type { SplitCut, SplitPlan, SplitRequest, SplitResult, SplitTicket, Status } from '../types';
 
 /**
@@ -147,7 +148,7 @@ export function toggled(
 }
 
 /** Why the press is off, or null where it is on. */
-export type PressOff = 'reading' | 'busy' | 'refused' | 'title' | 'tick' | 'question';
+export type PressOff = 'reading' | 'busy' | 'refused' | 'day' | 'dayNeedsQuestion' | 'title' | 'tick' | 'question';
 
 export interface PressInput {
   plan: SplitPlan | null;
@@ -158,17 +159,25 @@ export interface PressInput {
   titleBlank: boolean;
   /** The words in the question field. */
   question: string;
+  /** The day to look again, as `yyyy-MM-dd`, or empty where none was chosen. */
+  day: string;
 }
 
 /**
  * When the press is off: no plan yet for the ticks shown, a refusal, a press
- * already on its way, a title typed blank; and unless the epic is parked whole,
- * nothing ticked to move, or no question.
+ * already on its way, a day before today, a day with nothing to wait for, a
+ * title typed blank; and unless the epic is parked whole, nothing ticked to
+ * move, or no question.
+ *
+ * A day is read only where a question is waited for, so an epic parked whole
+ * with a day needs its question: without the day that question is optional.
  */
-export function pressOff({ plan, current, busy, titleBlank, question }: PressInput): PressOff | null {
+export function pressOff({ plan, current, busy, titleBlank, question, day }: PressInput): PressOff | null {
   if (!plan || !current) return 'reading';
   if (busy) return 'busy';
   if (plan.refusal) return 'refused';
+  if (day !== '' && day < todayUtc()) return 'day';
+  if (day !== '' && plan.whole && question.trim() === '') return 'dayNeedsQuestion';
   if (!plan.whole && titleBlank) return 'title';
   if (plan.whole) return null;
   if (plan.moves.length === 0) return 'tick';
@@ -181,6 +190,8 @@ export function pressOffSentence(why: PressOff | null): string | null {
   if (why === 'tick') return 'Tick a ticket to move.';
   if (why === 'question') return 'Say what it is waiting for.';
   if (why === 'title') return 'Give the new epic a title.';
+  if (why === 'day') return 'Pick today or a later day.';
+  if (why === 'dayNeedsQuestion') return 'A day to look again needs what it is waiting for.';
   return null;
 }
 
@@ -202,15 +213,17 @@ export interface RequestInput {
   title: string | null;
   /** The tickets elsewhere that should not wait on the new epic. */
   notWaiting: ReadonlySet<string>;
+  /** The day to look again, as `yyyy-MM-dd`, or empty where none was chosen. */
+  day: string;
 }
 
 /**
  * What `POST /api/issues/{key}/split` is sent. A question the person left as
  * it was, on the epic or a ticket that still moves, is named; words changed,
  * or whose ticket no longer moves, go as a new question. Never both. The title
- * is sent only where it was typed.
+ * is sent only where it was typed, and the day only where one was chosen.
  */
-export function splitRequest({ plan, ticks, words, question, title, notWaiting }: RequestInput): SplitRequest {
+export function splitRequest({ plan, ticks, words, question, title, notWaiting, day }: RequestInput): SplitRequest {
   const { blocked, stays } = readParams(ticks);
   const request: SplitRequest = {
     blocked,
@@ -228,6 +241,7 @@ export function splitRequest({ plan, ticks, words, question, title, notWaiting }
   else if (words.trim() !== '') request.question = words.trim();
 
   if (title !== null && !plan.whole) request.title = title.trim();
+  if (day !== '') request.lookAgainOn = day;
   return request;
 }
 

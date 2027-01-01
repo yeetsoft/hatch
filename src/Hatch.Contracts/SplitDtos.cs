@@ -81,6 +81,7 @@ public sealed record SplitStuckDto(string Key, string Title, string Why);
 /// <param name="Stamp">The plan's <see cref="SplitPlanDto.Stamp"/> the person saw; a write whose plan now differs is refused.</param>
 /// <param name="NotWaiting">Tickets elsewhere that should not wait on the new ticket, though they waited on what moved.</param>
 /// <param name="Whole">The plan said nothing would stay, so the split ticket itself carries on as the new one and nothing is made.</param>
+/// <param name="LookAgainOn">A day to look at the parked ticket again, as a bare date like 2026-09-12; null or blank for none. A key sends none: the day is a person's note.</param>
 /// <param name="Cut">Cut the ticket asked about, which has nothing under it, in two, in place of treating it as blocked; null for an ordinary split.</param>
 public sealed record SplitRequest(
     string[]? Blocked,
@@ -91,6 +92,7 @@ public sealed record SplitRequest(
     string Stamp,
     string[]? NotWaiting,
     bool Whole,
+    string? LookAgainOn = null,
     SplitCutRequest? Cut = null);
 
 /// <summary>

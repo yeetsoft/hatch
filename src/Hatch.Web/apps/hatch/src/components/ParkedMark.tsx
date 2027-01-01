@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
-import { parkedWords, stopAfter } from '../lib/parkedWords';
+import { parkedWords, stopAfter, todayUtc } from '../lib/parkedWords';
 import type { IssueCard } from '../types';
 
 /**
@@ -25,9 +25,6 @@ export function ParkedMark({ card }: { card: Pick<IssueCard, 'parked' | 'project
     </span>
   );
 }
-
-/** Today's date in UTC as `yyyy-MM-dd` - the server's own "today", and the earliest day it takes. */
-const todayUtc = () => new Date().toISOString().slice(0, 10);
 
 /**
  * One line under a title - why the ticket is parked, what it waits for, and what brings it back. Null where it

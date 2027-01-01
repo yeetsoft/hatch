@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Button, Modal } from '@hatch/ui';
 import { hasTick, isTicked, pressOffSentence, splitHeading, splitPressWord, splitSides, wholeSentence } from '../lib/split';
+import { todayUtc } from '../lib/parkedWords';
 import type { SplitRow } from '../lib/split';
 import type { Split } from '../lib/useSplit';
 import type { SplitPlan, SplitTicket } from '../types';
@@ -78,6 +79,18 @@ export function SplitDialog({ split, deferred }: { split: Split; deferred: Reado
                 value={state.words}
                 disabled={state.busy}
                 onChange={(e) => split.setWords(e.target.value)}
+              />
+            </label>
+
+            <label className="hatch-remand-column" htmlFor={`${ids}-day`}>
+              <span>Look again on</span>
+              <input
+                id={`${ids}-day`}
+                type="date"
+                min={todayUtc()}
+                value={state.day}
+                disabled={state.busy}
+                onChange={(e) => split.setDay(e.target.value)}
               />
             </label>
 

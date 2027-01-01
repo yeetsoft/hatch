@@ -37,7 +37,9 @@ public class IssueSplitWriteController(
     /// of them <paramref name="key"/> names, and for an API key that sends <c>whole</c>; <c>400</c> for a request that
     /// names both a question and words, or neither where something stays, a blank or long title, a named ticket the
     /// plan refuses, a <c>notWaiting</c> ticket that does not wait on the split one, or a question that is not open on
-    /// it or on a ticket that moves; <c>409</c> for a plan that is a refusal, a plan that is whole and was asked for
+    /// it or on a ticket that moves, a <c>lookAgainOn</c> that is not a date, has a time, is before today, or comes with
+    /// <c>whole</c> and no question; <c>403</c> too for an API key that names a <c>lookAgainOn</c>;
+    /// <c>409</c> for a plan that is a refusal, a plan that is whole and was asked for
     /// by a key, <c>whole</c> against a plan that says otherwise, a key's second split of a ticket it already moved,
     /// or a stamp that no longer matches.
     /// </summary>
@@ -85,6 +87,23 @@ public class IssueSplitWriteController(
         var writer = await IssueTextWriters.CallerAsync(caller, ct);
         var actor = writer.Name;
         var isKey = writer.Kind == ActorKind.Key;
+
+        // The day to look again is a person's note about a pause a person made, so a key that names one is refused
+        // whatever its claim. It is read before the transaction, so a refusal writes nothing.
+        if (isKey && !string.IsNullOrWhiteSpace(request.LookAgainOn))
+        {
+            return new ObjectResult("a key does not choose a day to look again - a person does")
+            { StatusCode = StatusCodes.Status403Forbidden };
+        }
+
+        if (!LookAgainDay.TryRead(request.LookAgainOn, out var lookAgain, out var unreadable)) return BadRequest(unreadable);
+        if (lookAgain is { } chosen)
+        {
+            if (LookAgainDay.BeforeToday(chosen, time.GetUtcNow()) is { } before) return BadRequest(before);
+            // The day is read only where the ticket waits for a question - see EfHatchIssue.LookAgainOn.
+            if (request.Whole && request.QuestionId is null && words is null)
+                return BadRequest("a day to look again needs a question the ticket waits for: name one, or type it");
+        }
 
         await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
 
@@ -263,10 +282,10 @@ public class IssueSplitWriteController(
         try
         {
             return request.Whole
-                ? await WholeAsync(read, plan, original, moved, old, words, actor, writer.Kind, setBy, now, transaction, ct)
+                ? await WholeAsync(read, plan, original, moved, old, words, lookAgain, actor, writer.Kind, setBy, now, transaction, ct)
                 : await SplitAsync(
                     read, plan, original, movedOrder, moved, cutOrder, cuts, old, words, question, title, notWaiting,
-                    actor, writer.Kind, setBy, madeOn, now, transaction, cutWrite, ct);
+                    lookAgain, actor, writer.Kind, setBy, madeOn, now, transaction, cutWrite, ct);
         }
         catch (DbUpdateException)
         {
@@ -282,8 +301,8 @@ public class IssueSplitWriteController(
     // The epic itself is the parked one: paused, and pointing at the question.
     private async Task<ActionResult<SplitResultDto>> WholeAsync(
         SplitRead read, SplitPlanDto plan, EfHatchIssue original, Dictionary<long, EfHatchIssue> moved,
-        EfHatchComment? old, string? words, string actor, string actorKind, Guid? setBy, DateTimeOffset now,
-        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction, CancellationToken ct)
+        EfHatchComment? old, string? words, DateTimeOffset? lookAgain, string actor, string actorKind, Guid? setBy,
+        DateTimeOffset now, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction, CancellationToken ct)
     {
         var originalKey = plan.Key!;
 
@@ -300,6 +319,8 @@ public class IssueSplitWriteController(
         }
 
         original.WaitsForQuestion = waits;
+        // After the pause is staged above, since setting a priority clears a day already held.
+        if (lookAgain is not null) LookAgainDay.Stage(original, lookAgain, actor, now);
         original.Events.Add(SplitEvent(actor, "original", originalKey, originalKey, now));
 
         CommentWaiters(read, originalKey, null, waits is null ? null : (old?.Body ?? words), actor, now);
@@ -413,7 +434,7 @@ public class IssueSplitWriteController(
     private async Task<ActionResult<SplitResultDto>> SplitAsync(
         SplitRead read, SplitPlanDto plan, EfHatchIssue original, List<long> movedOrder, Dictionary<long, EfHatchIssue> moved,
         List<long> cutOrder, Dictionary<long, EfHatchIssue> cuts, EfHatchComment? old, string? words, string? question,
-        string? title, HashSet<long> notWaiting, string actor, string actorKind, Guid? setBy, long? madeOn, DateTimeOffset now,
+        string? title, HashSet<long> notWaiting, DateTimeOffset? lookAgain, string actor, string actorKind, Guid? setBy, long? madeOn, DateTimeOffset now,
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction, CutWrite? cutWrite, CancellationToken ct)
     {
         var originalKey = plan.Key!;
@@ -578,6 +599,7 @@ public class IssueSplitWriteController(
             waits = QuestionAsks.Stage(db, epic.Id, actor, actorKind, words!, null, null, null, null, now);
 
         epic.WaitsForQuestion = waits;
+        if (lookAgain is not null) LookAgainDay.Stage(epic, lookAgain, actor, now);
 
         // ---- What waits on what ----
 

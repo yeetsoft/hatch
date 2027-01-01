@@ -36,7 +36,7 @@ public class IssueSplitCutTests
     {
         stamp ??= (await h.Reader().GetSplit(issue.Key, null, null, default, true, cut.NeedsOnlyWhatStays)).Value!.Stamp;
         return await (controller ?? h.Controller).PostSplit(
-            issue.Key, new SplitRequest(null, null, questionId, question, title, stamp, notWaiting, false, cut), default);
+            issue.Key, new SplitRequest(null, null, questionId, question, title, stamp, notWaiting, false, Cut: cut), default);
     }
 
     private static SplitResultDto Made(ActionResult<SplitResultDto> result) => IssueSplitWriteControllerTests.Created(result);
@@ -151,6 +151,29 @@ public class IssueSplitCutTests
         Assert.Equal("second", (await SplitEventsAsync(h, half.Id)).Single().GetProperty("role").GetString());
         Assert.Contains((await SplitEventsAsync(h, epic.Id)).Single().GetProperty("moved").EnumerateArray().Select(e => e.GetString()), k => k == half.Key(h));
         Assert.Equal(2, (await SplitEventsAsync(h, container.Id)).Single().GetProperty("setAside").GetInt32());
+    }
+
+    // The day to look again goes on the new parked ticket: the container here, the half where it is cut alone.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADayToLookAgain_GoesOnTheNewParkedTicket(bool underAnEpic)
+    {
+        var h = await IssueSplitWriteControllerTests.NewAsync();
+        var story = underAnEpic ? (await StoryUnderAnEpicAsync(h)).Story : await h.SeedAsync("story", "Quotes", h.Open);
+        await h.MutateAsync(story, i => i.Specification = Five);
+        var stamp = (await h.Reader().GetSplit(story.Key, null, null, default, true)).Value!.Stamp;
+
+        var result = Made(await h.Controller.PostSplit(
+            story.Key,
+            new SplitRequest(null, null, null, "which terms?", null, stamp, null, false, "2027-01-03", Cut([1, 2, 3], [4, 5])),
+            default));
+
+        using var db = h.Fresh();
+        var parked = await h.ByKeyAsync(db, result.NewKey);
+        Assert.Equal(new DateTimeOffset(2027, 1, 3, 0, 0, 0, TimeSpan.Zero), parked.LookAgainOn);
+        Assert.Equal(underAnEpic, result.NewKey != result.Half);
+        Assert.Null((await db.Issues.AsNoTracking().SingleAsync(i => i.Id == story.Id)).LookAgainOn);
     }
 
     [Fact]
@@ -487,7 +510,7 @@ public class IssueSplitCutTests
         var before = await h.CountsAsync();
 
         var result = await h.Controller.PostSplit(
-            story.Key, new SplitRequest(null, null, null, "which?", null, "x", null, false, cut), default);
+            story.Key, new SplitRequest(null, null, null, "which?", null, "x", null, false, Cut: cut), default);
 
         Assert.IsType<BadRequestObjectResult>(result.Result);
         Assert.Equal(before, await h.CountsAsync());
