@@ -185,6 +185,57 @@ public sealed class SplitCommandTests
         Assert.Empty(h.Wire.Calls);
     }
 
+    // ---- Declining ----
+
+    private const string DeclineRoute = "/api/issues/AER-1/split-request/declined";
+
+    [Fact]
+    public async Task Not_alone_posts_the_reason_to_the_decline_route_with_no_token_and_prints_it()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", DeclineRoute, Fixtures.Issue("AER-1"));
+
+        Assert.Equal(0, await Run(h, "AER-1", "--not-alone", "It is one change."));
+
+        var call = Assert.Single(h.Wire.To("POST", DeclineRoute));
+        Assert.Equal("", call.Query);
+        Assert.Equal("It is one change.", call.Read<SplitDeclinedRequest>().Reason);
+        Assert.Contains("AER-1: declined to split it", h.Said);
+        Assert.Contains("It is one change.", h.Said);
+        Assert.Single(h.Wire.Calls);
+    }
+
+    [Fact]
+    public async Task Not_alone_carries_the_boards_sentence_where_the_key_holds_no_claim()
+    {
+        using var h = new CliHarness();
+        h.Wire.Reply("POST", DeclineRoute, HttpStatusCode.Conflict, "AER-1 holds no live claim, so there is nothing for this token to match");
+
+        Assert.Equal(1, await Run(h, "AER-1", "--not-alone", "One change."));
+
+        Assert.Contains("AER-1 holds no live claim", h.Complained);
+        Assert.DoesNotContain("declined to split it", h.Said);
+    }
+
+    [Theory]
+    [InlineData("AER-1", "--not-alone")]
+    [InlineData("AER-1", "--not-alone", " ")]
+    [InlineData("AER-1", "--not-alone", "why", "--plan")]
+    [InlineData("AER-1", "--not-alone", "why", "--waits-for", "Which?")]
+    [InlineData("AER-1", "--not-alone", "why", "--question", "4")]
+    [InlineData("AER-1", "--not-alone", "why", "--also", "AER-3")]
+    [InlineData("AER-1", "--not-alone", "why", "--keep", "1", "--park", "2")]
+    [InlineData("--not-alone", "why")]
+    public async Task A_decline_needs_a_key_and_a_reason_and_takes_no_split_flag(params string[] args)
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(1, await Run(h, args));
+
+        Assert.Contains("usage: hatch split", h.Complained);
+        Assert.Empty(h.Wire.Calls);
+    }
+
     // ---- The cut ----
 
     private static SplitPlanDto ACutPlan(

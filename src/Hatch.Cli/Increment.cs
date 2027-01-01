@@ -71,6 +71,18 @@ public sealed class IncrementReport
     /// </summary>
     public bool Designed { get; set; }
 
+    /// <summary>
+    /// This increment was dispatched to split a ticket a person marked (<see cref="WorkKinds.Split"/>). It has no
+    /// branch and moves nothing, so the column cannot say it worked: a split, or a decline, does.
+    /// </summary>
+    public bool MarkedToSplit { get; init; }
+
+    /// <summary>
+    /// A split session recorded <c>hatch split --not-alone</c>: the board holds a new <c>split_declined</c> event
+    /// in this runner's name. The ticket stays where it was, so the column cannot say it worked - this does.
+    /// </summary>
+    public bool Declined { get; set; }
+
     /// <summary>The epics the dispatch named that still have no outcome for the change, once the session was over.</summary>
     public IReadOnlyList<string> ChangeMissing { get; set; } = [];
 
@@ -383,11 +395,19 @@ public sealed class IncrementReport
     public bool Split => Splits.Count > 0;
 
     /// <summary>What the splits came to: <c>split, 2 set aside in AER-40</c>, or for a cut <c>split, 2 criteria set aside in AER-52</c>.</summary>
-    internal string SplitWords => string.Join(" and ", Splits.Select(s => s.SetAside switch
+    internal string SplitWords => SplitPhrase("split");
+
+    /// <summary>
+    /// <see cref="SplitWords"/> as this increment is to say it: a session sent to split a marked ticket <c>split
+    /// it</c>, into the epic or the count set aside, where any other session <c>split</c>.
+    /// </summary>
+    internal string SplitOutcome => SplitPhrase(MarkedToSplit ? "split it" : "split");
+
+    private string SplitPhrase(string verb) => string.Join(" and ", Splits.Select(s => s.SetAside switch
     {
-        null => $"split, into {s.Epic}",
-        { } n when s.Criteria => $"split, {n} {(n == 1 ? "criterion" : "criteria")} set aside in {s.Epic}",
-        { } n => $"split, {n} set aside in {s.Epic}",
+        null => $"{verb}, into {s.Epic}",
+        { } n when s.Criteria => $"{verb}, {n} {(n == 1 ? "criterion" : "criteria")} set aside in {s.Epic}",
+        { } n => $"{verb}, {n} set aside in {s.Epic}",
     }));
 
     /// <summary>
@@ -489,6 +509,7 @@ public sealed class IncrementReport
             if (Judged.Count > 0) pieces.Add($"judged {Judged.Count} {(Judged.Count == 1 ? "capability" : "capabilities")}");
             if (ChangeWorkedOut) pieces.Add($"recorded outcomes on {ChangeEpics} {(ChangeEpics == 1 ? "epic" : "epics")}");
             if (Split) pieces.Add(SplitWords);
+            if (Declined) pieces.Add("declined to split it");
             return string.Join(" and ", pieces);
         }
     }
@@ -524,7 +545,8 @@ public sealed class IncrementReport
         : RunTimeStopped ? $"stopped for run time after {Format.Duration((long)(RunAfter ?? TimeSpan.Zero).TotalSeconds)}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
         : CheckReason is { Length: > 0 } cr ? $"{cr}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
         : (NoWorkLog || ResultErrored) && Done.Length > 0 ? $"the session {Cause}, and it {Done}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
-        : Split ? $"{SplitWords}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
+        : Declined ? $"declined to split it{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
+        : Split ? $"{SplitOutcome}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
         : Judged.Count > 0 ? $"judged {Judged.Count} {(Judged.Count == 1 ? "capability" : "capabilities")}, "
             + (Filed.Count > 0 ? $"filed {Filed.Count} under it" : "carved nothing")
         : Designed ? "designed it, and left it in its column"
@@ -687,6 +709,7 @@ public sealed class Increment(
             To = work.ToStatus?.Name ?? "?",
             ConflictTrunk = conflict is null ? null : conflict.Found.Trunk ?? Conflicts.Trunk(work.Issue),
             AnsweringKey = work.Answering?.IssueKey,
+            MarkedToSplit = work.Kind == WorkKinds.Split,
             ChangeId = work.Changing?.Id,
             ChangeEpics = work.Changing?.Epics.Count ?? 0,
         };
@@ -720,6 +743,10 @@ public sealed class Increment(
             // made can be told apart. Only a named runner's: the event names
             // who made it, and that name is how it is known to be this one.
             var splitsBefore = runnerName.Length > 0 ? await ReadSplitEventsAsync(report.Key, ct) : null;
+
+            // The declines already on a marked ticket, for the same reason.
+            var declinesBefore = report.MarkedToSplit && runnerName.Length > 0
+                ? await ReadEventsOfAsync(report.Key, "split_declined", ct) : null;
 
             var facts = new RunFacts();
             _facts = facts;
@@ -1063,12 +1090,20 @@ public sealed class Increment(
                     if (splitsBefore is not null)
                         report.Splits = await ReadSplitsAsync(report.Key, splitsBefore, runnerName, ct);
 
+                    // So is a decline: the ticket stays where it was, and the board holds the runner's own word.
+                    if (declinesBefore is not null && await ReadEventsOfAsync(report.Key, "split_declined", ct) is { } declinesAfter)
+                    {
+                        var seenDeclines = declinesBefore.Select(e => e.Id).ToHashSet();
+                        report.Declined = declinesAfter.Any(e => !seenDeclines.Contains(e.Id)
+                            && string.Equals(e.Actor, runnerName, StringComparison.Ordinal));
+                    }
+
                     // A conflict or a build increment is judged by the branch,
                     // below, and not by the column: it starts and ends in
                     // review, so "did not move" is what success looks like. The
                     // column is still read and still reported.
                     if (report.Ended != report.From) report.Moved = true;
-                    else if (conflict is null && build is null && work.Answering is null && work.Changing is null && report.Filed.Count == 0 && report.Judged.Count == 0 && !report.Designed && !report.Split) report.Stalled = true;
+                    else if (conflict is null && build is null && work.Answering is null && work.Changing is null && report.Filed.Count == 0 && report.Judged.Count == 0 && !report.Designed && !report.Split && !report.Declined) report.Stalled = true;
                 }
                 catch (HatchException e)
                 {
@@ -1307,7 +1342,7 @@ public sealed class Increment(
                 bool cutShort = report.LostLease || report.UsageLimited || report.Unstarted || report.AuthFailed
                     || report.HardLimited || report.QuietStopped || report.RunTimeStopped;
                 if (report.Preempted) report.ReleaseOutcome = ClaimOutcomes.Preempted;
-                else if (!report.Unservable && (report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || (report.Judged.Count > 0 && !cutShort) || report.ChangeWorkedOut || report.Designed || report.Split)) report.ReleaseOutcome = ClaimOutcomes.Worked;
+                else if (!report.Unservable && (report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || (report.Judged.Count > 0 && !cutShort) || report.ChangeWorkedOut || report.Designed || report.Split || report.Declined)) report.ReleaseOutcome = ClaimOutcomes.Worked;
                 // An answering session moves nothing and files nothing whether
                 // it answered or declined, and the board skips a question only
                 // once a worked row names it - so a normal end is worked, and
@@ -1349,11 +1384,15 @@ public sealed class Increment(
     // ---- Splits ----
 
     /// <summary>The ticket's <c>split_off</c> events, or null where they could not be read.</summary>
-    private async Task<IReadOnlyList<IssueEventDto>?> ReadSplitEventsAsync(string key, CancellationToken ct)
+    private Task<IReadOnlyList<IssueEventDto>?> ReadSplitEventsAsync(string key, CancellationToken ct) =>
+        ReadEventsOfAsync(key, "split_off", ct);
+
+    /// <summary>The ticket's events of one kind, or null where they could not be read, which is said.</summary>
+    private async Task<IReadOnlyList<IssueEventDto>?> ReadEventsOfAsync(string key, string kind, CancellationToken ct)
     {
         try
         {
-            return await board.EventsAsync(key, ct, ["split_off"]);
+            return await board.EventsAsync(key, ct, [kind]);
         }
         catch (HatchException e)
         {

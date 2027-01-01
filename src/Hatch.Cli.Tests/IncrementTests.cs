@@ -1888,6 +1888,105 @@ public sealed class IncrementTests
         Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
     }
 
+    private static IssueEventDto Declined(long id, string actor = "rall") =>
+        new(id, actor, "split_declined", null, DateTimeOffset.UnixEpoch);
+
+    /// <summary>
+    /// A session sent to split a marked ticket, which stays in its column whatever it does. What the board holds
+    /// at dispatch and afterwards is read by kind, the first read of a kind being the dispatch's.
+    /// </summary>
+    private static async Task<(IncrementReport Report, Harness H)> MarkedAsync(
+        IReadOnlyList<IssueEventDto> splitsAfter, IReadOnlyList<IssueEventDto> declinesAfter)
+    {
+        var h = new Harness();
+        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+        var work = Fixtures.Work("AER-1", from: "Backlog", to: "Backlog", kind: WorkKinds.Split);
+        var reads = new Dictionary<string, int>();
+
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", work);
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+        h.Wire.Json("GET", "/api/issues/AER-1", Fixtures.Issue("AER-1"));
+        h.Wire.Json("POST", "/api/issues/AER-1/comments",
+            new CommentDto(1, "hatch", "…", "comment", null, null, DateTimeOffset.UnixEpoch));
+        h.Wire.Json("PUT", "/api/issues/AER-1/stall", Fixtures.Issue("AER-1"));
+        h.Wire.Serve("GET", "/api/issues/AER-1/events", call =>
+        {
+            var seen = reads[call.Query] = reads.GetValueOrDefault(call.Query) + 1;
+            IReadOnlyList<IssueEventDto> events = seen == 1 ? []
+                : call.Query == "?kind=split_declined" ? declinesAfter : splitsAfter;
+            return JsonSerializer.Serialize(events, Fixtures.Json);
+        });
+        h.Wire.Json("GET", "/api/issues/AER-40/events",
+            new[] { SplitOff(90, "rall", new { role = "new", from = "AER-1", to = "AER-40", setAside = 2 }) });
+
+        var report = await h.Runtime.Increment().RunAsync(
+            work, h.Root, "opus", "high", quiet: false, claim, default, runnerName: "rall");
+
+        await claim.ReleaseAsync();
+        return (report, h);
+    }
+
+    [Fact]
+    public async Task A_session_that_declined_to_split_worked_and_left_the_ticket_in_its_column()
+    {
+        var (report, h) = await MarkedAsync([], [Declined(10)]);
+        using var _ = h;
+
+        Assert.True(report.MarkedToSplit);
+        Assert.True(report.Declined);
+        Assert.False(report.Moved);
+        Assert.False(report.Stalled);
+        Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
+        Assert.StartsWith("declined to split it", report.Outcome, StringComparison.Ordinal);
+        Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
+    }
+
+    [Fact]
+    public async Task A_session_that_split_a_marked_ticket_worked_and_says_it_split_it()
+    {
+        var (report, h) = await MarkedAsync([Made(10)], []);
+        using var _ = h;
+
+        Assert.False(report.Declined);
+        Assert.True(report.Split);
+        Assert.False(report.Stalled);
+        Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
+        Assert.Equal("split it, 2 set aside in AER-40", report.Outcome);
+    }
+
+    [Fact]
+    public async Task A_marked_session_that_neither_split_nor_declined_is_a_stall()
+    {
+        var (report, h) = await MarkedAsync([], []);
+        using var _ = h;
+
+        Assert.False(report.Declined);
+        Assert.True(report.Stalled);
+        Assert.NotEqual(ClaimOutcomes.Worked, report.ReleaseOutcome);
+    }
+
+    [Fact]
+    public async Task A_decline_another_name_made_is_not_this_runners()
+    {
+        var (report, h) = await MarkedAsync([], [Declined(10, actor: "someone-else")]);
+        using var _ = h;
+
+        Assert.False(report.Declined);
+        Assert.True(report.Stalled);
+    }
+
+    [Fact]
+    public async Task A_split_by_an_unmarked_session_still_says_split_and_not_split_it()
+    {
+        var (report, h) = await SplitAsync([], [Made(10)]);
+        using var _ = h;
+
+        Assert.False(report.MarkedToSplit);
+        Assert.Equal("split, 2 set aside in AER-40", report.Outcome);
+    }
+
     /// <summary>
     /// A cut writes the event with the criteria that moved, and for a claimed key a <c>made</c> event of the same
     /// instant naming the new epic - or the half itself, where the ticket was cut alone.

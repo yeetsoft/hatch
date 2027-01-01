@@ -1276,6 +1276,7 @@ hatch split AER-12 (--waits-for "question" | --question <id>)
                    --park 4,5 --park-file park.md --park-title "..."
                    --alone "..." [--keep-title "..."] [--left-on-branch "..."]
                    [--needs-kept <key>]...
+hatch split AER-12 --not-alone "why"
 ```
 
 Splits an epic at its blocker, as the board's **Split** dialog does: the stuck
@@ -1308,6 +1309,31 @@ where nothing would move - the command then lists the stuck tickets and why, so
 In a loop, the increment that split reads `split, 2 set aside in AER-40`. It is
 work: the claim is released `worked`, and the ticket is neither stalled nor let
 go, whether or not it moved.
+
+#### Declining a marked ticket
+
+```
+hatch split AER-12 --not-alone "why"
+```
+
+A person can [mark a ticket to be split](issues#splitting-an-epic), and the
+board sends it to a session on the row that splits. Where that session finds
+the ticket is one change, or what would stay is not worth landing alone, it
+says so with `--not-alone "why"` instead of splitting.
+
+- `--not-alone "why"` writes the reason on the ticket as a comment, takes the
+  mark off and leaves the question open. It needs a reason and takes no other
+  flag. The key needs no token: the board knows its claim by the key's name.
+- Where the key holds no live claim on the ticket, or another key does, or the
+  ticket is not marked, nothing is written and the board's own sentence is
+  printed.
+
+In a loop, a session that declines reads `declined to split it` and one that
+splits a marked ticket reads `split it, 2 set aside in AER-40`. Either is work:
+the claim is released `worked`. A session sent to split that does neither is a
+stall. The runner asks for marked tickets by sending `splits=true` on the
+next-work read, the named-issue read and the queue read, so `hatch queue` shows
+them too.
 
 #### Cutting one ticket in two
 

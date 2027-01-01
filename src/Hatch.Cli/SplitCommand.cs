@@ -32,6 +32,10 @@ public sealed class SplitCommand(Cli cli)
         "  A key may split only where it holds a claim, and never parks an epic whole:",
         "  where nothing would stay, ask the question with `hatch ask`.",
         "",
+        "Or say the ticket was sent here to be split and should not be:",
+        "",
+        "  hatch split AER-12 --not-alone \"why\"       it is one change; the mark is cleared and the reason written",
+        "",
         "Cut one ticket with nothing under it in two:",
         "",
         "  hatch split AER-12 --plan                  its criteria, numbered, and what would move",
@@ -75,7 +79,7 @@ public sealed class SplitCommand(Cli cli)
     {
         if (Usage.Wanted(args)) return Usage.Print(cli.Say, SplitUsage);
 
-        string? key = null, waitsFor = null, title = null;
+        string? key = null, waitsFor = null, title = null, notAlone = null;
         long? question = null;
         var also = new List<string>();
         var stays = new List<string>();
@@ -99,7 +103,7 @@ public sealed class SplitCommand(Cli cli)
             }
 
             var cutFlag = CutFlags.Contains(arg);
-            if (!cutFlag && arg is not ("--waits-for" or "--question" or "--title" or "--also" or "--stays"))
+            if (!cutFlag && arg is not ("--waits-for" or "--question" or "--title" or "--also" or "--stays" or "--not-alone"))
                 return Refuse($"split has no {arg}");
 
             if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
@@ -118,6 +122,9 @@ public sealed class SplitCommand(Cli cli)
                     if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
                         return Refuse($"--question takes a question's number, not {value}");
                     question = id;
+                    break;
+                case "--not-alone":
+                    notAlone = value;
                     break;
                 case "--title":
                     title = value;
@@ -159,6 +166,21 @@ public sealed class SplitCommand(Cli cli)
         }
 
         if (string.IsNullOrWhiteSpace(key)) return Refuse("split takes an issue key");
+
+        if (notAlone is not null)
+        {
+            var with = new[]
+            {
+                ("--plan", planOnly), ("--waits-for", waitsFor is not null), ("--question", question is not null),
+                ("--title", title is not null), ("--also", also.Count > 0), ("--stays", stays.Count > 0),
+                ("a cut", cut.Asked),
+            }.Where(f => f.Item2).Select(f => f.Item1).ToList();
+            if (with.Count > 0)
+                return Refuse($"--not-alone says the ticket will not be split, so it takes no {string.Join(", ", with)}");
+
+            return await DeclineAsync(key, notAlone, ct);
+        }
+
         if (waitsFor is not null && question is not null) return Refuse("--waits-for or --question, not both");
         if ((cut.Keep is null) != (cut.Park is null)) return Refuse("a cut takes --keep and --park together");
         if (cut.KeepFile == "-" && cut.ParkFile == "-")
@@ -259,6 +281,27 @@ public sealed class SplitCommand(Cli cli)
         }
 
         foreach (var line in Draw(plan, title, result)) cli.Say.Line(line);
+        return 0;
+    }
+
+    /// <summary>
+    /// A session sent to split a marked ticket says it will not, and why. The board clears the mark, writes the
+    /// reason on the ticket and answers in its own sentence where the key holds no claim on it.
+    /// </summary>
+    private async Task<int> DeclineAsync(string key, string reason, CancellationToken ct)
+    {
+        try
+        {
+            await cli.Board.DeclineSplitAsync(key, reason, ct);
+        }
+        catch (HatchException e)
+        {
+            cli.Say.Complain(e.Message);
+            return 1;
+        }
+
+        cli.Say.Line($"{key}: declined to split it");
+        cli.Say.Line($"  {reason.Trim()}");
         return 0;
     }
 
