@@ -35,15 +35,8 @@ public class IssueLookAgainController(
     [RequireRole(PersonRole.User)]
     public async Task<ActionResult<IssueDto>> PutIssueLookAgain(string key, LookAgainRequest request, CancellationToken ct)
     {
-        var clearing = string.IsNullOrWhiteSpace(request.On);
-        var day = default(IssueMoment);
-        if (!clearing)
-        {
-            if (!IssueMoment.TryParse(request.On, out day))
-                return BadRequest($"\"{request.On}\" is not a day to look again - write it as a date, like 2026-09-12");
-            if (day.HasTime)
-                return BadRequest($"\"{request.On}\" has a time of day - a day to look again is a date, like 2026-09-12");
-        }
+        if (!LookAgainDay.TryRead(request.On, out var day, out var unreadable)) return BadRequest(unreadable);
+        var clearing = day is null;
 
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
 
@@ -69,12 +62,10 @@ public class IssueLookAgainController(
                 $"{label} is not paused by a question of its own - " +
                 "the day to look again is set on the ticket that waits for the question");
 
-        if (day.At != issue.LookAgainOn)
+        if (day != issue.LookAgainOn)
         {
-            var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
-            if (day.At < today)
-                return BadRequest($"{IssueMoment.Format(day.At, false)} is before today, so it is not a day to look again");
-            await WriteAsync(issue, day.At, now, ct);
+            if (LookAgainDay.BeforeToday(day!.Value, now) is { } before) return BadRequest(before);
+            await WriteAsync(issue, day, now, ct);
         }
 
         return await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct);
@@ -82,11 +73,7 @@ public class IssueLookAgainController(
 
     private async Task WriteAsync(EfHatchIssue issue, DateTimeOffset? to, DateTimeOffset now, CancellationToken ct)
     {
-        issue.Events.Add(IssueMoves.Event(
-            await caller.ActorNameAsync(ct), EfHatchIssueEvent.LookAgainChanged,
-            new { from = IssueMoment.Format(issue.LookAgainOn, false), to = IssueMoment.Format(to, false) }, now));
-        issue.LookAgainOn = to;
-        issue.UpdatedAt = now;
+        LookAgainDay.Stage(issue, to, await caller.ActorNameAsync(ct), now);
         await db.SaveChangesAsync(ct);
     }
 }

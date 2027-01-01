@@ -22,6 +22,7 @@ vi.mock('react', async (original) => ({
 }));
 
 import { ParkedLine, ParkedMark } from './ParkedMark';
+import { todayUtc } from '../lib/parkedWords';
 
 const Q = 'Has the payments provider approved our account?';
 const since = new Date(Date.now() - 12 * 86_400_000).toISOString();
@@ -69,7 +70,7 @@ describe('the look-again control on the parked line', () => {
   it('draws a date, empty to begin with, and a Set that waits for a day; no Clear until one is saved', () => {
     const found = parts(draw({ card: card(), onLookAgain: vi.fn() }));
 
-    expect(found.date).toMatchObject({ type: 'date', value: '', min: new Date().toISOString().slice(0, 10) });
+    expect(found.date).toMatchObject({ type: 'date', value: '', min: todayUtc() });
     expect(found.buttons.Set.disabled).toBe(true);
     expect(found.buttons.Clear).toBeUndefined();
     expect(html({ card: card(), onLookAgain: vi.fn() })).toContain('Look again on</span>');

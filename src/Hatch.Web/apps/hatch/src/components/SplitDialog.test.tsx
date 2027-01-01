@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SplitDialog } from './SplitDialog';
+import { todayUtc } from '../lib/parkedWords';
 import type { Split } from '../lib/useSplit';
 import type { SplitView } from '../lib/splitSession';
 import type { SplitPlan, SplitTicket } from '../types';
@@ -45,6 +46,7 @@ const view = (over: Partial<SplitView> = {}): SplitView => ({
   why: new Map([['AER-20', 'Waiting on a person.']]),
   words: 'Has the provider approved our account?',
   title: null,
+  day: '',
   notWaiting: new Set(),
   notice: null,
   error: null,
@@ -60,6 +62,7 @@ const split = (over: Partial<SplitView> = {}): Split => ({
   toggle: vi.fn(),
   setWords: vi.fn(),
   setTitle: vi.fn(),
+  setDay: vi.fn(),
   toggleNotWaiting: vi.fn(),
   confirm: vi.fn(),
   close: vi.fn(),
@@ -129,6 +132,39 @@ describe('SplitDialog', () => {
     expect(out).toContain('New epic');
     expect(out).toContain('value="Saved cards, part 2"');
     expect(html(split({ title: 'My own' }))).toContain('value="My own"');
+  });
+
+  it('has a date field called Look again on, empty to begin with and no earlier than today', () => {
+    const out = html(split());
+
+    expect(text(split())).toContain('Look again on');
+    expect(out).toMatch(/<input[^>]*type="date"[^>]*>/);
+    expect(out).toMatch(/<input[^>]*type="date"[^>]*value=""/);
+    expect(out).toContain(`min="${todayUtc()}"`);
+    expect(html(split({ day: '2027-01-03' }))).toContain('value="2027-01-03"');
+  });
+
+  it('shows the same field where the epic is parked whole', () => {
+    const whole = split({ plan: plan({ whole: true, title: null, moves: [], stays: [], done: 0, closes: null }), off: null });
+
+    expect(text(whole)).toContain('Look again on');
+    expect(html(whole)).toMatch(/<input[^>]*type="date"/);
+  });
+
+  it('shows no field while it is closed or has no epic to split', () => {
+    expect(text(split({ open: false }))).not.toContain('Look again on');
+    expect(text(split({ opening: true, plan: null, epic: null }))).not.toContain('Look again on');
+  });
+
+  it('says why the press is off for a day before today, and for a whole epic with a day and no question', () => {
+    expect(text(split({ day: '2020-01-01', off: 'day' }))).toContain('Pick today or a later day.');
+    expect(text(split({ day: '2027-01-03', off: 'dayNeedsQuestion' }))).toContain(
+      'A day to look again needs what it is waiting for.',
+    );
+  });
+
+  it('disables the field while the press is on its way', () => {
+    expect(html(split({ busy: true }))).toMatch(/<input[^>]*type="date"[^>]*disabled/);
   });
 
   it('counts what it may not name', () => {

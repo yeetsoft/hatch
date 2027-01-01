@@ -353,6 +353,84 @@ describe('the title and who waits', () => {
     expect(vi.mocked(reads.postSplit).mock.calls[0][1].title).toBe('Saved cards');
   });
 
+  it('sends no day until one is chosen, and the day once it is', async () => {
+    const { session, reads } = board();
+    session.ask({ key: 'E-1' });
+    await settle();
+    expect(session.view().day).toBe('');
+
+    session.setDay('2099-01-03');
+    expect(session.view().day).toBe('2099-01-03');
+    session.confirm();
+    await settle();
+
+    expect(vi.mocked(reads.postSplit).mock.calls[0][1].lookAgainOn).toBe('2099-01-03');
+  });
+
+  it('leaves the day out of the request where none was chosen, or it was taken back', async () => {
+    const { session, reads } = board();
+    session.ask({ key: 'E-1' });
+    await settle();
+    session.setDay('2099-01-03');
+    session.setDay('');
+    session.confirm();
+    await settle();
+
+    expect(vi.mocked(reads.postSplit).mock.calls[0][1]).not.toHaveProperty('lookAgainOn');
+  });
+
+  it('holds the press off for a day before today, and reads again nothing for it', async () => {
+    const { session, reads } = board();
+    session.ask({ key: 'E-1' });
+    await settle();
+    const reading = vi.mocked(reads.getSplitPlan).mock.calls.length;
+
+    session.setDay('2020-01-01');
+    expect(session.view().off).toBe('day');
+    session.confirm();
+    await settle();
+
+    expect(reads.postSplit).not.toHaveBeenCalled();
+    expect(reads.getSplitPlan).toHaveBeenCalledTimes(reading);
+  });
+
+  it('holds the press off for a whole epic with a day and no question', async () => {
+    const { session } = board({ getSplitPlan: vi.fn(async () => plan({ whole: true, title: null, stays: [], moves: [] })) });
+    session.ask({ key: 'E-1' });
+    await settle();
+    session.setWords('');
+
+    session.setDay('2099-01-03');
+    expect(session.view().off).toBe('dayNeedsQuestion');
+    session.setWords('Which rules?');
+    expect(session.view().off).toBeNull();
+  });
+
+  it('is empty again once the dialog is closed or asked again', async () => {
+    const { session } = board();
+    session.ask({ key: 'E-1' });
+    await settle();
+    session.setDay('2099-01-03');
+
+    session.close();
+    expect(session.view().day).toBe('');
+    session.ask({ key: 'E-1' });
+    await settle();
+    expect(session.view().day).toBe('');
+  });
+
+  it('keeps the day across a toggle read', async () => {
+    const { session } = board();
+    session.ask({ key: 'E-1' });
+    await settle();
+    session.setDay('2099-01-03');
+
+    session.toggle('S-3');
+    await settle();
+
+    expect(session.view().day).toBe('2099-01-03');
+  });
+
   it('keeps what is unticked among those waiting on the epic across reads, and drops what is no longer listed', async () => {
     const waiting = (...keys: string[]) => keys.map((key) => ({ key, title: key, waitsOn: 'E-1' }));
     let n = 0;
@@ -511,6 +589,7 @@ describe('the press', () => {
     await settle();
     session.setWords('My own words');
     session.setTitle('My own title');
+    session.setDay('2099-01-03');
     const before = session.view().plan?.stamp;
 
     session.confirm();
@@ -523,11 +602,13 @@ describe('the press', () => {
     expect(view.plan?.stamp).not.toBe(before);
     expect(view.words).toBe('My own words');
     expect(view.title).toBe('My own title');
+    expect(view.day).toBe('2099-01-03');
     expect(view.off).toBeNull();
 
     session.confirm();
     await settle();
     expect(vi.mocked(reads.postSplit).mock.calls[1][1].stamp).toBe(view.plan?.stamp);
+    expect(vi.mocked(reads.postSplit).mock.calls[1][1].lookAgainOn).toBe('2099-01-03');
     expect(session.view().open).toBe(false);
   });
 

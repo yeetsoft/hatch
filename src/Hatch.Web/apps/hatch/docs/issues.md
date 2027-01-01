@@ -1270,6 +1270,9 @@ What the split does, in one step or not at all:
   so the tickets under it behave as they did.
 - A moved ticket changes nothing but its parent. A priority of its own goes back
   to inherit, so the pause reaches it.
+- A day chosen to look again goes on the new epic, where the question is, and
+  is written with its `look_again_changed` event in the same step. Where the
+  epic is parked whole, the epic itself holds it.
 - The question goes with the work. One asked on the epic is set aside and asked
   again on the new epic. One asked on a ticket that moves stays there. Typed
   words become a new question.
@@ -1328,6 +1331,12 @@ everything that will happen is on screen first:
    on something that moves, and each ticket that waits on the epic itself with
    a tick, `waits for both halves`. Untick one and it will not wait on the
    new epic.
+7. **Look again on** is an optional date under the question, empty to begin
+   with and no earlier than today (UTC). It is the day to look at the parked
+   half again, and its [parked line](the-board-and-its-columns#the-parking-lot) reads
+   it. It shows where the epic is parked whole too. A day before today, or a
+   whole epic with a day and no question, turns the press off and says why: a
+   day is read only where a question is waited for. A key never sends one.
 
 **Split and park** makes the split. The page reads again, and a note in the
 corner reads `AER-12 split. AER-40 is parked`, with a link to the new epic.
