@@ -1165,12 +1165,12 @@ many cards a page holds (1 to 2000, 500 when not given), `offset` how many to sk
 project key then number order. The answer stays a bare array, so a client that means every
 match asks again with the next `offset` until it gets a page shorter than its `limit`.
 Every card, and `GET /issues/{key}`, carries `parked`: null for a ticket that is not parked, else
-`{ pause, from, since, by }`. A ticket is parked when it is paused and stands in a column the board draws
+`{ pause, from, since, by, waitsFor, lookAgainOn }`. A ticket is parked when it is paused and stands in a column the board draws
 that is not a done column; `pause` is `project`, `own` or `ancestor` - the project's named first, then the
 ticket's own, then an ancestor's, the order the dispatcher reads them - `from` is the ancestor's key for
 `ancestor` and null otherwise, `since` is when that pause began (never before the ticket was filed, so a
 ticket filed paused was parked when it was filed) and `by` is who set it, a name, or null where nobody is
-recorded. A reader who may not see the ancestor gets `ancestor` with no `from` and no `by`. It is not the
+recorded. `lookAgainOn` is the day a person set with `PUT /issues/{key}/look-again`, a bare `yyyy-MM-dd`, or null where none is set; a ticket under a parked epic reads the epic's day, and a reader who may not see the epic does not. A reader who may not see the ancestor gets `ancestor` with no `from`, no `by` and no `lookAgainOn`. It is not the
 `parked` count in the WIP meter, which is about work waiting on a person or a runner.
 Every card, and `GET /issues/{key}`, carries
 `contribution` - the record, or null - and carries `pullRequestRecordedBy` and
@@ -1320,6 +1320,7 @@ not mint an issue number - try again".
 | assignee | PUT | `/issues/{key}/assignee` | **person** | Sets/clears who it belongs to. A key is refused `403 key_not_accepted` for a board issue, and reads `404` for a todo, except one the key holds, which is refused `403` in a sentence. A todo is given only to a member of its list or to the caller's own agent in it: another person, or any other key, is `400` |
 | priority | PUT | `/issues/{key}/priority` | **person** | `inherit` or one of six named levels, walked live to the nearest ancestor that sets one - a real `normal` stops the walk the same as any other level. Records the caller as `PrioritySetBy` (cleared at `inherit`); a priority crosses a project line only while that person is live and has the descendant's project in scope, except a pause a session made by splitting, which crosses with no person until the priority changes. A person may also set it on many issues with `POST /issues/bulk`. An optional `from` names the level the caller believes the issue holds of its own: where it holds another, the answer is `409` and nothing changes |
 | expedite | PUT | `/issues/{key}/expedite` | **person** | Legacy two-level alias for priority (`expedited`/`inherit`) |
+| look-again | PUT | `/issues/{key}/look-again` | **person** | Body `{ "on": "2027-03-01" }` sets the day a person means to look at a parked ticket again; `{ "on": "" }` (or null) clears it. The answer is the issue, whose `parked.lookAgainOn` carries the day. Each change writes one `look_again_changed` event, `{ from, to }`, each a bare `yyyy-MM-dd` or null; the same day again writes nothing. Lifting the ticket's own pause clears the day with the same event, as the person who lifted it, and a new pause starts with none; an answered question keeps it. A key is refused `403` and nothing is written. `400` for a day that cannot be read, an instant (a time of day) or a day before today (UTC); `409` for a ticket that is not parked or whose own pause waits for no question - a ticket parked only by an ancestor or its project has its day set on the ticket that waits. Clearing is never refused |
 | pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | `inherit` or one of three named levels, walked live to the nearest ancestor that sets one - a real `none` stops the walk the same as any other level. Records the caller as `PreApprovalSetBy` (cleared at `inherit`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express`. A person may also set it on many issues with `POST /issues/bulk`, each issue asked this route's own gate |
 | express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`true` is `express`, `false` is `inherit`) |
 | local-model | PUT | `/issues/{key}/local-model` | **person** | One of three named levels |
@@ -1398,6 +1399,7 @@ on `""`. `LandingWriteRequest` is `Remote`, `Sha`, an optional `Trunk`,
 **Refusals worth naming.** `assignee` 400s on a kind with no id, or an
 unknown actor. `priority`/`expedite` 400 an unparseable level name - the
 alias is just a two-level write of the same field and the same trail.
+`look-again` is set and cleared on its own route, never by `PATCH`: it 400s an unreadable day, an instant or a day before today, and 409s a ticket that is not parked.
 `one-pr` 400s on anything but a story or a bug, 409s `on` or `off` under a project
 whose one-PR policy is `enforced` (the project enforces its default, so the story
 may carry no setting of its own - `inherit` is never refused by the policy, and a
@@ -4962,6 +4964,7 @@ PATCH  /issues/{key}/wip
 PATCH  /issues/{key}/budget
 PUT    /issues/{key}/priority
 PUT    /issues/{key}/expedite
+PUT    /issues/{key}/look-again
 PUT    /issues/{key}/pre-approval
 PUT    /issues/{key}/express
 PUT    /issues/{key}/local-model

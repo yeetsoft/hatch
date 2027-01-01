@@ -2531,6 +2531,14 @@ public class EfHatchIssue
     public EfHatchComment? WaitsForQuestion { get; set; }
 
     /// <summary>
+    /// The day a person meant to look at this parked ticket again, at UTC midnight, or null. It reads only while
+    /// this ticket is paused and still has <see cref="WaitsForQuestionId"/>; it is set and cleared by
+    /// <c>PUT .../look-again</c>. Cleared when the pause is lifted and when the ticket is paused again, so a day
+    /// is never shown for a new pause. An answered question keeps it: the ticket is still parked.
+    /// </summary>
+    public DateTimeOffset? LookAgainOn { get; set; }
+
+    /// <summary>
     /// When a session split this ticket off and parked it, while no person has seen it yet; null otherwise, and
     /// null for a split a person made. While it is set, the question in <see cref="WaitsForQuestionId"/> is on
     /// the Ballot though the ticket is parked. See <see cref="SplitUnseen"/>.
@@ -5558,6 +5566,9 @@ public class EfHatchIssueEvent
     public const string ProjectChanged = "project_changed";
 
     public const string ReadyChanged = "ready_changed";
+
+    /// <summary>The day to look again at a parked ticket was set, changed or cleared. Payload <c>{ from, to }</c>, each a bare <c>yyyy-MM-dd</c> or null.</summary>
+    public const string LookAgainChanged = "look_again_changed";
     public const string DueChanged = "due_changed";
 
     /// <summary>Who asked for a todo was set, changed or cleared. Payload <c>{ from, to }</c>, each side <c>{ name, personId }</c> or null.</summary>
