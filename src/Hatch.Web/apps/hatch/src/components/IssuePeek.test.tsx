@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
@@ -439,6 +440,26 @@ describe('IssuePeek, parked', () => {
     expect(html).toContain('Waiting for:');
     expect(html).toContain('<a href="/issues/AER-40" data-discover="true">Has the payments provider approved our account?</a>');
     expect(html).toContain('hatch-parked-waits-clamped');
+  });
+
+  it('draws the look-again control under the line of a ticket whose own pause waits for a question', () => {
+    stubWindow();
+    const own = { ...parked, waitsFor: { issueKey: 'AER-40', body: 'Is it approved?' } };
+
+    expect(render(noop, { parked: own })).toContain('type="date"');
+    expect(render(noop, { parked: { ...own, lookAgainOn: '2027-03-03' } })).toContain('Look again on 3 March.');
+    expect(render(noop, { parked })).not.toContain('type="date"');
+    const epics = { ...parked, pause: 'ancestor' as const, from: 'AER-9', lookAgainOn: '2027-03-03' };
+    expect(render(noop, { parked: epics })).not.toContain('type="date"');
+  });
+
+  it("keeps the server's answer over the card's own and shows a refusal under the control, read from its source", () => {
+    const source = readFileSync(new URL('./IssuePeek.tsx', import.meta.url), 'utf8');
+
+    expect(source).toContain('{ ...card, parked: asked.parked }');
+    expect(source).toContain('parked: issue.parked ?? null');
+    expect(source).toContain('{asked.lookAgainError && <p className="text-danger">');
+    expect(source).toContain('setAsked((prev) => ({ ...prev, parked: undefined }))');
   });
 
   it('draws no line for a ticket that is not parked', () => {

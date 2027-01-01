@@ -19,7 +19,7 @@ export interface SplitLine {
 }
 
 /** `30 December`, read in UTC; the string itself where it is not a day. */
-function day(at: string): string {
+export function day(at: string): string {
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return at;
 

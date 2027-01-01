@@ -62,6 +62,17 @@ export function eventsPage(events: IssueEvent[], query: URLSearchParams): IssueE
   return text === 'full' ? page : page.map(cutEditText);
 }
 
+/** One issue as `GET /api/issues/:key` answers it, for the writes that answer with the whole issue too. */
+export function issueBody(issue: Issue, ctx: RouteContext) {
+  return {
+    ...issue,
+    parked: parkedOf(ctx.state, issue),
+    humanWorkState: humanWorkStateOf(ctx.state, issue),
+    splitLineage: splitLineageOf(ctx.state, issue),
+    stuck: stuckOf(ctx.state, issue),
+  };
+}
+
 /** Answers for the issue the path names, or a 404 that says no such issue. */
 function forIssue(answer: (issue: Issue, ctx: RouteContext) => unknown): (ctx: RouteContext) => Response {
   return (ctx) => {
@@ -149,13 +160,7 @@ export const routes: Route[] = [
     // Paged in the order the cards come in, so a page and the whole read agree.
     return json(cardsOf(ctx.state, filtered(ctx)).slice(offset, offset + limit));
   }),
-  get('/api/issues/:key', forIssue((issue, ctx) => ({
-    ...issue,
-    parked: parkedOf(ctx.state, issue),
-    humanWorkState: humanWorkStateOf(ctx.state, issue),
-    splitLineage: splitLineageOf(ctx.state, issue),
-    stuck: stuckOf(ctx.state, issue),
-  }))),
+  get('/api/issues/:key', forIssue(issueBody)),
   get('/api/issues/:key/questions', forIssue((issue, ctx) =>
     ctx.query.get('open') === 'false'
       ? ctx.state.questions.filter((question) => question.issueKey === issue.key)

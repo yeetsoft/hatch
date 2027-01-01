@@ -4,8 +4,10 @@
 import { categoryAtFiling } from '../../../lib/category';
 import type { Category, Issue, IssueEventKind, IssueType } from '../../../types';
 import { blankIssue, PROJECT_ID } from '../../sample/build';
-import { badRequest, conflict, json, NOT_DONE, refuse, write, type Route, type RouteContext } from '../router';
+import { badRequest, conflict, json, NOT_DONE, notFound, refuse, write, type Route, type RouteContext } from '../router';
 import { columnsOf } from '../reads/columns';
+import { issueBody } from '../reads/issues';
+import { parkedOf } from '../cards';
 import type { DemoState } from '../state';
 import { asRecord, intField, textField } from './body';
 import { addEvent, issueOf, nowIso, numberOf, withIssue } from './shared';
@@ -289,8 +291,61 @@ function create(ctx: RouteContext): Response {
   return json(issue, 201);
 }
 
+/** `2026-09-12` as a real calendar day, and nothing else. */
+function isDay(text: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (match === null) return false;
+  const at = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return at.toISOString().slice(0, 10) === text;
+}
+
+/* The day to look at a parked ticket again, with the checks, the sentences and the order of
+   IssueLookAgainController. An empty `on` clears it, and is never refused. Today is the UTC date. */
+function lookAgain(ctx: RouteContext): Response {
+  const { state, body } = ctx;
+  const on = (textField(body, 'on') ?? '').trim();
+  const clearing = on === '';
+  if (!clearing && !isDay(on)) {
+    return /^\d{4}-\d{2}-\d{2}[T ]/.test(on)
+      ? badRequest(`"${on}" has a time of day - a day to look again is a date, like 2026-09-12`)
+      : badRequest(`"${on}" is not a day to look again - write it as a date, like 2026-09-12`);
+  }
+
+  const key = ctx.params.key;
+  const issue = issueOf(state, key);
+  if (issue === undefined) return notFound(`There is no issue ${key}.`);
+
+  const at = nowIso();
+  const held = state.lookAgain[key];
+  if (clearing) {
+    if (held !== undefined) {
+      delete state.lookAgain[key];
+      addEvent(state, key, 'look_again_changed', { from: held, to: null }, at);
+      issue.updatedAt = at;
+    }
+    return json(issueBody(issue, ctx));
+  }
+
+  const parked = parkedOf(state, issue);
+  if (parked === null) return conflict(`${key} is not parked, so there is no day to look again`);
+  if (parked.pause !== 'own' || !parked.waitsFor) {
+    return conflict(
+      `${key} is not paused by a question of its own - the day to look again is set on the ticket that waits for the question`,
+    );
+  }
+
+  if (on !== held) {
+    if (on < at.slice(0, 10)) return badRequest(`${on} is before today, so it is not a day to look again`);
+    state.lookAgain[key] = on;
+    addEvent(state, key, 'look_again_changed', { from: held ?? null, to: on }, at);
+    issue.updatedAt = at;
+  }
+  return json(issueBody(issue, ctx));
+}
+
 export const routes: Route[] = [
   write('POST', '/api/issues/:key/move', withIssue(move)),
   write('PATCH', '/api/issues/:key', withIssue(patch)),
+  write('PUT', '/api/issues/:key/look-again', lookAgain),
   write('POST', '/api/issues', create),
 ];

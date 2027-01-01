@@ -177,6 +177,7 @@ const KIND_WORDS: Record<string, [string, string]> = {
   messaged: ['message', 'messages'],
   asked: ['question', 'questions'],
   answered: ['answer', 'answers'],
+  look_again_changed: ['look-again day change', 'look-again day changes'],
 };
 
 /** One kind and its count in words: `1 comment`, `9 moves`, `6 created`. */

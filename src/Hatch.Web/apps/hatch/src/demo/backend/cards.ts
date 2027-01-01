@@ -43,12 +43,15 @@ export function parkedOf(state: DemoState, issue: Issue): Parked | null {
     .filter((event) => event.kind === 'priority_changed' && event.payload?.to === 'paused')
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id - a.id)[0];
   const asked = waitsForOf(state, from);
+  // Kept after the question is answered, as the server keeps it; only lifting the pause clears it.
+  const lookAgainOn = state.lookAgain[from];
   return {
     pause: own ? 'own' : 'ancestor',
     from: own ? null : from,
     since: floor(began?.at ?? source?.createdAt ?? issue.createdAt),
     by: began?.actor ?? null,
     ...(asked === null ? {} : { waitsFor: asked }),
+    ...(lookAgainOn === undefined ? {} : { lookAgainOn }),
   };
 }
 
